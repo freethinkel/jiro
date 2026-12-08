@@ -25,3 +25,7 @@ vite.config.ts.timestamp-*
 
 # Wrangler secrets
 .dev.vars*
+
+# Playwright
+/test-results
+/playwright-report
