@@ -104,10 +104,10 @@
 }
 
 @layer base {
-	/* a phone: all a size up, type and spacing alike (both are rem); 13px text is for a mouse, not a thumb */
-	@media (max-width: 767px) and (pointer: coarse) {
-		html {
-			font-size: 18px;
+	/* a phone: text a size up where nothing sets its own (13px is for a mouse); controls take their own max-md: sizes */
+	@media (max-width: 767px) {
+		body {
+			font-size: 0.9375rem;
 		}
 	}
 	/* 100vh, not 100%: the home-screen app under a black-translucent status bar makes 100% (and anything fixed) short
@@ -151,4 +151,22 @@
 		outline: 1px solid var(--accent);
 		outline-offset: -1px;
 	}
+}
+
+/* A popup at its anchor (an element, the caret, the pointer: shared/components/popup), placed by the browser: under it
+   from its start; above, or leftwards, when that doesn't fit the window. */
+@utility anchored {
+	position: fixed;
+	inset: auto;
+	margin: 4px 0;
+	position-area: block-end span-inline-end;
+	position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+}
+/* a tooltip: centred under its element, above when that doesn't fit */
+@utility anchored-tip {
+	position: fixed;
+	inset: auto;
+	margin: 6px 0;
+	position-area: block-end;
+	position-try-fallbacks: flip-block;
 }

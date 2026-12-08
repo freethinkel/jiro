@@ -262,6 +262,16 @@ test('a field pinned from More stays shown, on other issues too', async ({ page 
 	await expect(props.getByRole('button', { name: 'Unpin MR' })).toBeAttached();
 });
 
+test('the copy button beside the key copies the issue’s Jira link', async ({ page, context }) => {
+	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+	await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-1').click();
+	await detail(page).getByText('DEMO-1', { exact: true }).hover();
+	await detail(page).getByRole('button', { name: 'Copy link to DEMO-1' }).click();
+	await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('https://demo.atlassian.net/browse/DEMO-1');
+});
+
 test('a field pinned in Jira shows without pinning it here', async ({ page }) => {
 	const jira = await fakeJira(page);
 	jira.pinned.DEMO = ['customfield_2'];
@@ -453,4 +463,23 @@ test('@ in a comment: the people the cache knows at once, while Jira’s search 
 	await expect(page.getByRole('option', { name: /Ann Lee/ })).toBeVisible({ timeout: 1000 });
 	await page.keyboard.type('nx');
 	await expect(page.getByRole('option', { name: /Ann Lee/ })).toHaveCount(0);
+});
+
+test('a popup that doesn’t fit under its anchor opens above it (CSS anchor positioning)', async ({ page }) => {
+	await page.setViewportSize({ width: 1280, height: 400 });
+	await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-2').click();
+	const composer = detail(page).locator('form .tiptap');
+	await composer.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+	await composer.click();
+	await page.keyboard.type('@');
+	const menu = page.getByRole('listbox').filter({ has: page.getByRole('option', { name: /Ann Lee/ }) });
+	await expect(menu).toBeVisible();
+	const box = (await menu.boundingBox())!;
+	const line = (await composer.locator('p').first().boundingBox())!;
+	// no room under the line typed in, so above it, all of it on screen
+	expect(line.y + line.height + box.height).toBeGreaterThan(400);
+	expect(box.y).toBeGreaterThanOrEqual(0);
+	expect(box.y + box.height).toBeLessThanOrEqual(line.y);
 });

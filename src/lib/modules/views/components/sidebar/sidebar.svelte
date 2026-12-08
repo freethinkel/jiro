@@ -27,6 +27,8 @@
 	import { switchTo } from '#lib/modules/app/model/index.ts';
 	import { Avatar } from '#lib/shared/components/avatar/index.ts';
 	import { ProjectIcon } from '#lib/shared/components/project-icon/index.ts';
+	import { Sheet } from '#lib/shared/components/sheet/index.ts';
+	import { MediaQuery } from 'svelte/reactivity';
 
 	let {
 		current,
@@ -37,13 +39,20 @@
 	}: { current: string; onpick: (id: string) => void; /** An issue picked in Inbox. */ onissue: (key: string) => void; onsearch: () => void; onsignout: () => void } = $props();
 
 	let inboxEl = $state<HTMLElement>();
+	// a phone opens Inbox in a bottom sheet, a wider screen in a popover under the sidebar's head
+	const phone = new MediaQuery('(max-width: 767px)');
+	let inboxSheet = $state(false);
+	function openInbox() {
+		if (phone.current) inboxSheet = true;
+		sync(INBOX, true).then(fillInbox);
+	}
 
 	// how many of a view's issues changed since the user last looked at them
 	// Inbox counts its unread events; a view, its issues updated since looked at
 	const fresh = (id: string) => listed($issues, $lists, id).filter((i) => unread($seen, i)).length;
 	const ICONS: Record<string, typeof Inbox> = { mine: Inbox, reported: PenLine, recent: Clock };
 	// the views a shade quieter than the page, the current one full strength: the sidebar doesn't compete with the list
-	const item = (on: boolean) => `group flex h-7 w-full items-center gap-2 rounded-md px-2 text-left ${on ? 'bg-selected text-text' : 'text-text-muted hover:bg-hover hover:text-text'}`;
+	const item = (on: boolean) => `group flex h-7 w-full items-center gap-2 rounded-md px-2 text-left max-md:h-10 max-md:gap-3 ${on ? 'bg-selected text-text' : 'text-text-muted hover:bg-hover hover:text-text'}`;
 	// the site's first label names the workspace, as Atlassian does: acme.atlassian.net is "acme"
 	const host = (site: string) => new URL(site).hostname.split('.')[0];
 	const workspace = $derived($me ? host($me.site) : '');
@@ -68,7 +77,7 @@
 
 <!-- a section's heading folds it, Linear's way: the name and a small triangle -->
 {#snippet section(name: string, views: readonly View[], add?: () => void)}
-	<div class="group/s mt-4 mb-0.5 flex h-6 items-center px-2 text-[0.75rem] font-medium text-text-faint">
+	<div class="group/s mt-4 mb-0.5 flex h-6 items-center px-2 text-[0.75rem] font-medium text-text-faint max-md:h-8 max-md:text-[0.8125rem]">
 		<button class="flex items-center gap-1.5 rounded hover:text-text-muted" aria-expanded={!$closed[name]} onclick={() => toggle(name)}>
 			{name}<Triangle class="size-1.5 fill-current transition-transform {$closed[name] ? 'rotate-90' : 'rotate-180'}" />
 		</button>
@@ -80,8 +89,8 @@
 {/snippet}
 
 <nav class="flex h-full w-full flex-col gap-px overflow-y-auto bg-sidebar px-2 pb-[calc(0.5rem+var(--page-bottom))]">
-	<div class="flex h-12 shrink-0 items-center gap-1">
-		<button class="flex h-8 min-w-0 items-center gap-2 rounded-md px-2 hover:bg-hover" popovertarget="workspace" title={$offline ? `Offline, showing the cache: ${$error}` : $error ? `Jira refused: ${$error}` : $me?.site}>
+	<div class="flex h-12 shrink-0 items-center gap-1 [anchor-name:--sidebar-head]">
+		<button class="flex h-8 min-w-0 items-center gap-2 rounded-md px-2 hover:bg-hover [anchor-name:--workspace]" popovertarget="workspace" title={$offline ? `Offline, showing the cache: ${$error}` : $error ? `Jira refused: ${$error}` : $me?.site}>
 			<span class="relative grid size-5 shrink-0 place-items-center rounded-md bg-accent text-[0.6875rem] font-semibold text-on-accent uppercase">
 				{workspace[0]}
 				<!-- red: no Jira, the cache only; amber: Jira answered with an error -->
@@ -91,18 +100,24 @@
 			<ChevronDown class="size-3.5 shrink-0 text-text-faint" />
 		</button>
 		<!-- Inbox: others' comments, changes and mentions on my issues; opening it asks Jira for what's new -->
-		<button class="relative ml-auto grid size-7 shrink-0 place-items-center rounded-md text-text-muted hover:bg-hover hover:text-text" aria-label="Inbox" title="Inbox" popovertarget="inbox" onclick={() => sync(INBOX, true).then(fillInbox)}>
+		<button class="relative ml-auto grid size-7 shrink-0 place-items-center rounded-md text-text-muted hover:bg-hover hover:text-text max-md:size-10" aria-label="Inbox" title="Inbox" popovertarget={phone.current ? undefined : 'inbox'} onclick={openInbox}>
 			<Bell class="size-4" />
 			{#if $unreadInbox.length}<span class="absolute top-0.5 right-0.5 grid h-3 min-w-3 place-items-center rounded-full bg-accent px-[3px] text-[0.5rem] leading-none font-semibold text-on-accent tabular-nums ring-2 ring-sidebar" title="{$unreadInbox.length} unread">{$unreadInbox.length > 9 ? '9+' : $unreadInbox.length}</span>{/if}
 		</button>
-		<button class="grid size-7 shrink-0 place-items-center rounded-md text-text-muted hover:bg-hover hover:text-text" aria-label="Quick find" title="Quick find (⌘K)" onclick={onsearch}><Search class="size-4" /></button>
+		<button class="grid size-7 shrink-0 place-items-center rounded-md text-text-muted hover:bg-hover hover:text-text max-md:size-10" aria-label="Quick find" title="Quick find (⌘K)" onclick={onsearch}><Search class="size-4" /></button>
 	</div>
 	{#if $me}
-		<div bind:this={inboxEl} id="inbox" popover class="fixed top-[calc(3rem+var(--safe-area-top))] left-[calc(0.5rem+var(--safe-area-left))] m-0 flex max-h-[min(36rem,calc(100vh-4rem))] w-[min(26rem,calc(100vw-1rem))] flex-col rounded-lg border bg-card p-1 text-text shadow-xl [&:not(:popover-open)]:hidden">
+		<!-- under the whole header, not the bell: as wide as it is, it starts at the sidebar's edge -->
+		<div bind:this={inboxEl} id="inbox" popover class="anchored flex [position-anchor:--sidebar-head] max-h-[min(36rem,calc(100vh-4rem))] w-[min(26rem,calc(100vw-1rem))] flex-col rounded-lg border bg-card p-1 text-text shadow-xl [&:not(:popover-open)]:hidden">
 			<InboxList selected={null} onselect={(k) => (inboxEl?.hidePopover(), onissue(k))} />
 		</div>
+		{#if phone.current}
+			<Sheet open={inboxSheet} onclose={() => (inboxSheet = false)}>
+				<InboxList selected={null} onselect={(k) => ((inboxSheet = false), onissue(k))} />
+			</Sheet>
+		{/if}
 		<!-- a native popover: light dismiss and Esc come with it -->
-		<div id="workspace" popover class="fixed top-[calc(3rem+var(--safe-area-top))] left-[calc(0.5rem+var(--safe-area-left))] m-0 w-60 rounded-lg border bg-card p-1 text-text shadow-xl">
+		<div id="workspace" popover class="anchored w-60 [position-anchor:--workspace] rounded-lg border bg-card p-1 text-text shadow-xl">
 			<div class="flex items-center gap-2 px-2 py-1.5">
 				<Avatar user={$me.user} />
 				<span class="min-w-0 flex-1 truncate">{$me.user.name}</span>

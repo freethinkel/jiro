@@ -12,6 +12,8 @@
 
 <script lang="ts">
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+	import Check from '@lucide/svelte/icons/check';
+	import Copy from '@lucide/svelte/icons/copy';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import ChevronUp from '@lucide/svelte/icons/chevron-up';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
@@ -60,6 +62,14 @@
 	} = $props();
 
 	const site = $derived($me?.site ?? '');
+	// the issue's link in Jira, copied from beside its key; a tick for a moment says it took
+	let copied = $state(false);
+	function copyLink() {
+		navigator.clipboard.writeText(`${site}/browse/${issue.key}`).then(() => {
+			copied = true;
+			setTimeout(() => (copied = false), 1500);
+		}, onerror);
+	}
 	// Cloud's text is ADF, edited in Tiptap; Server/DC's is wiki markup, shown and typed as plain text
 	const rich = $derived($me?.kind === 'cloud');
 	const description = $derived(rich && issue.description !== undefined ? toPm(issue.description as Adf | null, issue.attachments) : null);
@@ -328,7 +338,15 @@
 			</button>
 		{/if}
 		<span class="text-text-faint">›</span>
-		<span class="shrink-0 text-text tabular-nums">{issue.key}</span>
+		<span class="group/key flex shrink-0 items-center gap-0.5">
+			<span class="text-text tabular-nums">{issue.key}</span>
+			<button
+				class="grid size-6 place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text focus-visible:opacity-100 {copied ? '' : 'opacity-0 group-hover/key:opacity-100'}"
+				aria-label="Copy link to {issue.key}"
+				title="Copy link to Jira (⌘.)"
+				onclick={copyLink}>{#if copied}<Check class="size-3.5 text-success" />{:else}<Copy class="size-3.5" />{/if}</button
+			>
+		</span>
 		<span class="ml-auto"></span>
 		{#if nav}
 			<span class="text-[0.75rem] text-text-faint tabular-nums max-sm:hidden">{nav.index + 1} / {nav.total}</span>

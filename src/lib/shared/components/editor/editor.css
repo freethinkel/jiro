@@ -6,6 +6,12 @@
   color: var(--text);
   overflow-wrap: break-word;
 }
+/* iOS zooms into a field under 16px on focus */
+@media (max-width: 767px) {
+  .tiptap {
+    font-size: 1rem;
+  }
+}
 .tiptap > * + * {
   margin-top: 0.6em;
 }

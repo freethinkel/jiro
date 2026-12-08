@@ -3,7 +3,8 @@
 	import List from '@lucide/svelte/icons/list';
 	import type { Grouping, Ordering } from '#lib/modules/issue/model/grouping.ts';
 	import { displays, PROPS, setDisplay, shownProps } from '#lib/modules/views/model/display.model.ts';
-	import { dismissOn, place, type Box } from '#lib/shared/helpers/ui.ts';
+	import { dismissOn, type Box } from '#lib/shared/helpers/ui.ts';
+	import { Popup } from '#lib/shared/components/popup/index.ts';
 
 	// Display: list or board, grouping, ordering, the properties a row shows; and saving the view as it is now
 	let {
@@ -20,16 +21,11 @@
 	const seg = 'flex h-7 flex-1 items-center justify-center gap-1.5 rounded-md text-[0.75rem]';
 	let name = $state('');
 
-	let el = $state<HTMLDivElement>();
-	let at = $state({ x: -9999, y: 0 });
-	$effect(() => {
-		if (!el) return;
-		at = place(anchor, el.offsetWidth, el.offsetHeight, innerWidth, innerHeight);
-		return dismissOn(() => [el, owner], onclose);
-	});
+	let el = $state<HTMLElement>();
+	$effect(() => dismissOn(() => [el, owner], onclose));
 </script>
 
-<div bind:this={el} class="fixed z-40 flex w-72 flex-col gap-3 rounded-lg border bg-card p-3 text-text shadow-xl" style:left="{at.x}px" style:top="{at.y}px" role="dialog" aria-label="Display">
+<Popup {anchor} bind:el class="z-40 flex w-72 flex-col gap-3 rounded-lg border bg-card p-3 text-text shadow-xl" role="dialog" aria-label="Display">
 	<div class="flex gap-1 rounded-lg border p-0.5">
 		{#each [{ m: 'list', label: 'List', Icon: List }, { m: 'board', label: 'Board', Icon: Columns3 }] as const as { m, label, Icon } (m)}
 			<button class="{seg} {mode === m ? 'bg-selected text-text' : 'text-text-muted hover:text-text'}" aria-pressed={mode === m} title="{label} (G {m[0].toUpperCase()})" onclick={() => setDisplay(view, { mode: m })}><Icon class="size-3.5" />{label}</button>
@@ -79,4 +75,4 @@
 		<input class="h-7 min-w-0 flex-1 rounded-md border bg-card px-2 outline-none placeholder:text-text-faint focus:border-accent" placeholder="Save as view…" bind:value={name} />
 		<button class="h-7 rounded-md border px-2 text-[0.75rem] text-text-muted hover:bg-hover hover:text-text disabled:opacity-50" disabled={!name.trim()}>Save</button>
 	</form>
-</div>
+</Popup>

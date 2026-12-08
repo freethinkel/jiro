@@ -99,8 +99,8 @@ const learning = new Set<string>();
 export async function learn(issue: Issue) {
 	const id = metaKey(issue);
 	const old = fieldMeta.get()[id];
-	// meta from before stages were counted is learned again at once
-	if ((old?.stages && Date.now() - old.at < 3600_000) || learning.has(id) || !me.get()) return;
+	// meta from before stages were counted, or Jira's pins read, is learned again at once
+	if ((old?.stages && old.pinned && Date.now() - old.at < 3600_000) || learning.has(id) || !me.get()) return;
 	learning.add(id);
 	try {
 		const fields = Object.fromEntries(

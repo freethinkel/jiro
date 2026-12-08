@@ -15,6 +15,7 @@
 	import { onDestroy, onMount } from 'svelte';
 	import type { User } from '#lib/shared/jira/api.ts';
 	import { Avatar } from '#lib/shared/components/avatar/index.ts';
+	import { Popup } from '#lib/shared/components/popup/index.ts';
 
 	/**
 	 * Tiptap over a Tiptap JSON document. `onsave` gets it on blur and 800 ms into typing, only when it changed; `doc`
@@ -146,12 +147,13 @@
 <div bind:this={host} class="{cls} {uploading ? 'opacity-60' : ''}" aria-busy={uploading > 0}></div>
 
 {#if menu && at && found.length}
-	<div class="fixed z-50 w-60 rounded-lg border bg-card p-1 shadow-xl" style:left="{at.left}px" style:top="{at.bottom + 4}px" role="listbox">
+	<!-- at the caret: under it, above when the window ends first -->
+	<Popup anchor={at} class="z-50 flex max-h-72 w-60 flex-col overflow-y-auto rounded-lg border bg-card p-1 shadow-xl" role="listbox">
 		{#each found as u, i (u.id)}
 			<!-- mousedown: a click would blur the editor first and end the suggestion -->
-			<button class="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-text {i === index ? 'bg-hover' : ''}" role="option" aria-selected={i === index} onmousedown={(e) => (e.preventDefault(), pick(u))} onmouseenter={() => (index = i)}>
+			<button class="flex h-7 w-full shrink-0 items-center gap-2 rounded-md px-2 text-left text-text {i === index ? 'bg-hover' : ''}" role="option" aria-selected={i === index} onmousedown={(e) => (e.preventDefault(), pick(u))} onmouseenter={() => (index = i)}>
 				<Avatar user={u} /><span class="truncate">{u.name}</span>
 			</button>
 		{/each}
-	</div>
+	</Popup>
 {/if}

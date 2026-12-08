@@ -1,0 +1,309 @@
+<!--
+  A bottom sheet, from fmc_frontend: a modal <dialog> whose panel rides a snap scroller, so a swipe down closes it as
+  in iOS, Esc and a tap outside slide it out, and it sits on the keyboard's top edge. For the phone; a wider screen
+  shows the same content in a popover of its own.
+-->
+<script lang="ts">
+	import { onMount, type Snippet } from 'svelte';
+
+	interface Props {
+		open?: boolean;
+		onclose?: () => void;
+		/** what stays put over the body: a title and the like. It sits outside the body's scroller, so a long list
+		 *  scrolls under it instead of taking it along */
+		header?: Snippet;
+		children?: Snippet;
+	}
+	const { open = false, onclose, header, children }: Props = $props();
+
+	let el = $state<HTMLDialogElement>();
+	let scroller = $state<HTMLDivElement>();
+	let dock = $state<HTMLDivElement>();
+	let panel = $state<HTMLDivElement>();
+	let travel = $state(0);
+	// the keyboard's height over the layout viewport: iOS lays the keyboard over the page instead of resizing it
+	let kb = $state(0);
+	let armed = false;
+
+	$effect(() => {
+		if (!el || !scroller || !dock) return;
+		if (open && !el.open) {
+			el.showModal();
+			scroller.scrollTop = dock.offsetHeight;
+			travel = 1;
+			armed = true;
+			focusArmed = true;
+		} else if (!open && el.open) dismiss();
+	});
+
+	// the sheet sits on the keyboard's top edge
+	$effect(() => {
+		const vv = window.visualViewport;
+		if (!open || !vv) return;
+		// from the dialog's own bottom edge: innerHeight and 100vh need not be the box it fills
+		const fit = () => (kb = Math.max(0, (el?.getBoundingClientRect().bottom ?? innerHeight) - vv.height - vv.offsetTop));
+		fit();
+		vv.addEventListener('resize', fit);
+		vv.addEventListener('scroll', fit);
+		return () => {
+			vv.removeEventListener('resize', fit);
+			vv.removeEventListener('scroll', fit);
+		};
+	});
+
+	// After Silk's nativeFocusScrollPrevention: a field inside never takes focus natively, since iOS then scrolls the
+	// page to reveal it, but by focus({ preventScroll }); the sheet itself rises over the keyboard instead.
+	// ponytail: no scrolling a field into view inside the body; add it when a sheet holds more than a screen of fields
+	const NOT_TEXT = new Set(['button', 'checkbox', 'color', 'file', 'hidden', 'image', 'radio', 'range', 'reset', 'submit']);
+	const typable = (e: EventTarget | null): e is HTMLElement =>
+		e instanceof HTMLTextAreaElement || (e instanceof HTMLInputElement && !NOT_TEXT.has(e.type)) || (e instanceof HTMLElement && e.isContentEditable);
+	const keyboard = () => innerHeight - 200 > (visualViewport?.height ?? innerHeight);
+	// the element's bottom edge lies within about its own height of the keyboard's top
+	function nearKeyboard(e: HTMLElement) {
+		const r = e.getBoundingClientRect();
+		const gap = (visualViewport?.height ?? innerHeight) - r.bottom;
+		return gap > -r.height / 2 && gap < r.height + 32;
+	}
+
+	// Until the first focus inside, focus sits on the dialog (autofocus, below), and iOS scrolling to keep it in view
+	// fights the swipe. So the first touch in the panel moves focus onto the panel, before the browser focuses anything
+	// itself; a field's native focus then arrives as the panel's focusout, where it is redone without the scroll.
+	// Re-armed whenever focus leaves for nothing (the keyboard's Done).
+	let focusArmed = true;
+
+	function ontouchstart(e: TouchEvent) {
+		if (!focusArmed || !panel?.contains(e.target as Node)) return;
+		focusArmed = false;
+		panel.focus({ preventScroll: true });
+	}
+
+	// a tap on the field that still has focus with the keyboard down: iOS would scroll to reveal it again, so hand
+	// focus to the panel first and let focusout redo it
+	function ontouchend(e: TouchEvent) {
+		if (e.target === document.activeElement && typable(e.target) && !keyboard()) panel?.focus({ preventScroll: true });
+	}
+
+	function onfocusout(e: FocusEvent) {
+		const from = e.target as HTMLElement;
+		const to = e.relatedTarget;
+		if (!to) focusArmed = true;
+		if (!typable(to) || !panel?.contains(to) || 'twin' in from.dataset) return;
+		if (typable(from) && nearKeyboard(from)) {
+			// from field to field right over the keyboard: a stand-in off screen holds the keyboard up meanwhile; inside
+			// the dialog, since a modal one makes the rest of the page inert
+			const twin = from.cloneNode(false) as HTMLElement;
+			twin.removeAttribute('id');
+			twin.removeAttribute('name');
+			twin.dataset.twin = '';
+			twin.style.cssText = 'position: fixed; left: 0; top: 0; transform: translateY(-3000px) scale(0)';
+			el?.append(twin);
+			twin.focus({ preventScroll: true });
+			setTimeout(() => {
+				to.focus({ preventScroll: true });
+				twin.remove();
+			}, 32);
+		} else to.focus({ preventScroll: true });
+	}
+
+	// the refocus loses the tapped caret position, so a field first focused gets its caret at the end, as Silk does
+	const focused = new WeakSet<EventTarget>();
+	function onfocusin(e: FocusEvent) {
+		const f = e.target;
+		if (!(f instanceof HTMLInputElement || f instanceof HTMLTextAreaElement)) return;
+		if (!typable(f) || focused.has(f)) return;
+		focused.add(f);
+		try {
+			f.setSelectionRange(f.value.length, f.value.length);
+		} catch {
+			// email and number fields have no selection
+		}
+	}
+
+	function dismiss() {
+		// already at the top: a smooth scroll to 0 fires no scroll event, so onscroll would never close the dialog
+		if (armed && scroller && scroller.scrollTop > 0) scroller.scrollTo({ top: 0, behavior: 'smooth' });
+		else el?.close();
+	}
+
+	function onscroll() {
+		if (!scroller || !dock) return;
+		const max = dock.offsetHeight;
+		travel = max > 0 ? Math.min(Math.max(scroller.scrollTop / max, 0), 1) : 0;
+		if (armed && scroller.scrollTop <= 0) el?.close();
+	}
+
+	onMount(() => el?.blur());
+</script>
+
+<!-- autofocus on the dialog itself: otherwise showModal() focuses the first button inside, and the browser then nudges
+     the scroller to keep it in view, fighting the snap scroll -->
+<!-- svelte-ignore a11y_autofocus -->
+<dialog
+	bind:this={el}
+	autofocus
+	style:--travel={travel}
+	style:--kb="{kb}px"
+	onclose={() => {
+		armed = false;
+		travel = 0;
+		onclose?.();
+	}}
+	oncancel={(e) => {
+		e.preventDefault(); /* let Esc slide it out too */
+		dismiss();
+	}}
+	{ontouchstart}
+	{ontouchend}
+	{onfocusout}
+	{onfocusin}
+>
+	<div class="overlay"></div>
+	<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+	<div class="scroll" bind:this={scroller} {onscroll} onclick={dismiss}>
+		<div class="spacer"></div>
+		<div class="dock" bind:this={dock}>
+			<!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+			<div class="sheet" tabindex="-1" bind:this={panel} onclick={(e) => e.stopPropagation()}>
+				<div class="bleed"></div>
+				<div class="grabber"></div>
+				{#if header}<div class="head">{@render header()}</div>{/if}
+				<div class="body" class:headed={header}>{@render children?.()}</div>
+			</div>
+		</div>
+		<div class="tail"></div>
+	</div>
+	<!-- last, so it is the topmost fixed box at the top edge: that is the one Safari reads -->
+	<div class="edge" aria-hidden="true"></div>
+</dialog>
+
+<style>
+	dialog {
+		margin: 0;
+		border: none;
+		outline: none; /* the dialog itself holds focus (autofocus above): no ring */
+		padding: 0;
+		width: 100vw;
+		max-width: 100vw;
+		/* every height below is a share of the dialog's: in a Safari tab 100vh is the viewport with its bars hidden,
+		   taller than the one the dialog fills while they show, which pushed the panel's bottom under the toolbar */
+		height: 100%;
+		max-height: none;
+		/* clip, not hidden: a hidden box is still a scroll container, and iOS Safari scrolls it itself (focus reveal on
+		   showModal, chained rubber-band), which slid the clipped tail zone up into view */
+		overflow: clip;
+		background: transparent;
+		color: var(--text);
+
+		/* the overlay div fades with the travel instead: the backdrop can't be driven by it */
+		&::backdrop {
+			background: transparent;
+		}
+	}
+	/* the home-screen app (no bars) makes 100% and all that is fixed short by the status bar: the screen's 100vh */
+	@media (display-mode: standalone) {
+		dialog {
+			height: 100vh;
+		}
+	}
+	.overlay {
+		/* absolute, not fixed: as tall as the dialog, which a fixed box in the home-screen app is not */
+		position: absolute;
+		inset: 0;
+		background: rgb(0 0 0 / 40%);
+		pointer-events: none;
+		opacity: var(--travel);
+		/* --travel jumps straight to 1 on open; short enough that a drag still looks like it drives the fade */
+		transition: opacity 0.2s ease-out;
+	}
+	/* iOS Safari tints its status bar and toolbar from a solid fixed box touching the top edge of the viewport, and keeps
+	   its old colour under a viewport-sized dimming layer: a bright band over a dimmed page. So a strip of the colour
+	   the scrim looks like over the page, only while the dialog is open; 12px tall with 5px on screen is the least
+	   Safari samples. A direct child of the dialog: under a transform or a filter it would no longer be fixed.
+	   https://gist.github.com/caelinsutch/4a484b1754344e330290eb364d6f008a */
+	.edge {
+		position: fixed;
+		inset-inline: 0;
+		top: -7px;
+		height: 12px;
+		pointer-events: none;
+		background-color: color-mix(in srgb, black calc(var(--travel) * 40%), var(--surface));
+		transition: background-color 0.2s ease-out;
+	}
+	.scroll {
+		position: relative;
+		height: 150%;
+		overflow-y: scroll;
+		overscroll-behavior-y: contain;
+		overflow-x: hidden;
+		scrollbar-width: none;
+		scroll-snap-type: y mandatory;
+
+		&::-webkit-scrollbar {
+			display: none;
+		}
+	}
+	.spacer {
+		height: calc(100% / 1.5);
+		scroll-snap-align: start;
+	}
+	.dock {
+		height: calc(100% / 1.5);
+		display: flex;
+		flex-direction: column;
+		justify-content: flex-end;
+		padding-bottom: var(--kb);
+	}
+	.tail {
+		height: calc(50% / 1.5);
+		scroll-snap-align: end;
+	}
+	.sheet {
+		height: min-content;
+		position: relative; /* the bleed layer is positioned against it */
+		display: flex;
+		flex-direction: column;
+		width: min(30rem, 100%);
+		/* the dock's content box: its height less the keyboard's padding */
+		max-height: calc(100% - var(--safe-area-top) - 1.5rem);
+		margin-inline: auto;
+		padding-bottom: max(0px, var(--safe-area-bottom) - var(--kb));
+		outline: none;
+		translate: 0 0;
+		transition: translate 0.4s cubic-bezier(0.32, 0.72, 0, 1);
+		@starting-style {
+			translate: 0 100%;
+		}
+	}
+	.bleed {
+		position: absolute;
+		inset: 0 0 -50svh;
+		z-index: -1;
+		border-radius: 1.5rem 1.5rem 0 0;
+		background: var(--surface);
+		/* its own copy another half screen down: the sheet keeps its rubber-band, and a long pull up outran the bleed and
+		   showed its edge. A shadow, since a longer box would add to the scroll range and let the sheet scroll past open */
+		box-shadow: 0 50svh 0 var(--surface);
+	}
+	.grabber {
+		width: 2.25rem;
+		height: 0.25rem;
+		margin: 0.5rem auto 0;
+		border-radius: 625rem;
+		background: color-mix(in srgb, var(--text) 20%, transparent);
+	}
+	.head {
+		flex: none;
+		padding: 0.5rem 1rem 0.75rem;
+	}
+	.body {
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		/* the sheet pads its bottom past the home indicator already */
+		padding: 0.5rem 0.5rem 1rem;
+
+		&.headed {
+			padding-top: 0;
+		}
+	}
+</style>

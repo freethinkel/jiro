@@ -50,14 +50,6 @@ export function ago(at: string) {
 /** A box on screen, as `getBoundingClientRect()` gives it. */
 export type Box = { left: number; top: number; right: number; bottom: number };
 
-/** Where a `w`×`h` popup goes under `anchor` (above when it doesn't fit), kept 8 px inside the viewport. From makiba. */
-export function place(anchor: Box, w: number, h: number, vw: number, vh: number) {
-	const below = anchor.bottom + 4;
-	const y = below + h <= vh - 8 || anchor.top - 4 - h < 8 ? below : anchor.top - 4 - h;
-	const clamp = (v: number, max: number) => Math.max(8, Math.min(v, max - 8));
-	return { x: clamp(anchor.left, vw - w), y: clamp(y, vh - h) };
-}
-
 /** Closes a popover on a press or scroll outside `inside()`, a resize or leaving the window; returns the cleanup. */
 export function dismissOn(inside: () => Array<Element | null | undefined>, onclose: () => void): () => void {
 	const outside = (e: Event) => !inside().some((el) => el?.contains(e.target as Node)) && onclose();
