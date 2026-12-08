@@ -1,4 +1,4 @@
-/* The description editor after Linear's issue description: borderless, 14px Inter, the app's tokens; headings never outrank the 18px task title. */
+/* The description editor after Linear's issue description: borderless, 14px in the system's font, the app's tokens; headings never outrank the 18px task title. */
 .tiptap {
   outline: none;
   font-size: 0.875rem;

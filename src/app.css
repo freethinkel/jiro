@@ -154,7 +154,7 @@
 	--color-hover: var(--hover);
 	--color-selected: var(--selected);
 	--color-border: var(--border);
-	--font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+	--font-sans: system-ui, sans-serif;
 	--font-mono: 'Ioskeley Mono', ui-monospace, monospace;
 	--font-weight-medium: 510;
 	--font-weight-semibold: 590;
@@ -188,7 +188,6 @@
 	body {
 		padding-inline: var(--safe-area-left) var(--safe-area-right);
 		@apply relative bg-surface font-sans text-ui text-text antialiased;
-		font-feature-settings: 'cv01', 'ss03';
 		font-optical-sizing: auto;
 	}
 	* {
