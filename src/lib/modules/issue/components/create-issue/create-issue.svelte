@@ -92,7 +92,7 @@
 		}
 	}
 
-	const control = 'h-control rounded-md border bg-card px-2 text-text outline-none focus:border-accent';
+	const control = 'h-control rounded-md border bg-card px-2 text-text';
 </script>
 
 <dialog

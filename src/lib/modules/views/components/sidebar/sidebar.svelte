@@ -70,7 +70,7 @@
 {#snippet entry(v: View, Icon?: typeof Inbox)}
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 	<div class={item(current === v.id)} role="button" tabindex="0" onclick={() => onpick(v.id)} onkeydown={(e) => e.key === 'Enter' && onpick(v.id)}>
-		{#if Icon}<Icon class="size-4 shrink-0 text-text-muted" />{:else if v.id.startsWith('p-')}<ProjectIcon name={v.name} avatar={v.avatar} />{:else if v.board}<Kanban class="size-4 shrink-0 text-text-muted" />{:else}<Filter class="size-4 shrink-0 text-text-muted" />{/if}
+		{#if Icon}<Icon class="size-icon shrink-0 text-text-muted" />{:else if v.id.startsWith('p-')}<ProjectIcon name={v.name} avatar={v.avatar} />{:else if v.board}<Kanban class="size-icon shrink-0 text-text-muted" />{:else}<Filter class="size-icon shrink-0 text-text-muted" />{/if}
 		<span class="flex-1 truncate">{v.name}</span>
 		{#if fresh(v.id)}<span class="text-tiny font-medium text-accent tabular-nums" title="Updated since you looked">{fresh(v.id)}</span>{/if}
 		{#if v.custom}
@@ -86,7 +86,7 @@
 			{name}<Triangle class="size-1.5 fill-current transition-transform {$closed[name] ? 'rotate-90' : 'rotate-180'}" />
 		</button>
 		{#if add}
-			<button class="ml-auto hidden size-5 place-items-center rounded group-hover/s:grid hover:bg-hover hover:text-text pointer-coarse:grid max-md:size-8" aria-label="New view" title="New view: search, then save" onclick={add}><Plus class="size-3.5" /></button>
+			<button class="ml-auto hidden size-5 place-items-center rounded group-hover/s:grid hover:bg-hover hover:text-text pointer-coarse:grid max-md:size-8" aria-label="New view" title="New view: search, then save" onclick={add}><Plus class="size-icon-sm" /></button>
 		{/if}
 	</div>
 	{#if !$closed[name]}{#each views as v (v.id)}{@render entry(v)}{/each}{/if}
@@ -103,15 +103,15 @@
 				<span data-status class="absolute -right-1 -bottom-1 size-2.5 rounded-full border-2 border-sidebar {$offline ? 'bg-danger' : $error ? 'bg-warning' : 'bg-success'}"></span>
 			</span>
 			<span class="truncate font-medium text-text">{workspace}</span>
-			<ChevronDown class="size-3.5 shrink-0 text-text-faint" />
+			<ChevronDown class="size-icon-sm shrink-0 text-text-faint" />
 		</button>
 		<!-- Inbox: others' comments, changes and mentions on my issues; opening it asks Jira for what's new -->
 		<button class="relative ml-auto grid size-control shrink-0 place-items-center rounded-md text-text-muted hover:bg-hover hover:text-text" aria-label="Inbox" title="Inbox" popovertarget={phone.current ? undefined : 'inbox'} onclick={openInbox}>
-			<Bell class="size-4" />
+			<Bell class="size-icon" />
 			{#if $unreadInbox.length}<span class="absolute top-0.5 right-0.5 grid h-3 min-w-3 place-items-center rounded-full bg-accent px-[0.1875rem] text-[0.5rem] leading-none font-semibold text-on-accent tabular-nums ring-2 ring-sidebar" title="{$unreadInbox.length} unread">{$unreadInbox.length > 9 ? '9+' : $unreadInbox.length}</span>{/if}
 		</button>
-		<button class="grid size-control shrink-0 place-items-center rounded-md text-text-muted hover:bg-hover hover:text-text" aria-label="Quick find" title="Quick find (⌘K)" onclick={onsearch}><Search class="size-4" /></button>
-		<button class="grid size-control shrink-0 place-items-center rounded-md text-text-muted hover:bg-hover hover:text-text" aria-label="New issue" title="New issue (C)" onclick={onnew}><SquarePen class="size-4" /></button>
+		<button class="grid size-control shrink-0 place-items-center rounded-md text-text-muted hover:bg-hover hover:text-text" aria-label="Quick find" title="Quick find (⌘K)" onclick={onsearch}><Search class="size-icon" /></button>
+		<button class="grid size-control shrink-0 place-items-center rounded-md text-text-muted hover:bg-hover hover:text-text" aria-label="New issue" title="New issue (C)" onclick={onnew}><SquarePen class="size-icon" /></button>
 	</div>
 	{#if $me}
 		<!-- under the whole header, not the bell: as wide as it is, it starts at the sidebar's edge -->
@@ -134,12 +134,12 @@
 				<button class="flex h-control w-full items-center gap-2 rounded-md px-2 text-left hover:bg-hover" aria-current={a.site === $me.site} title={a.site} onclick={() => a.site !== $me.site && switchTo(a.site)}>
 					<span class="grid size-4 shrink-0 place-items-center rounded bg-accent text-[0.625rem] font-semibold text-on-accent uppercase" aria-hidden="true">{host(a.site)[0]}</span>
 					<span class="min-w-0 flex-1 truncate">{host(a.site)}</span>
-					{#if a.site === $me.site}<Check class="size-3.5 text-text-muted" />{/if}
+					{#if a.site === $me.site}<Check class="size-icon-sm text-text-muted" />{/if}
 				</button>
 			{/each}
-			<a class="flex h-control w-full items-center gap-2 rounded-md px-2 text-text-muted hover:bg-hover hover:text-text" href="/login"><Plus class="size-3.5" />Add a Jira site</a>
+			<a class="flex h-control w-full items-center gap-2 rounded-md px-2 text-text-muted hover:bg-hover hover:text-text" href="/login"><Plus class="size-icon-sm" />Add a Jira site</a>
 			<div class="my-1 border-t"></div>
-			<button class="flex h-control w-full items-center gap-2 rounded-md px-2 text-left hover:bg-hover" onclick={onsignout}><LogOut class="size-3.5 text-text-muted" /><span class="truncate">Sign out of {workspace}</span></button>
+			<button class="flex h-control w-full items-center gap-2 rounded-md px-2 text-left hover:bg-hover" onclick={onsignout}><LogOut class="size-icon-sm text-text-muted" /><span class="truncate">Sign out of {workspace}</span></button>
 		</div>
 	{/if}
 
@@ -148,7 +148,7 @@
 
 	{@render section('Views', $custom, newView)}
 	{#if !$custom.length && !$closed.Views}
-		<button class="flex h-control items-center gap-2 rounded-md px-2 text-text-faint hover:bg-hover hover:text-text" onclick={newView}><Plus class="size-4" />New view</button>
+		<button class="flex h-control items-center gap-2 rounded-md px-2 text-text-faint hover:bg-hover hover:text-text" onclick={newView}><Plus class="size-icon" />New view</button>
 	{/if}
 	{#if $filters.length}{@render section('Filters', $filters)}{/if}
 	{#if $boards.length}{@render section('Boards', $boards)}{/if}

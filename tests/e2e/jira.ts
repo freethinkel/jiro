@@ -98,7 +98,7 @@ export async function fakeJira(page: Page) {
 		if (req.url().endsWith('/api/gitlab/token')) return (jira.gitlab = true), json(route, {});
 		if (!jira.gitlab) return json(route, { error: 'No GitLab token for gitlab.example.com', token: false }, 401);
 		if (req.url().includes('/jobs')) return json(route, [{ name: 'unit tests', web_url: 'https://gitlab.example.com/acme/app/-/jobs/9' }]);
-		return json(route, { state: 'opened', title: 'Fix login', head_pipeline: { id: 1, project_id: 3, status: jira.pipeline, web_url: 'https://gitlab.example.com/acme/app/-/pipelines/1' } });
+		return json(route, { state: 'opened', title: 'Fix login', references: { full: 'acme/app!1' }, created_at: '2026-01-01T00:00:00Z', changes_count: '2', head_pipeline: { id: 1, project_id: 3, status: jira.pipeline, web_url: 'https://gitlab.example.com/acme/app/-/pipelines/1' } });
 	});
 
 	await page.route('**/api/jira/**', async (route) => {

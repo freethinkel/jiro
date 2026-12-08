@@ -33,7 +33,7 @@
 	import { arrange, change, editor, quiet, sig, type Editor as Kind, type Opt, type Row } from '#lib/shared/jira/fields.ts';
 	import { wiki } from '#lib/shared/jira/wiki.ts';
 	import { rest, type Attachment, type Change, type Comment, type Issue, type Item, type Ref, type Rich, type User } from '#lib/shared/jira/api.ts';
-	import { assign, attach, comment, deleteComment, describe, editComment, editable, fieldMeta, findPeople, findTeams, issues, metaKey, mrUrl, prioritize, rename, retype, setField, setLabels, type Editable } from '#lib/modules/issue/model/index.ts';
+	import { assign, attach, comment, deleteComment, describe, editComment, editable, fieldMeta, findPeople, findTeams, issues, metaKey, mrs, mrUrl, prioritize, rename, retype, setField, setLabels, type Editable } from '#lib/modules/issue/model/index.ts';
 	import { me } from '#lib/modules/session/model/index.ts';
 	import { ago, color, day, type Box } from '#lib/shared/helpers/ui.ts';
 	import { ImageViewer } from '#lib/modules/issue/components/image-viewer/index.ts';
@@ -258,6 +258,10 @@
 			return [];
 		}
 	}
+	// a property's value keeps to one line, scrolling sideways, as Linear's; all of it, wrapped, while it is edited or
+	// has the keyboard's focus (`unfold` in app.css)
+	const line = 'shrink-0 whitespace-nowrap unfolded:shrink unfolded:whitespace-normal';
+	const ONE = 'flex-nowrap overflow-x-auto [scrollbar-width:none] unfold:flex-wrap';
 	// a date field's value is a day; a datetime's has a time too
 	const when = (at: string) => (at.length <= 10 ? new Date(`${at}T00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : day(at));
 </script>
@@ -269,24 +273,24 @@
 <!-- one value of any field, by what it is -->
 {#snippet item(i: Item, many: boolean)}
 	{#if i.user}
-		<span class="flex min-w-0 items-center gap-1.5"><Avatar user={i.user} /><span class="truncate">{i.user.name}</span></span>
+		<span class="flex items-center gap-1.5 {line}"><Avatar user={i.user} /><span>{i.user.name}</span></span>
 	{:else if i.key}
-		<button class="truncate text-link hover:underline" onclick={(e) => (e.stopPropagation(), onopen(i.key!))}>{i.key}</button>
+		<button class="text-link hover:underline {line}" onclick={(e) => (e.stopPropagation(), onopen(i.key!))}>{i.key}</button>
 	{:else if i.at}
-		<span title={new Date(i.at).toLocaleString()}>{when(i.at)}</span>
+		<span class="{line}" title={new Date(i.at).toLocaleString()}>{when(i.at)}</span>
 	{:else if i.href}
 		{@const mr = mrUrl(i.href)}
-		<span class="flex min-w-0 flex-col items-start gap-0.5">
-			<a class="line-clamp-2 break-all text-link hover:underline" href={i.href} target="_blank" rel="noreferrer" title={i.href} onclick={(e) => e.stopPropagation()}>{i.href.replace(/^https?:\/\/(www\.)?/, '')}</a>
-			<!-- a GitLab merge request: its pipeline, asked of GitLab -->
+		<span class="flex items-center gap-x-2 gap-y-0.5 unfolded:flex-wrap {line}">
+			<!-- a GitLab merge request GitLab told about: its own line (MrStatus); else the link, and what GitLab needs -->
+			{#if !(mr && $mrs[mr] && 'state' in $mrs[mr])}<a class="text-link hover:underline unfolded:break-all" href={i.href} target="_blank" rel="noreferrer" title={i.href} onclick={(e) => e.stopPropagation()}>{i.href.replace(/^https?:\/\/(www\.)?/, '')}</a>{/if}
 			{#if mr}<MrStatus url={mr} issue={issue.key} />{/if}
 		</span>
 	{:else if many}
-		<span class="flex max-w-full items-center gap-1 rounded-xl border px-2 text-tiny leading-5 break-words text-text-muted">{#if i.icon}<JiraIcon url={i.icon} title="" />{/if}{i.text}</span>
+		<span class="flex items-center gap-1 rounded-xl border px-2 text-tiny leading-5 text-text-muted {line} unfolded:max-w-full unfolded:break-words">{#if i.icon}<JiraIcon url={i.icon} title="" />{/if}{i.text}</span>
 	{:else if i.icon}
-		<span class="flex min-w-0 items-center gap-1.5"><JiraIcon url={i.icon} title="" /><span class="line-clamp-3 break-words" title={i.text}>{i.text}</span></span>
+		<span class="flex items-center gap-1.5 {line}"><JiraIcon url={i.icon} title="" /><span class="break-words">{i.text}</span></span>
 	{:else}
-		<span class="line-clamp-3 break-words" title={i.text}>{i.text}</span>
+		<span class="break-words {line}">{i.text}</span>
 	{/if}
 {/snippet}
 
@@ -295,10 +299,12 @@
 	{#if what && can[what.id]}
 		<!-- a div: its content may hold links of its own -->
 		<div
-			class="-ml-2 flex min-h-control min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-x-2 gap-y-1 rounded-md px-2 py-0.5 text-text hover:bg-hover"
+			data-value class="-ml-2 flex min-h-control min-w-0 flex-1 cursor-pointer items-center gap-x-2 gap-y-1 rounded-md px-2 py-0.5 text-text hover:bg-hover {ONE}"
+			data-open={picking?.what.id === what.id || undefined}
 			role="button"
 			tabindex="0"
 			data-edit={what.id}
+			onfocusout={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && e.currentTarget.scrollTo({ left: 0 })}
 			title="Change {what.name.toLowerCase()}"
 			onclick={(e) => edit(e.currentTarget, what)}
 			onkeydown={(e) => e.key === 'Enter' && e.target === e.currentTarget && edit(e.currentTarget, what)}
@@ -306,7 +312,7 @@
 			{@render content()}
 		</div>
 	{:else}
-		<div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 py-0.5 text-text">{@render content()}</div>
+		<div data-value class="flex min-w-0 flex-1 items-center gap-x-2 gap-y-1 py-0.5 text-text {ONE}">{@render content()}</div>
 	{/if}
 {/snippet}
 
@@ -331,7 +337,7 @@
 		{#if typing === r.id && (kind === 'date' || kind === 'number' || kind === 'text')}
 			<!-- svelte-ignore a11y_autofocus -->
 			<input
-				class="-ml-2 h-control w-full min-w-0 rounded-md border border-accent bg-card px-2 text-text outline-none"
+				class="-ml-2 h-control w-full min-w-0 rounded-md border bg-card px-2 text-text"
 				type={kind}
 				step="any"
 				aria-label={r.name}
@@ -366,7 +372,7 @@
 <aside class="@container flex min-h-0 w-full flex-1 flex-col bg-surface" onclickcapture={look} {ontouchstart} {ontouchend}>
 	<div class="flex h-11 shrink-0 items-center gap-1.5 px-3 text-text-muted">
 		{#if full}
-			<button class="grid size-control place-items-center rounded-md hover:bg-hover hover:text-text" aria-label="Back to list" title="Back to list (Esc)" onclick={onclose}><ArrowLeft class="size-4" /></button>
+			<button class="grid size-control place-items-center rounded-md hover:bg-hover hover:text-text" aria-label="Back to list" title="Back to list (Esc)" onclick={onclose}><ArrowLeft class="size-icon" /></button>
 		{/if}
 		<ProjectIcon name={issue.project.name} avatar={issue.project.avatar} />
 		<span class="truncate max-sm:hidden">{issue.project.name}</span>
@@ -385,19 +391,19 @@
 				class="grid size-6 place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text focus-visible:opacity-100 {copied ? '' : 'opacity-0 group-hover/key:opacity-100 pointer-coarse:opacity-100'}"
 				aria-label="Copy link to {issue.key}"
 				title="Copy link to Jira (⌘.)"
-				onclick={copyLink}>{#if copied}<Check class="size-3.5 text-success" />{:else}<Copy class="size-3.5" />{/if}</button
+				onclick={copyLink}>{#if copied}<Check class="size-icon-sm text-success" />{:else}<Copy class="size-icon-sm" />{/if}</button
 			>
 		</span>
 		<span class="ml-auto"></span>
 		{#if nav}
 			<span class="text-small text-text-faint tabular-nums max-sm:hidden">{nav.index + 1} / {nav.total}</span>
-			<button class="grid size-control place-items-center rounded-md hover:bg-hover hover:text-text disabled:opacity-40" aria-label="Previous issue" title="Previous (K)" disabled={!nav.prev} onclick={nav.prev}><ChevronUp class="size-4" /></button>
-			<button class="grid size-control place-items-center rounded-md hover:bg-hover hover:text-text disabled:opacity-40" aria-label="Next issue" title="Next (J)" disabled={!nav.next} onclick={nav.next}><ChevronDown class="size-4" /></button>
+			<button class="grid size-control place-items-center rounded-md hover:bg-hover hover:text-text disabled:opacity-40" aria-label="Previous issue" title="Previous (K)" disabled={!nav.prev} onclick={nav.prev}><ChevronUp class="size-icon" /></button>
+			<button class="grid size-control place-items-center rounded-md hover:bg-hover hover:text-text disabled:opacity-40" aria-label="Next issue" title="Next (J)" disabled={!nav.next} onclick={nav.next}><ChevronDown class="size-icon" /></button>
 		{/if}
 		{#if !full}
 			<button class="grid size-control place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text" aria-label="Open full" title="Open (Enter)" onclick={() => onopen(issue.key)}><Maximize2 class="size-3.5" /></button>
 		{/if}
-		<a class="grid size-control place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text" href="{site}/browse/{issue.key}" target="_blank" rel="noreferrer" aria-label="Open in Jira" title="Open in Jira (O)"><ExternalLink class="size-4" /></a>
+		<a class="grid size-control place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text" href="{site}/browse/{issue.key}" target="_blank" rel="noreferrer" aria-label="Open in Jira" title="Open in Jira (O)"><ExternalLink class="size-icon" /></a>
 		{#if !full}
 			<button class="grid size-control place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text" aria-label="Close" title="Close (Space)" onclick={onclose}><X class="size-4" /></button>
 		{/if}
@@ -437,7 +443,7 @@
 									<img class="h-full w-12 shrink-0 border-r object-cover" src={rest(`api/3/attachment/thumbnail/${encodeURIComponent(a.id)}`)} alt="" loading="lazy" />
 								{:else}
 									<span class="grid h-full w-12 shrink-0 place-items-center border-r text-text-faint">
-										{#if a.mime.startsWith('video/')}<Film class="size-4" />{:else}<FileIcon class="size-4" />{/if}
+										{#if a.mime.startsWith('video/')}<Film class="size-icon" />{:else}<FileIcon class="size-icon" />{/if}
 									</span>
 								{/if}
 								<span class="flex min-w-0 flex-col">
@@ -505,7 +511,7 @@
 				{#if issue.labels.length || can.labels}
 					{@render prop('Labels')}
 					<dd class="flex min-h-row min-w-0 items-center">
-						{#snippet labels()}{#each issue.labels as l (l)}<span class="flex items-center gap-1.5 rounded-full border px-2 text-tiny leading-5 text-text-muted"><span class="size-1.5 shrink-0 rounded-full" style:background={color(l)}></span>{l}</span>{:else}<span class="text-text-faint">Add label</span>{/each}{/snippet}
+						{#snippet labels()}{#each issue.labels as l (l)}<span class="flex items-center gap-1.5 rounded-full border px-2 text-tiny leading-5 text-text-muted {line}"><span class="size-1.5 shrink-0 rounded-full" style:background={color(l)}></span>{l}</span>{:else}<span class="text-text-faint">Add label</span>{/each}{/snippet}
 						{@render value({ id: 'labels', name: 'Labels', kind: 'labels' }, labels)}
 					</dd>
 				{/if}
@@ -518,7 +524,7 @@
 				<dd class="flex h-row items-center text-text-muted" title={new Date(issue.updated).toLocaleString()}>{ago(issue.updated)}</dd>
 				{#if fields.more.length}
 					<button class="col-span-full mt-2 flex h-control items-center gap-1.5 justify-self-start rounded-md px-2 -ml-2 text-control text-text-muted hover:bg-hover hover:text-text" aria-expanded={showMore} onclick={() => (showMore = !showMore)}>
-						<ChevronDown class="size-3.5 transition-transform {showMore ? 'rotate-180' : ''}" />
+						<ChevronDown class="size-icon-sm transition-transform {showMore ? 'rotate-180' : ''}" />
 						{showMore ? 'Less' : `More fields · ${fields.more.length}`}
 					</button>
 					{#if showMore}{#each fields.more as r (r.id)}{@render field(r)}{/each}{/if}
@@ -552,7 +558,7 @@
 								<span class="text-small text-text-faint" title={new Date(c.created).toLocaleString()}>{c.pending ? 'sending…' : ago(c.created)}</span>
 								{#if mine(c) && editing?.id !== c.id}
 									<span class="ml-auto flex gap-0.5 opacity-0 group-hover/comment:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
-										<button class="grid size-6 place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text" aria-label="Edit comment" title="Edit" onclick={() => (editing = { id: c.id, draft: text(c.body) })}><PenLine class="size-3.5" /></button>
+										<button class="grid size-6 place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text" aria-label="Edit comment" title="Edit" onclick={() => (editing = { id: c.id, draft: text(c.body) })}><PenLine class="size-icon-sm" /></button>
 										<button class="grid size-6 place-items-center rounded-md text-text-faint hover:bg-hover hover:text-danger" aria-label="Delete comment" title="Delete" onclick={() => remove(c)}><Trash2 class="size-3.5" /></button>
 									</span>
 								{/if}
@@ -561,10 +567,10 @@
 								<!-- svelte-ignore a11y_no_noninteractive_element_interactions: Esc from the editor inside it -->
 								<form class="flex flex-col gap-2" onsubmit={(e) => (e.preventDefault(), saveEdit())} onkeydown={(e) => e.key === 'Escape' && (e.stopPropagation(), (editing = null))}>
 									{#if rich}
-										<div class="rounded-md border border-accent px-1"><Editor class="min-h-12" content={toPm(c.body as Adf | null, issue.attachments)} bind:doc={editing.doc} people={findPeople} {upload} onsubmit={saveEdit} /></div>
+										<div class="rounded-md border px-1 ring-within"><Editor class="min-h-12" content={toPm(c.body as Adf | null, issue.attachments)} bind:doc={editing.doc} people={findPeople} {upload} onsubmit={saveEdit} /></div>
 									{:else}
 										<!-- svelte-ignore a11y_autofocus -->
-										<textarea class="field-sizing-content min-h-12 resize-none rounded-md border border-accent bg-transparent px-1 text-text outline-none" aria-label="Comment" autofocus bind:value={editing.draft} onkeydown={(e) => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && (e.preventDefault(), saveEdit())}></textarea>
+										<textarea class="field-sizing-content min-h-12 resize-none rounded-md border bg-transparent px-1 text-text" aria-label="Comment" autofocus bind:value={editing.draft} onkeydown={(e) => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && (e.preventDefault(), saveEdit())}></textarea>
 									{/if}
 									<div class="flex justify-end gap-2">
 										<button type="button" class="h-control rounded-md px-3 text-text-muted hover:bg-hover" onclick={() => (editing = null)}>Cancel</button>
@@ -600,7 +606,7 @@
 						{/each}
 					{/if}
 				{/each}
-				<form class="flex flex-col gap-2 rounded-lg border bg-card p-2 focus-within:border-accent" onsubmit={(e) => (e.preventDefault(), send())}>
+				<form class="flex flex-col gap-2 rounded-lg border bg-card p-2 ring-within" onsubmit={(e) => (e.preventDefault(), send())}>
 					{#if rich}
 						{#key sent}
 							<Editor class="min-h-12 px-1" content={back} bind:doc people={findPeople} {upload} placeholder="Leave a comment…" onsubmit={send} />
@@ -635,7 +641,7 @@
 		onclose={() => (picking = null)}
 	>
 		{#snippet icon(v: Picked)}
-			{#if v.user}<Avatar user={v.user} />{:else if v.opt?.icon}<JiraIcon url={v.opt.icon} title="" />{:else if kind === 'team' && v.opt}<UsersRound class="size-4 shrink-0 text-text-faint" />{/if}
+			{#if v.user}<Avatar user={v.user} />{:else if v.opt?.icon}<JiraIcon url={v.opt.icon} title="" />{:else if kind === 'team' && v.opt}<UsersRound class="size-icon shrink-0 text-text-faint" />{/if}
 		{/snippet}
 	</Picker>
 {/if}

@@ -94,8 +94,8 @@ test('a tooltip: a status icon names its status, a cut-short title shows in full
 	await signIn(page);
 	await row(page, 'DEMO-1').locator('[data-status] svg').hover();
 	await expect(page.getByRole('tooltip')).toHaveText('Open');
-	const title = row(page, 'DEMO-1').locator('span.flex-1');
-	await title.evaluate((el) => (el.style.maxWidth = '40px'));
+	const title = row(page, 'DEMO-1').locator('span.flex-auto');
+	await title.evaluate((el) => (el.style.maxWidth = '100px'));
 	await title.hover();
 	await expect(page.getByRole('tooltip')).toHaveText('Login button does nothing');
 });
@@ -396,6 +396,7 @@ test('the sidebar drags wider, no narrower than its least, is kept on reload and
 		await page.mouse.up();
 	};
 	await expect(edge).toHaveAttribute('aria-valuenow', '14');
+	await expect(edge).toHaveCSS('cursor', 'col-resize');
 	await drag(60);
 	await expect(edge).toHaveAttribute('aria-valuenow', '17.75');
 	await expect(otherEdge).toHaveAttribute('aria-valuenow', '17.75');
@@ -403,6 +404,8 @@ test('the sidebar drags wider, no narrower than its least, is kept on reload and
 	await expect(edge).toHaveAttribute('aria-valuenow', '17.75');
 	await drag(-300);
 	await expect(edge).toHaveAttribute('aria-valuenow', '11.25');
+	// at its least it can only grow: the cursor says so
+	await expect(edge).toHaveCSS('cursor', 'e-resize');
 	await edge.dblclick();
 	await expect(edge).toHaveAttribute('aria-valuenow', '14');
 });
@@ -469,8 +472,19 @@ test('an MR’s pipeline: connect GitLab once, then the issue and its row show i
 	await detail(page).getByLabel('GitLab token').fill('glpat-x');
 	await detail(page).getByRole('button', { name: 'Save', exact: true }).click();
 	await expect(detail(page).locator('[data-pipeline="failed"]')).toContainText('failed');
+	// the property shows the MR's number, not its title: that is in the card on hover
+	await expect(detail(page).getByRole('link', { name: '!7', exact: true })).toBeVisible();
+	await expect(detail(page)).not.toContainText('Fix login');
+	await detail(page).getByRole('link', { name: '!7', exact: true }).hover();
+	await expect(page.getByRole('tooltip')).toContainText('Fix login');
+	await page.mouse.move(0, 0);
 	await page.keyboard.press('Escape');
 	await expect(row(page, 'DEMO-1').locator('[data-pipeline="failed"]')).toBeVisible();
+	// as Linear's pull requests: a chip with the MR's number, and on hover a card with its title and failed job
+	await row(page, 'DEMO-1').locator('[data-mr]').hover();
+	await expect(page.getByRole('tooltip')).toContainText('Fix login');
+	await expect(page.getByRole('tooltip')).toContainText('acme/app!1');
+	await expect(page.getByRole('tooltip')).toContainText('unit tests');
 });
 
 /** Ann comments on the issue now, as Jira would have it: `text`, or a mention of me first. */

@@ -5,7 +5,8 @@ import type { Issue } from '#lib/shared/jira/api.ts';
 import { kept } from '#lib/shared/helpers/ui.ts';
 import type { Grouping, Ordering } from '#lib/modules/issue/model/grouping.ts';
 
-export type Display = { mode?: 'list' | 'board'; group?: Grouping; order?: Ordering; show?: string[] };
+/** `mrs`: the issue's merge requests and their pipelines; on by default but on a phone, apart from `show` so a saved choice keeps it. */
+export type Display = { mode?: 'list' | 'board'; group?: Grouping; order?: Ordering; show?: string[]; mrs?: boolean };
 /** The properties a row or card can show. */
 export const PROPS = ['priority', 'key', 'type', 'labels', 'status', 'assignee', 'updated'] as const;
 
@@ -24,11 +25,12 @@ export const setFacets = (view: string, facets: string[]) => save(chosenFacets, 
 export const setDisplay = (view: string, d: Display) => save(displays, view, { ...displays.get()[view], ...d });
 
 /** The properties a display shows: its own choice, else all but the type and the status's name (its icon says it),
- *  and on a phone the key too: the title needs the room. */
+ *  and on a phone the key too: the title needs the room. Plus `mrs`, when on. */
 // ponytail: the phone is checked when the display is read, not on a width change; a reactive media store if that matters
 export const shownProps = (d: Display): string[] => {
 	const phone = globalThis.matchMedia?.('(max-width: 767px)').matches;
-	return d.show ?? PROPS.filter((p) => p !== 'type' && p !== 'status' && !(phone && p === 'key'));
+	const props = d.show ?? PROPS.filter((p) => p !== 'type' && p !== 'status' && !(phone && p === 'key'));
+	return (d.mrs ?? !phone) ? [...props, 'mrs'] : props;
 };
 
 const facetsOf = (i: Issue) => [`s:${i.status.name}`, `t:${i.type}`, ...i.labels.map((l) => `l:${l}`)];

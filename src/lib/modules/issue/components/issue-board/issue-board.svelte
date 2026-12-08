@@ -2,7 +2,8 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import { columns, type Column } from '#lib/modules/issue/model/grouping.ts';
 	import type { BoardColumn, Issue, Status } from '#lib/shared/jira/api.ts';
-	import { moveTo, transitionsOf } from '#lib/modules/issue/model/index.ts';
+	import { linked, loadMr, moveTo, mrsOf, transitionsOf } from '#lib/modules/issue/model/index.ts';
+	import { MrStatus } from '#lib/modules/issue/components/mr-status/index.ts';
 	import { Avatar } from '#lib/shared/components/avatar/index.ts';
 	import { color, day } from '#lib/shared/helpers/ui.ts';
 	import { JiraIcon } from '#lib/shared/components/jira-icon/index.ts';
@@ -18,6 +19,11 @@
 		oncreate,
 		onerror
 	}: { issues: Issue[]; /** Updated since last looked at: a dot. */ unread: (i: Issue) => boolean; /** The properties a card shows (Display). */ show: string[]; /** Jira's columns, on a board view. */ config?: BoardColumn[]; selected: string | null; onselect: (key: string) => void; /** + on a column: a new issue that lands in it. */ oncreate?: (c: Column) => void; onerror: (e: unknown) => void } = $props();
+
+	// the cards' MRs, as the list asks for them
+	$effect(() => {
+		if (show.includes('mrs')) for (const i of issues) for (const u of mrsOf(i, $linked)) loadMr(u, i.key);
+	});
 
 	// the card being dragged and the statuses its workflow lets it go to (they arrive with its transitions)
 	let drag = $state<{ key: string; targets: Status[] } | null>(null);
@@ -56,13 +62,13 @@
 				<span class="truncate font-medium">{c.name}</span>
 				<span class="text-text-faint tabular-nums">{c.issues.length}</span>
 				{#if oncreate}
-					<button class="-mr-1.5 ml-auto grid size-control place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text" aria-label="New issue in {c.name}" title="New issue in {c.name}" onclick={() => oncreate(c)}><Plus class="size-4" /></button>
+					<button class="-mr-1.5 ml-auto grid size-control place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text" aria-label="New issue in {c.name}" title="New issue in {c.name}" onclick={() => oncreate(c)}><Plus class="size-icon" /></button>
 				{/if}
 			</div>
 			<div class="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto px-2 pb-[calc(0.5rem+var(--page-bottom))]">
 				{#each c.issues as i (i.key)}
 					<button
-						class="flex flex-col gap-2 rounded-lg border border-transparent bg-raised px-3 py-2.5 text-left shadow-[0_0_0_1px_var(--raised-edge),0_1px_3px_rgb(0_0_0/0.08)] [contain-intrinsic-size:auto_5rem] [content-visibility:auto] {selected === i.key ? 'border-accent' : 'mouse-hover:bg-raised-hover'} {drag?.key === i.key ? 'opacity-40' : ''}"
+						class="flex cursor-grab flex-col gap-2 rounded-lg border border-transparent bg-raised px-3 py-2.5 text-left active:cursor-grabbing shadow-[0_0_0_1px_var(--raised-edge),0_1px_3px_rgb(0_0_0/0.08)] [contain-intrinsic-size:auto_5rem] [content-visibility:auto] {selected === i.key ? 'border-accent' : 'mouse-hover:bg-raised-hover'} {drag?.key === i.key ? 'opacity-40' : ''}"
 						data-key={i.key}
 						draggable="true"
 						ondragstart={(e) => dragstart(e, i)}
@@ -86,13 +92,14 @@
 							</span>
 						</span>
 						<!-- a chip only around an icon Jira has: a priority without one would be an empty frame -->
-						{#if (show.includes('priority') && i.priorityIcon) || (show.includes('type') && i.typeIcon) || (show.includes('labels') && i.labels.length)}
+						{#if (show.includes('priority') && i.priorityIcon) || (show.includes('type') && i.typeIcon) || (show.includes('labels') && i.labels.length) || (show.includes('mrs') && mrsOf(i, $linked).length)}
 							<span class="flex min-w-0 items-center gap-1">
 								{#if show.includes('priority') && i.priorityIcon}<span class="grid size-5 shrink-0 place-items-center rounded-full border"><JiraIcon url={i.priorityIcon} title={i.priority ?? ''} /></span>{/if}
 								{#if show.includes('type') && i.typeIcon}<span class="grid size-5 shrink-0 place-items-center rounded-full border"><JiraIcon url={i.typeIcon} title={i.type} /></span>{/if}
 								{#if show.includes('labels')}
 									{#each i.labels.slice(0, 2) as l (l)}<span class="flex h-5 max-w-28 min-w-0 items-center gap-1.5 rounded-full border px-2 text-tiny text-text-muted"><span class="size-1.5 shrink-0 rounded-full" style:background={color(l)}></span><span class="truncate">{l}</span></span>{/each}
 								{/if}
+								{#if show.includes('mrs')}{#each mrsOf(i, $linked) as u (u)}<MrStatus url={u} compact />{/each}{/if}
 							</span>
 						{/if}
 					</button>

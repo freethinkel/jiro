@@ -92,7 +92,7 @@
 	onclick={(e) => e.target === dialog && dialog?.close()}
 >
 	<label class="flex h-12 shrink-0 items-center gap-2.5 border-b px-4">
-		<Search class="size-4 shrink-0 text-text-faint" />
+		<Search class="size-icon shrink-0 text-text-faint" />
 		<!-- svelte-ignore a11y_autofocus -->
 		<input class="h-full min-w-0 flex-1 bg-transparent text-[0.875rem] outline-none placeholder:text-text-faint" placeholder="Search issues, views, actions…" autofocus bind:value={query} oninput={() => (active = 0)} onkeydown={keydown} />
 	</label>

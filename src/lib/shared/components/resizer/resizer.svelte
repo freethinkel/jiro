@@ -38,6 +38,8 @@
 		width = clamp(from.w + (edge === 'right' ? d : -d));
 	}
 	const up = () => (from = null);
+	// at its least or most the handle says the one way it can still go, as macOS does
+	const cursor = $derived(width <= min ? (edge === 'right' ? 'e-resize' : 'w-resize') : width >= max ? (edge === 'right' ? 'w-resize' : 'e-resize') : 'col-resize');
 	function key(e: KeyboardEvent) {
 		const by = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
 		if (!by) return;
@@ -50,7 +52,8 @@
 <!-- a focusable separator is ARIA's window splitter, an interactive widget, which Svelte's a11y rules don't know -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div
-	class="group absolute inset-y-0 z-10 w-2 cursor-col-resize touch-none outline-none {edge === 'right' ? '-right-1' : '-left-1'} {cls}"
+	style:cursor={cursor}
+	class="group absolute inset-y-0 z-10 w-2 touch-none outline-none {edge === 'right' ? '-right-1' : '-left-1'} {cls}"
 	role="separator"
 	aria-orientation="vertical"
 	aria-label={label}

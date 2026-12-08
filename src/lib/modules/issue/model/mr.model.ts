@@ -6,9 +6,20 @@ import type { Event } from './events.ts';
 
 /**
  * `pipeline`: GitLab's status of the head pipeline (success, failed, running, pending, canceled…), null with none.
- * `job`: the first failed job of a failed pipeline.
+ * `job`: the first failed job of a failed pipeline. `ref`: GitLab's full reference, `acme/app!12`. `at`: when it was
+ * merged, closed or else opened. `files`: how many it changes, as GitLab counts them ("1000+").
  */
-export type Mr = { state: 'opened' | 'merged' | 'closed' | 'locked'; title: string; pipeline: string | null; pipelineUrl?: string; job?: { name: string; url: string } };
+export type Mr = {
+	state: 'opened' | 'merged' | 'closed' | 'locked';
+	title: string;
+	draft?: boolean;
+	ref?: string;
+	at?: string;
+	files?: string;
+	pipeline: string | null;
+	pipelineUrl?: string;
+	job?: { name: string; url: string };
+};
 /** By the MR's URL: the MR, `token` while that GitLab has no token here, or Jira's/GitLab's error. */
 export type MrState = Mr | { token: string } | { error: string };
 
@@ -87,7 +98,8 @@ export function loadMr(url: string, key?: string, force = false) {
 			const pipeline: string | null = p?.status ?? null;
 			const job = pipeline === 'failed' ? await failedJob(host, p.project_id, p.id) : undefined;
 			const was = mrs.get()[url];
-			set(url, { state: d.state, title: d.title, pipeline, pipelineUrl: p?.web_url, job });
+			const at = d.merged_at ?? d.closed_at ?? d.created_at;
+			set(url, { state: d.state, title: d.title, draft: d.draft, ref: d.references?.full, at, files: d.changes_count ?? undefined, pipeline, pipelineUrl: p?.web_url, job });
 			if (pipeline && GOING.has(pipeline)) {
 				clearTimeout(polling.get(url));
 				polling.set(url, setTimeout(() => loadMr(url, undefined, true), POLL));

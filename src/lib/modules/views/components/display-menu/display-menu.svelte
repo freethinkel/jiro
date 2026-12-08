@@ -28,7 +28,7 @@
 <Popup {anchor} bind:el class="z-40 flex w-72 flex-col gap-3 rounded-lg border bg-card p-3 text-text shadow-xl" role="dialog" aria-label="Display">
 	<div class="flex gap-1 rounded-lg border p-0.5">
 		{#each [{ m: 'list', label: 'List', Icon: List }, { m: 'board', label: 'Board', Icon: Columns3 }] as const as { m, label, Icon } (m)}
-			<button class="{seg} {mode === m ? 'bg-selected text-text' : 'text-text-muted hover:text-text'}" aria-pressed={mode === m} title="{label} (G {m[0].toUpperCase()})" onclick={() => setDisplay(view, { mode: m })}><Icon class="size-3.5" />{label}</button>
+			<button class="{seg} {mode === m ? 'bg-selected text-text' : 'text-text-muted hover:text-text'}" aria-pressed={mode === m} title="{label} (G {m[0].toUpperCase()})" onclick={() => setDisplay(view, { mode: m })}><Icon class="size-icon-sm" />{label}</button>
 		{/each}
 	</div>
 	{#if mode === 'list'}
@@ -65,14 +65,15 @@
 				<button
 					class="h-chip rounded-md border px-2.5 text-control capitalize {show.includes(p) ? 'border-accent/40 bg-accent-tint text-text' : 'text-text-muted hover:bg-hover'}"
 					aria-pressed={show.includes(p)}
-					onclick={() => setDisplay(view, { show: show.includes(p) ? show.filter((x) => x !== p) : [...show, p] })}>{p}</button
+					onclick={() => setDisplay(view, { show: show.includes(p) ? show.filter((x) => x !== p && x !== 'mrs') : [...show.filter((x) => x !== 'mrs'), p] })}>{p}</button
 				>
 			{/each}
+			<button class="h-chip rounded-md border px-2.5 text-control {show.includes('mrs') ? 'border-accent/40 bg-accent-tint text-text' : 'text-text-muted hover:bg-hover'}" aria-pressed={show.includes('mrs')} onclick={() => setDisplay(view, { mrs: !show.includes('mrs') })}>Merge requests</button>
 		</div>
 	</div>
 	<!-- this view with its filter and display, under a name of its own in the sidebar -->
 	<form class="flex gap-1.5 border-t pt-3" onsubmit={(e) => (e.preventDefault(), onsave(name.trim()))}>
-		<input class="h-control min-w-0 flex-1 rounded-md border bg-card px-2 outline-none placeholder:text-text-faint focus:border-accent" placeholder="Save as view…" bind:value={name} />
+		<input class="h-control min-w-0 flex-1 rounded-md border bg-card px-2 placeholder:text-text-faint" placeholder="Save as view…" bind:value={name} />
 		<button class="h-control rounded-md border px-2 text-control text-text-muted hover:bg-hover hover:text-text disabled:opacity-50" disabled={!name.trim()}>Save</button>
 	</form>
 </Popup>

@@ -9,9 +9,11 @@
 	let at: Element | null = null;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
-	/** The nearest element under the pointer with something to say, and what. */
+	/** The nearest element under the pointer with something to say, and what; none under one with a card of its own
+	 *  (`data-card`), which would show both. */
 	function find(t: Element | null): [Element, string] | null {
 		for (let n = t; n && n !== document.body; n = n.parentElement) {
+			if (n.hasAttribute('data-card')) return null;
 			const title = n.getAttribute('title');
 			if (title) {
 				// moved aside, so the browser's own tooltip doesn't show as well; an icon button keeps it as its name

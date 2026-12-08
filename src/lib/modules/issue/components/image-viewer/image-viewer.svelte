@@ -43,8 +43,8 @@
 			<span class="min-w-0 truncate font-medium">{img.name}</span>
 			{#if many}<span class="shrink-0 text-small whitespace-nowrap text-white/50 tabular-nums">{index + 1} / {images.length}</span>{/if}
 			<span class="ml-auto"></span>
-			<a class={btn} href={img.src} download={img.name} aria-label="Download" title="Download"><Download class="size-4" /></a>
-			<a class={btn} href={img.src} target="_blank" rel="noreferrer" aria-label="Open in a new tab" title="Open in a new tab"><ExternalLink class="size-4" /></a>
+			<a class={btn} href={img.src} download={img.name} aria-label="Download" title="Download"><Download class="size-icon" /></a>
+			<a class={btn} href={img.src} target="_blank" rel="noreferrer" aria-label="Open in a new tab" title="Open in a new tab"><ExternalLink class="size-icon" /></a>
 			<button class={btn} aria-label="Close" title="Close (Esc)" onclick={() => dialog.close()}><X class="size-5" /></button>
 		</header>
 

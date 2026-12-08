@@ -30,7 +30,7 @@
 		}
 	}
 
-	const field = 'h-9 rounded-md border bg-card px-3 text-text outline-none placeholder:text-text-faint focus:border-accent';
+	const field = 'h-9 rounded-md border bg-card px-3 text-text placeholder:text-text-faint';
 </script>
 
 <div class="grid h-full place-items-center bg-sidebar p-4">

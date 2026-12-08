@@ -23,9 +23,10 @@
 	// the key column as wide as the longest key, so the status icons line up without a gap after DEMO-1
 	const keyWidth = $derived(Math.max(0, ...groups.flatMap((g) => g.issues.map((i) => i.key.length))) + 1);
 
-	// the pipelines of the MRs the open issues link to (known once an issue was opened: its fields hold the link)
+	// the MRs the rows link to, done ones too as Linear shows them (known once an issue was opened: its fields hold the
+	// link); a folded group asks nothing. ponytail: one request per MR, one at a time; a GraphQL batch if lists grow
 	$effect(() => {
-		for (const g of groups) for (const i of g.issues) if (i.status.cat !== 'done') for (const u of mrsOf(i, $linked)) loadMr(u, i.key);
+		if (has('mrs')) for (const g of groups) if (!collapsed[g.id]) for (const i of g.issues) for (const u of mrsOf(i, $linked)) loadMr(u, i.key);
 	});
 
 	function click(e: MouseEvent, issue: Issue) {
@@ -53,7 +54,7 @@
 				{#if !collapsed[g.id]}
 					{#each g.issues as i (i.key)}
 						<button
-							class="flex h-11 w-full items-center gap-3 rounded-md pr-3 pl-4 [contain-intrinsic-size:auto_2.75rem] [content-visibility:auto] text-left max-md:h-12 {selected === i.key ? 'bg-accent-tint' : 'mouse-hover:bg-hover'}"
+							class="flex h-9 w-full items-center gap-3 rounded-md pr-3 pl-4 [contain-intrinsic-size:auto_2.25rem] [content-visibility:auto] text-left max-md:h-12 {selected === i.key ? 'bg-accent-tint' : 'mouse-hover:bg-hover'}"
 							data-key={i.key}
 							onclick={(e) => click(e, i)}
 						>
@@ -61,14 +62,18 @@
 							{#if has('key')}<span class="shrink-0 truncate text-text-muted tabular-nums @max-sm:hidden" style:width="{keyWidth}ch">{i.key}</span>{/if}
 							<span class="-m-1 grid place-items-center rounded p-1 hover:bg-selected" data-status title="Change status (S)"><StatusIcon cat={i.status.cat} name={i.status.name} /></span>
 							{#if has('type')}<JiraIcon url={i.typeIcon} title={i.type} />{/if}
-							<span class="min-w-0 flex-1 truncate text-text {unread(i) ? 'font-medium' : ''}">{i.summary}</span>
+							<!-- the title and the chips give way together, as Linear's: the longer the more; a chip down to its icon, its
+							     text clipped, the title down to a few words -->
+							<span class="min-w-24 flex-auto truncate text-text {unread(i) ? 'font-medium' : ''}">{i.summary}</span>
 							{#if unread(i)}<span class="size-1.5 shrink-0 rounded-full bg-accent" title="Updated since you looked"></span>{/if}
-							{#each mrsOf(i, $linked) as u (u)}<MrStatus url={u} compact />{/each}
-							{#if has('labels')}
-								{#each i.labels.slice(0, 2) as l (l)}
-									<span class="flex h-5 max-w-32 shrink-0 items-center gap-1.5 rounded-full border px-2 text-tiny text-text-muted @max-3xl:hidden"><span class="size-1.5 shrink-0 rounded-full" style:background={color(l)}></span><span class="truncate">{l}</span></span>
-								{/each}
-							{/if}
+							<span class="flex min-w-0 items-center justify-end gap-1 overflow-hidden">
+								{#if has('labels')}
+									{#each i.labels.slice(0, 2) as l (l)}
+										<span class="flex h-5 max-w-32 min-w-5.5 items-center gap-1.5 overflow-hidden rounded-full border px-2 text-tiny text-text-muted" title={l}><span class="size-1.5 shrink-0 rounded-full" style:background={color(l)}></span><span class="min-w-0 overflow-hidden whitespace-nowrap">{l}</span></span>
+									{/each}
+								{/if}
+								{#if has('mrs')}{#each mrsOf(i, $linked) as u (u)}<MrStatus url={u} compact />{/each}{/if}
+							</span>
 							{#if has('status')}<span class="shrink-0 truncate text-small text-text-faint @max-xl:hidden">{i.status.name}</span>{/if}
 							{#if has('assignee')}<Avatar user={i.assignee} />{/if}
 							{#if has('updated')}<span class="w-12 shrink-0 text-right text-small text-text-faint @max-md:hidden">{day(i.updated)}</span>{/if}

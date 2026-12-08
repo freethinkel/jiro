@@ -371,12 +371,12 @@
 					{/if}
 				{:else}
 					<header class="flex h-11 shrink-0 items-center gap-1 px-3">
-						{#if narrow}<button class="grid size-8 place-items-center max-md:size-control rounded-md text-text-faint hover:bg-hover hover:text-text" aria-label="Menu" onclick={() => (drawer = true)}><Menu class="size-4" /></button>{/if}
+						{#if narrow}<button class="grid size-8 place-items-center max-md:size-control rounded-md text-text-faint hover:bg-hover hover:text-text" aria-label="Menu" onclick={() => (drawer = true)}><Menu class="size-icon" /></button>{/if}
 						<!-- the name gets the width; everything right of it stays small -->
 						{#if view.id === 'search'}
 							<!-- Search: text or JQL, asked of Jira on Enter -->
-							<form class="flex h-control min-w-0 flex-1 items-center gap-1.5 rounded-md border bg-card px-2 focus-within:border-accent" onsubmit={(e) => (e.preventDefault(), searchFor(new FormData(e.currentTarget).get('q') as string))}>
-								<Search class="size-3.5 shrink-0 text-text-faint" />
+							<form class="flex h-control min-w-0 flex-1 items-center gap-1.5 rounded-md border bg-card px-2 ring-within" onsubmit={(e) => (e.preventDefault(), searchFor(new FormData(e.currentTarget).get('q') as string))}>
+								<Search class="size-icon-sm shrink-0 text-text-faint" />
 								<!-- svelte-ignore a11y_autofocus -->
 								<input class="h-full min-w-0 flex-1 bg-transparent text-text outline-none placeholder:text-text-faint" type="search" name="q" aria-label="Search Jira" placeholder="Search text, or JQL: project = ABC AND status = Open" value={$searched} autofocus={!$searched} />
 							</form>
@@ -386,7 +386,7 @@
 								{:else}
 									<form class="shrink-0" onsubmit={(e) => (e.preventDefault(), naming?.trim() && saveAs(naming.trim()), (naming = null))}>
 										<!-- svelte-ignore a11y_autofocus -->
-										<input class="h-control w-40 rounded-md border bg-card px-2 outline-none focus:border-accent" aria-label="View name" placeholder="Name" bind:value={naming} autofocus onkeydown={(e) => e.key === 'Escape' && (e.stopPropagation(), (naming = null))} onblur={() => (naming = null)} />
+										<input class="h-control w-40 rounded-md border bg-card px-2" aria-label="View name" placeholder="Name" bind:value={naming} autofocus onkeydown={(e) => e.key === 'Escape' && (e.stopPropagation(), (naming = null))} onblur={() => (naming = null)} />
 									</form>
 								{/if}
 							{/if}
@@ -414,8 +414,8 @@
 						{#if view.id !== 'search'}
 						<span class="flex-1"></span>
 						<!-- the search folds to an icon until it is used -->
-						<label class="group flex h-control w-7 shrink-0 max-md:min-w-control max-md:px-3 items-center gap-1.5 rounded-md px-2 text-text-faint transition-[width] focus-within:w-44 focus-within:border focus-within:bg-card has-[input:not(:placeholder-shown)]:w-44 has-[input:not(:placeholder-shown)]:border hover:bg-hover max-md:focus-within:w-36" title="Search (/)">
-							<Search class="size-3.5 shrink-0" />
+						<label class="group flex h-control w-7 shrink-0 max-md:min-w-control max-md:px-3 items-center gap-1.5 rounded-md px-2 text-text-faint transition-[width] focus-within:w-44 focus-within:border focus-within:bg-card ring-within has-[input:not(:placeholder-shown)]:w-44 has-[input:not(:placeholder-shown)]:border hover:bg-hover max-md:focus-within:w-36" title="Search (/)">
+							<Search class="size-icon-sm shrink-0" />
 							<input class="h-full w-0 min-w-0 flex-1 bg-transparent text-text outline-none placeholder:text-text-faint" type="search" placeholder="Filter key, title…" bind:value={query} />
 						</label>
 						<button
@@ -428,13 +428,13 @@
 								<span class="flex -space-x-1.5">
 									{#each chosen.slice(0, 3) as id (id)}<Avatar user={persons.find((p) => p.id === id)?.user ?? (id === $me?.user.id ? $me.user : null)} class="size-4 text-[0.4375rem] ring-2 ring-surface" />{/each}
 								</span>
-							{:else}<ListFilter class="size-4" />{/if}
+							{:else}<ListFilter class="size-icon" />{/if}
 							<!-- words only while a filter is on: at rest it is an icon, as Display is -->
 							{#if filterCount}<span class="max-sm:hidden">{chosen.length === 1 && chosen[0] === $me?.user.id && !facets.length ? 'Me' : `${filterCount} filter${filterCount > 1 ? 's' : ''}`}</span>{/if}
 						</button>
 						{/if}
 						<button class="grid size-control shrink-0 place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text" aria-label="Display" title="Display" onclick={(e) => (displayMenu = toggleFrom(displayMenu, e))}>
-							<SlidersHorizontal class="size-4" />
+							<SlidersHorizontal class="size-icon" />
 						</button>
 					</header>
 					{#if view.id === 'search'}<SearchFields jql={view.jql} />{/if}

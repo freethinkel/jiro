@@ -82,7 +82,7 @@
 
 <Popup {anchor} bind:el class="z-40 flex w-60 flex-col max-md:w-72 rounded-lg border bg-card text-text shadow-xl" role="dialog">
 	<div class="flex items-center border-b">
-		{#if onback}<button class="ml-1.5 grid size-6 shrink-0 place-items-center rounded text-text-faint hover:bg-hover hover:text-text" aria-label="Back" title="Back (⌫)" onclick={onback}><ChevronLeft class="size-4" /></button>{/if}
+		{#if onback}<button class="ml-1.5 grid size-6 shrink-0 place-items-center rounded text-text-faint hover:bg-hover hover:text-text" aria-label="Back" title="Back (⌫)" onclick={onback}><ChevronLeft class="size-icon" /></button>{/if}
 		<input class="h-9 min-w-0 flex-1 bg-transparent outline-none placeholder:text-text-faint max-md:h-11 {onback ? 'px-1.5' : 'px-3'}" {placeholder} bind:value={query} oninput={() => ((active = 0), onquery?.(query))} onkeydown={keydown} aria-label={placeholder} />
 	</div>
 	<div class="flex max-h-72 flex-col overflow-y-auto p-1" role="listbox">
@@ -97,7 +97,7 @@
 			>
 				{@render icon?.(o.value)}
 				<span class="flex-1 truncate">{o.label}</span>
-				{#if checked(o.id)}<Check class="size-3.5 text-text-muted" />{/if}
+				{#if checked(o.id)}<Check class="size-icon-sm text-text-muted" />{/if}
 				{@render trail?.(o.value)}
 				{#if i < 9}<span class="w-3 text-right text-small text-text-faint tabular-nums">{i + 1}</span>{/if}
 			</button>

@@ -36,6 +36,8 @@
 	--text-faint: light-dark(#9a9ea6, #62666d);
 	--accent: light-dark(#2b2d31, #e6e7ea);
 	--accent-tint: light-dark(rgb(43 45 49 / 0.08), rgb(255 255 255 / 0.1));
+	/* the focus ring: the accent, faded, so a white accent in the dark doesn't glare */
+	--focus: color-mix(in srgb, var(--accent) 35%, transparent);
 	/* text on the accent */
 	--on-accent: light-dark(#ffffff, #111214);
 	/* links and issue keys: the one colour that says "goes somewhere" in a monochrome page */
@@ -94,9 +96,9 @@
    under a still pointer stays plain, so one row is lit, not two */
 @custom-variant mouse-hover (&:hover:where(:root:not([data-keys]) *));
 
-/* One scale for type and controls: dense for a mouse, iOS sizes on a phone (body 16 — also what keeps iOS from
-   zooming into a field —, subhead 14, caption 12; a 44px tap target). Components use text-ui/small/tiny/control and
-   h-/size-/min-h-control, row, chip, not a max-md: size of their own.
+/* One scale for type, icons and controls: dense for a mouse, Linear's iOS sizes on a phone (body 15, subhead 13,
+   caption 12, toolbar icons 22, inline icons 17; a 44px tap target; fields stay 16, below). Components use
+   text-ui/small/tiny/control, size-icon/icon-sm and h-/size-/min-h-control, row, chip, not a max-md: size of their own.
    Every size is in rem, so this font-size is the one knob that scales the whole UI (1rem = 16px). */
 :root {
 	font-size: 16px;
@@ -104,14 +106,18 @@
 	--fs-small: 0.75rem;
 	--fs-tiny: 0.6875rem;
 	--fs-control: 0.75rem;
+	--icon: 1rem;
+	--icon-sm: 0.875rem;
 	--h-control: 1.75rem;
 	--h-row: 2rem;
 	--h-chip: 1.5rem;
 	@media (max-width: 767px) {
-		--fs-ui: 1rem;
-		--fs-small: 0.875rem;
+		--fs-ui: 0.9375rem;
+		--fs-small: 0.8125rem;
 		--fs-tiny: 0.75rem;
-		--fs-control: 1rem;
+		--fs-control: 0.9375rem;
+		--icon: 1.375rem;
+		--icon-sm: 1.0625rem;
 		--h-control: 2.75rem;
 		--h-row: 2.75rem;
 		--h-chip: 2.25rem;
@@ -126,6 +132,8 @@
 	--spacing-control: var(--h-control);
 	--spacing-row: var(--h-row);
 	--spacing-chip: var(--h-chip);
+	--spacing-icon: var(--icon);
+	--spacing-icon-sm: var(--icon-sm);
 	--color-surface: var(--surface);
 	--color-sidebar: var(--sidebar);
 	--color-card: var(--card);
@@ -154,6 +162,14 @@
 }
 
 @layer base {
+	/* what a click does something with shows a hand: Tailwind's reset leaves buttons the arrow. A utility (cursor-grab,
+	   cursor-col-resize) still wins */
+	:is(button, select, summary, [role='button'], [role='option'], [role='menuitem'], [role='tab'], [role='switch']):not(:disabled, [aria-disabled='true']),
+	a[href],
+	input:is([type='checkbox'], [type='radio']):not(:disabled),
+	label:has(> input:is([type='checkbox'], [type='radio'])) {
+		cursor: pointer;
+	}
 	/* 100vh, not 100%: the home-screen app under a black-translucent status bar makes 100% (and anything fixed) short
 	   of the screen's bottom by the bar's height. So the document never scrolls, and what covers the page (the narrow
 	   sidebar, the issue over the list) is absolute to the body, not fixed */
@@ -192,8 +208,8 @@
 		}
 	}
 	:focus-visible {
-		outline: 1px solid var(--accent);
-		outline-offset: -1px;
+		outline: 2px solid var(--focus);
+		outline-offset: 2px;
 	}
 }
 
@@ -211,6 +227,20 @@ select:not([multiple]) {
 	background-size: 0.3125rem 0.3125rem;
 	background-repeat: no-repeat;
 }
+
+/* The focus ring on a box around a bare field (a search form, a composer): the field itself has `outline-none`. */
+@utility ring-within {
+	&:focus-within {
+		outline: 2px solid var(--focus);
+		outline-offset: 2px;
+	}
+}
+
+/* A property's value unfolded (all of it, wrapped): while it is edited (`data-open`, or a form of its own inside) or
+   tabbed to. Not on any focus inside: a click moving the focus would fold it and move what is under the pointer before
+   the click lands. `unfolded:` styles what is inside. */
+@custom-variant unfold (&:is([data-open], :focus-visible, :has(form)));
+@custom-variant unfolded (:where([data-value]:is([data-open], :focus-visible, :has(form))) &);
 
 /* A popup at its anchor (an element, the caret, the pointer: shared/components/popup), placed by the browser: under it
    from its start; above, or leftwards, when that doesn't fit the window. */

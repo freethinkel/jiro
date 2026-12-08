@@ -115,14 +115,14 @@
 			{#if f.kind === 'clear'}<X class="size-4 text-text-muted" />
 			{:else if f.kind === 'open'}
 				{@const Icon = { person: UserIcon, s: CircleDashed, t: Shapes, l: Tag }[f.to]}
-				<Icon class="size-4 text-text-muted" />
+				<Icon class="size-icon text-text-muted" />
 			{:else if f.kind === 'person'}<Avatar user={f.user} />
 			{:else if f.cat}<StatusIcon cat={f.cat} />
 			{:else if f.id.startsWith('t:')}<span class="grid size-4 place-items-center"><JiraIcon url={f.icon} title="" /></span>
 			{:else}<span class="grid size-4 place-items-center"><span class="size-2 rounded-full" style:background={color(f.id.slice(2))}></span></span>{/if}
 		{/snippet}
 		{#snippet trail(f: F)}
-			{#if f.kind === 'open'}<ChevronRight class="size-3.5 text-text-faint" />{/if}
+			{#if f.kind === 'open'}<ChevronRight class="size-icon-sm text-text-faint" />{/if}
 		{/snippet}
 	</Picker>
 {/key}

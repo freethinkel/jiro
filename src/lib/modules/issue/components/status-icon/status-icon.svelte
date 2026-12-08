@@ -8,7 +8,7 @@
 
 <!-- a ring for To do, half filled for In progress, a filled check for Done -->
 <!-- data-tip: its name in Tooltip.svelte's tooltip -->
-<svg class="size-3.5 shrink-0" viewBox="0 0 14 14" role="img" aria-label={name} data-tip={name || undefined}>
+<svg class="size-icon-sm shrink-0" viewBox="0 0 14 14" role="img" aria-label={name} data-tip={name || undefined}>
 	{#if cat === 'done'}
 		<circle cx="7" cy="7" r="6.5" fill={COLOR[cat]} />
 		<path d="m4.4 7.2 1.8 1.8 3.4-3.6" fill="none" stroke="var(--card)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
