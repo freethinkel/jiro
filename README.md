@@ -1,16 +1,16 @@
 # Jiro
 
-A fast, local-first Jira client for the web, meant for jiro.freethinkel.dev. It works with Jira Cloud (email and API token) and Jira Server/Data Center (personal access token).
+A fast, local-first Jira client for the web, meant for [jiro.freethinkel.dev](https://jiro.freethinkel.dev). It works with Jira Cloud (email and API token) and Jira Server/Data Center (personal access token).
 
 ## How it works
 
-- **State.** The app's logic is in nanostores (`src/lib/store.ts`) with no Svelte in it, and components read the stores as `$issues`, `$me` and so on.
-- **Local-first.** Issues, view results and custom views live in IndexedDB. A page renders from it at once, and Jira syncs in the background: when the app loads, when you open a view or an issue, when you return to the tab, and every minute.
+- **State.** The app's logic is in nanostores (each feature's `model/` under `src/lib/modules/`) with no Svelte in it, and components read the stores as `$issues`, `$me` and so on.
+- **Local-first.** Issues, view results and custom views live in SQLite in the browser (OPFS). A page renders from it at once, and Jira syncs in the background: when the app loads, when you open a view or an issue, when you return to the tab, and every minute.
 - **Delta sync.** A view's sync first asks Jira only for keys and `updated` times, then fetches in full just the issues that changed. A quiet sync is one small request.
 - **Optimistic writes.** A status change, comment, title or property edit shows at once. If Jira refuses it, the change is rolled back and a toast explains why.
-- **Offline.** The service worker caches the app shell, so the app opens with no network and shows the cache. A change made with no Jira to reach is queued in IndexedDB (the header shows how many are unsent) and sent in order when Jira answers again; one Jira then refuses is dropped with a message.
+- **Offline.** The service worker caches the app shell, so the app opens with no network and shows the cache. A change made with no Jira to reach is queued in that database (the header shows how many are unsent) and sent in order when Jira answers again; one Jira then refuses is dropped with a message.
 - **Backend.** One SvelteKit endpoint, `/api/jira/*`, forwards to `<site>/rest/*` with the session's credentials. Browsers can't call Jira directly because Jira doesn't allow CORS. The credentials are kept in an httpOnly, same-site cookie. With `JIRO_READONLY=1` (in `.env`, for developing against a real Jira) it refuses everything but reads and searches.
-- **Fields.** An opened issue loads all its fields. Which show is decided per project and issue type, with no list of names: only fields on Jira's edit screen (`editmeta`), and of those the ones the last 60 days' issues fill (a 200-issue sample, kept as counts, re-learned hourly). A value every issue shares hides under More; an empty field most issues at the same stage fill shows empty. A field's value is its editor, picked by its schema: choices, people, labels, a date, a number or text. See `src/lib/fields.ts`.
+- **Fields.** An opened issue loads all its fields. Which show is decided per project and issue type, with no list of names: only fields on Jira's edit screen (`editmeta`), and of those the ones the last 60 days' issues fill (a 200-issue sample, kept as counts, re-learned hourly). A value every issue shares hides under More; an empty field most issues at the same stage fill shows empty. A field's value is its editor, picked by its schema: choices, people, labels, a date, a number or text. See `src/lib/shared/jira/fields.ts`.
 - **Files.** A file pasted or dropped into a description or a comment is attached to the issue and shown in the text (Cloud).
 
 ## Keys
@@ -23,25 +23,25 @@ A fast, local-first Jira client for the web, meant for jiro.freethinkel.dev. It 
 bun install
 bun run dev      # http://localhost:5173
 bun test         # the logic, with a fake fetch: sync, writes and their rollback, the offline queue, fields, ADF
-bun run test:e2e # the app in Chromium (Playwright) against a fake Jira, e2e/jira.ts; it never reaches a real one
-bun run check    # types (run it before build: wrangler types reads the build output)
+bun run test:e2e # the app in Chromium (Playwright) against a fake Jira, tests/e2e/jira.ts; it never reaches a real one
+bun run check    # types
 bun run build
 ```
 
 The first e2e run needs the browser: `bunx playwright install chromium`. It starts its own dev server on port 5198; Vite allows one dev server per project, so with yours already running point the run at it: `E2E_PORT=5173 bun run test:e2e`.
 
-## Deploy (Cloudflare Workers)
+## Deploy
 
 ```sh
-bunx wrangler deploy
+bun run deploy
 ```
 
-Then add `jiro.freethinkel.dev` as a custom domain of the `jiro` Worker. A Server/DC instance has to be reachable from the internet, because a Worker can't reach a VPN.
+`jiro.freethinkel.dev` runs on kuzyo, the home server (`../../infra/kuzyo`, `pets/jiro`): Node in the `pets` container behind the Cloudflare Tunnel. The adapter-node build needs no `node_modules`, so the deploy builds it here, rsyncs `build/` to `/srv/pets/jiro/build` and recreates the container. Nothing is kept on the server: the Jira tokens live in the browser's cookie. A Server/DC instance has to be reachable from kuzyo.
 
 ## Known limits
 
 - A view stops at 1000 issues.
-- On Server/DC, descriptions and comments render a common subset of wiki markup (`src/lib/wiki.ts`); panels, colours, images and macros show as text.
+- On Server/DC, descriptions and comments render a common subset of wiki markup (`src/lib/shared/jira/wiki.ts`); panels, colours, images and macros show as text.
 - Creating an issue and attaching a file need Jira at that moment: they are not queued offline.
 - The new issue form sets the create screen's required fields only when they are choices, dates, numbers or text.
 - On Server/DC the description is read-only wiki markup, and pasted files are not attached.

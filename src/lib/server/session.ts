@@ -3,7 +3,7 @@ import type { Cookies } from '@sveltejs/kit';
 /** Where Jira is and how to sign in to it: Cloud takes an email and an API token, Server/DC a personal access token. */
 export type Session = { site: string; kind: 'cloud' | 'server'; email?: string; token: string };
 
-// ponytail: the tokens sit in the cookie as they are (httpOnly, https only, same site); encrypt them with a Worker secret
+// ponytail: the tokens sit in the cookie as they are (httpOnly, https only, same site); encrypt them with a server secret
 // if the cookie ever leaves the browser (logs, a shared machine's profile). A cookie holds 4 KB: about ten sites.
 const COOKIE = 'jiro';
 

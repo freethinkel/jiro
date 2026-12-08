@@ -9,18 +9,18 @@
 	},
 	"scripts": {
 		"dev": "vite dev",
-		"build": "wrangler types --include-main-module=false --check && vite build",
-		"preview": "wrangler dev .svelte-kit/cloudflare/_worker.js --port 4173",
+		"build": "vite build",
+		"preview": "vite preview",
 		"prepare": "svelte-kit sync || echo ''",
-		"check": "wrangler types --include-main-module=false --check && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
-		"gen": "wrangler types --include-main-module=false",
 		"brand-assets": "bun scripts/brand-assets.ts",
-		"test:e2e": "playwright test"
+		"test:e2e": "playwright test",
+		"deploy": "vite build && rsync -a --delete build/ kuzyo:/srv/pets/jiro/build/ && ssh kuzyo incus exec pets -- docker compose --project-directory /srv/pets/jiro up -d --force-recreate"
 	},
 	"devDependencies": {
 		"@playwright/test": "^1.65.2",
-		"@sveltejs/adapter-cloudflare": "^8.0.2",
+		"@sveltejs/adapter-node": "^6.0.7",
 		"@sveltejs/kit": "^3.2.0",
 		"@sveltejs/vite-plugin-svelte": "^7.3.1",
 		"@tailwindcss/vite": "^4.3.5",
@@ -28,8 +28,7 @@
 		"svelte-check": "^4.7.8",
 		"tailwindcss": "^4.3.5",
 		"typescript": "^6.0.3",
-		"vite": "^8.3.8",
-		"wrangler": "^4.162.0"
+		"vite": "^8.3.8"
 	},
 	"dependencies": {
 		"@fontsource-variable/inter": "^5.3.1",

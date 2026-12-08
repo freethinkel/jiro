@@ -27,14 +27,15 @@ export const POST: RequestHandler = async ({ request, cookies }) => {
 	try {
 		res = await fetch(`${s.site}/rest/api/2/myself`, { headers: { Authorization: authorization(s), Accept: 'application/json' } });
 	} catch {
-		return json({ error: `Can’t reach ${s.site}` }, { status: 502 });
+		// 400, not 502: the address is the user's to fix, and Cloudflare's tunnel swaps a 502's body for its own page
+		return json({ error: `Can’t reach ${s.site}` }, { status: 400 });
 	}
 	if (res.status === 401 || res.status === 403) {
 		const hint = kind === 'cloud' ? ': the email must be the one of the Atlassian account that made the token' : '';
 		return json({ error: `Jira refused these credentials${hint}` }, { status: 401 });
 	}
 	const me = (res.ok ? await res.json().catch(() => null) : null) as { displayName?: string; accountId?: string; name?: string; key?: string; avatarUrls?: Record<string, string> } | null;
-	if (!me?.displayName) return json({ error: `That doesn’t look like Jira (${res.status})` }, { status: 502 });
+	if (!me?.displayName) return json({ error: `That doesn’t look like Jira (${res.status})` }, { status: 400 });
 
 	save(cookies, s);
 	return json({ user: { id: me.accountId ?? me.name ?? me.key, name: me.displayName, avatar: me.avatarUrls?.['48x48'] }, site: s.site, kind });
