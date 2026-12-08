@@ -38,7 +38,7 @@
 <!-- a container: with the issue panel open the rows drop their labels and status names before the title gives way -->
 <!-- one surface, as in Linear: a tinted band heads each group, the rows are told apart by air, not lines -->
 <div class="@container flex min-h-0 flex-1 flex-col">
-	<div class="flex flex-1 flex-col overflow-y-auto px-1.5 pb-3">
+	<div class="flex flex-1 flex-col overflow-y-auto px-1.5 pb-[calc(0.75rem+var(--page-bottom))]">
 		{#each groups as g (g.id)}
 			<!-- overflow-clip, not hidden: the heading stays sticky against the scroller -->
 			<section class="shrink-0 overflow-clip">

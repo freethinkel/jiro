@@ -20,13 +20,16 @@
 	const VERB: Record<Event['kind'], string> = { mention: 'mentioned you', comment: 'commented', assigned: '', status: 'moved it', change: '' };
 </script>
 
+<div class="flex items-center px-3 pt-2 pb-1">
+	<h2 class="font-medium">Inbox</h2>
+	{#if anyUnread}
+		<button class="ml-auto rounded-md px-2 py-1 text-[0.75rem] text-text-faint hover:bg-hover hover:text-text" onclick={() => rows.forEach((r) => r.unread && $issues[r.last.key] && look($issues[r.last.key]))}>Mark all read</button>
+	{/if}
+</div>
 {#if !rows.length}
-	<p class="p-6 text-text-faint">Nothing yet: comments, status changes and mentions on the issues you’re on show here.</p>
+	<p class="px-3 pt-1 pb-3 text-text-faint">Nothing yet: comments, status changes and mentions on the issues you’re on show here.</p>
 {:else}
-	<div class="flex flex-1 flex-col overflow-y-auto px-1.5 pb-2">
-		{#if anyUnread}
-			<button class="mb-1 self-end rounded-md px-2 py-1 text-[0.75rem] text-text-faint hover:bg-hover hover:text-text" onclick={() => rows.forEach((r) => r.unread && $issues[r.last.key] && look($issues[r.last.key]))}>Mark all read</button>
-		{/if}
+	<div class="flex flex-1 flex-col overflow-y-auto px-1.5 pb-[calc(0.5rem+var(--page-bottom))]">
 		{#each rows as { last, unread, mention } (last.key)}
 			{@const i = $issues[last.key]}
 			<button class="flex w-full items-start gap-3 rounded-md px-3 py-2 text-left {selected === last.key ? 'bg-accent-tint' : 'mouse-hover:bg-hover'}" data-key={last.key} onclick={() => onselect(last.key)}>

@@ -3,8 +3,8 @@
 import { atom } from 'nanostores';
 import * as db from '#lib/shared/db/db.ts';
 import { nameMedia, type Adf } from '#lib/shared/jira/adf.ts';
-import { api, DETAIL, FIELDS, normalize, OWN, search, user, type Issue, type Rich, type User } from '#lib/shared/jira/api.ts';
-import { stats, type Meta, type Opt } from '#lib/shared/jira/fields.ts';
+import { api, DETAIL, FIELDS, normalize, OWN, rest, search, user, type Issue, type Rich, type User } from '#lib/shared/jira/api.ts';
+import { pinsOf, stats, type Meta, type Opt } from '#lib/shared/jira/fields.ts';
 import { fail, me } from '#lib/modules/session/model/session.model.ts';
 import { flush } from './queue.model.ts';
 
@@ -113,7 +113,11 @@ export async function learn(issue: Issue) {
 		const sample = Object.keys(fields).length
 			? await search(me.get()!.kind, `project = ${q(issue.project.key)} AND issuetype = ${q(issue.type)} AND updated >= -60d ORDER BY updated DESC`, [...Object.keys(fields), 'status'], 200)
 			: [];
-		fieldMeta.set({ ...fieldMeta.get(), [id]: { at: Date.now(), ...stats(sample, fields) } });
+		// ponytail: Jira's pins are an undocumented preference (Cloud's new issue view); gone or changed, none, and Jiro's own pins still work
+		const pinned = me.get()!.kind === 'cloud' ? await fetch(rest(`api/3/mypreferences?key=${encodeURIComponent(`jira.user.issue.details.pinned-fields.${issue.project.key}`)}`))
+						.then((r) => (r.ok ? r.text() : ''))
+						.then(pinsOf, () => []) : [];
+		fieldMeta.set({ ...fieldMeta.get(), [id]: { at: Date.now(), ...stats(sample, fields), pinned } });
 		db.set('fields', fieldMeta.get());
 	} catch {
 		// no meta: the issue shows its own properties only, and tries again on the next opening

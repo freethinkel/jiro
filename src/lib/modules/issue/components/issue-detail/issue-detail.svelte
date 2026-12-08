@@ -264,12 +264,17 @@
 	{@const on = $pinned.includes(r.id)}
 	<dt class="group/pin flex min-h-8 min-w-0 items-center gap-1 text-[0.75rem] text-text-muted">
 		<span class="truncate" title={r.name}>{r.name}</span>
-		<button
-			class="grid size-5 shrink-0 place-items-center rounded text-text-faint hover:bg-hover hover:text-text focus-visible:opacity-100 {on ? '' : 'opacity-0 group-hover/pin:opacity-100'}"
-			aria-label={on ? `Unpin ${r.name}` : `Pin ${r.name}`}
-			title={on ? 'Unpin: show only when the project fills it' : 'Pin: always show it here'}
-			onclick={() => pin(r.id)}><Pin class="size-3 {on ? 'fill-current' : ''}" /></button
-		>
+		{#if !on && meta?.pinned?.includes(r.id)}
+			<!-- pinned in Jira's issue view: unpinned there, not here -->
+			<span class="grid size-5 shrink-0 place-items-center text-text-faint" title="Pinned in Jira" aria-label="Pinned in Jira"><Pin class="size-3 fill-current" /></span>
+		{:else}
+			<button
+				class="grid size-5 shrink-0 place-items-center rounded text-text-faint hover:bg-hover hover:text-text focus-visible:opacity-100 {on ? '' : 'opacity-0 group-hover/pin:opacity-100'}"
+				aria-label={on ? `Unpin ${r.name}` : `Pin ${r.name}`}
+				title={on ? 'Unpin: show only when the project fills it' : 'Pin: always show it here'}
+				onclick={() => pin(r.id)}><Pin class="size-3 {on ? 'fill-current' : ''}" /></button
+			>
+		{/if}
 	</dt>
 	<dd class="flex min-h-8 min-w-0 items-center">
 		{#if typing === r.id && (kind === 'date' || kind === 'number' || kind === 'text')}
@@ -340,7 +345,7 @@
 	</div>
 
 	<!-- a grid: the text, then the activity under it, with the properties beside both (wide) or between them (narrow) -->
-	<div class="grid min-h-0 flex-1 content-start overflow-y-auto @min-[48rem]:grid-cols-[minmax(0,1fr)_var(--props)] @min-[48rem]:grid-rows-[auto_1fr]" style:--props="{$propsWidth}px">
+	<div class="grid min-h-0 flex-1 content-start overflow-y-auto pb-(--page-bottom) @min-[48rem]:grid-cols-[minmax(0,1fr)_var(--props)] @min-[48rem]:grid-rows-[auto_1fr]" style:--props="{$propsWidth}px">
 		<!-- the text in a readable column, centred in what the properties leave -->
 		<div class="flex min-w-0 flex-col gap-6 p-5 pt-4 @min-[48rem]:px-10 @min-[48rem]:pt-8 @min-[48rem]:[grid-area:1/1]">
 			<div class="mx-auto flex w-full max-w-[46rem] flex-col gap-2">

@@ -20,18 +20,27 @@
 	import Search from '@lucide/svelte/icons/search';
 	import Triangle from '@lucide/svelte/icons/triangle';
 	import type { View } from '#lib/shared/jira/api.ts';
-	import { boards, BUILTIN, custom, filters, INBOX, listed, lists, projects, saveViews, searchFor, unreadInbox } from '#lib/modules/views/model/index.ts';
+	import { boards, BUILTIN, custom, fillInbox, filters, INBOX, listed, lists, projects, saveViews, searchFor, sync, unreadInbox } from '#lib/modules/views/model/index.ts';
+	import { InboxList } from '#lib/modules/views/components/inbox-list/index.ts';
 	import { issues, seen, unread } from '#lib/modules/issue/model/index.ts';
 	import { accounts, error, me, offline } from '#lib/modules/session/model/index.ts';
 	import { switchTo } from '#lib/modules/app/model/index.ts';
 	import { Avatar } from '#lib/shared/components/avatar/index.ts';
 	import { ProjectIcon } from '#lib/shared/components/project-icon/index.ts';
 
-	let { current, onpick, onsearch, onsignout }: { current: string; onpick: (id: string) => void; onsearch: () => void; onsignout: () => void } = $props();
+	let {
+		current,
+		onpick,
+		onissue,
+		onsearch,
+		onsignout
+	}: { current: string; onpick: (id: string) => void; /** An issue picked in Inbox. */ onissue: (key: string) => void; onsearch: () => void; onsignout: () => void } = $props();
+
+	let inboxEl = $state<HTMLElement>();
 
 	// how many of a view's issues changed since the user last looked at them
 	// Inbox counts its unread events; a view, its issues updated since looked at
-	const fresh = (id: string) => (id === INBOX.id ? $unreadInbox.length : listed($issues, $lists, id).filter((i) => unread($seen, i)).length);
+	const fresh = (id: string) => listed($issues, $lists, id).filter((i) => unread($seen, i)).length;
 	const ICONS: Record<string, typeof Inbox> = { mine: Inbox, reported: PenLine, recent: Clock };
 	// the views a shade quieter than the page, the current one full strength: the sidebar doesn't compete with the list
 	const item = (on: boolean) => `group flex h-7 w-full items-center gap-2 rounded-md px-2 text-left ${on ? 'bg-selected text-text' : 'text-text-muted hover:bg-hover hover:text-text'}`;
@@ -50,7 +59,7 @@
 	<div class={item(current === v.id)} role="button" tabindex="0" onclick={() => onpick(v.id)} onkeydown={(e) => e.key === 'Enter' && onpick(v.id)}>
 		{#if Icon}<Icon class="size-4 shrink-0 text-text-muted" />{:else if v.id.startsWith('p-')}<ProjectIcon name={v.name} avatar={v.avatar} />{:else if v.board}<Kanban class="size-4 shrink-0 text-text-muted" />{:else}<Filter class="size-4 shrink-0 text-text-muted" />{/if}
 		<span class="flex-1 truncate">{v.name}</span>
-		{#if fresh(v.id)}<span class="text-[0.6875rem] font-medium text-accent tabular-nums" title={v.id === INBOX.id ? 'Unread' : 'Updated since you looked'}>{fresh(v.id)}</span>{/if}
+		{#if fresh(v.id)}<span class="text-[0.6875rem] font-medium text-accent tabular-nums" title="Updated since you looked">{fresh(v.id)}</span>{/if}
 		{#if v.custom}
 			<button class="hidden size-4 place-items-center rounded text-text-faint group-hover:grid hover:text-text" aria-label="Remove view" onclick={(e) => (e.stopPropagation(), saveViews($custom.filter((c) => c.id !== v.id)))}><X class="size-3" /></button>
 		{/if}
@@ -70,7 +79,7 @@
 	{#if !$closed[name]}{#each views as v (v.id)}{@render entry(v)}{/each}{/if}
 {/snippet}
 
-<nav class="flex h-full w-full flex-col gap-px overflow-y-auto bg-sidebar px-2 pb-2">
+<nav class="flex h-full w-full flex-col gap-px overflow-y-auto bg-sidebar px-2 pb-[calc(0.5rem+var(--page-bottom))]">
 	<div class="flex h-12 shrink-0 items-center gap-1">
 		<button class="flex h-8 min-w-0 items-center gap-2 rounded-md px-2 hover:bg-hover" popovertarget="workspace" title={$offline ? `Offline, showing the cache: ${$error}` : $error ? `Jira refused: ${$error}` : $me?.site}>
 			<span class="relative grid size-5 shrink-0 place-items-center rounded-md bg-accent text-[0.6875rem] font-semibold text-on-accent uppercase">
@@ -81,9 +90,17 @@
 			<span class="truncate font-medium text-text">{workspace}</span>
 			<ChevronDown class="size-3.5 shrink-0 text-text-faint" />
 		</button>
-		<button class="ml-auto grid size-7 shrink-0 place-items-center rounded-md text-text-muted hover:bg-hover hover:text-text" aria-label="Quick find" title="Quick find (⌘K)" onclick={onsearch}><Search class="size-4" /></button>
+		<!-- Inbox: others' comments, changes and mentions on my issues; opening it asks Jira for what's new -->
+		<button class="relative ml-auto grid size-7 shrink-0 place-items-center rounded-md text-text-muted hover:bg-hover hover:text-text" aria-label="Inbox" title="Inbox" popovertarget="inbox" onclick={() => sync(INBOX, true).then(fillInbox)}>
+			<Bell class="size-4" />
+			{#if $unreadInbox.length}<span class="absolute top-0.5 right-0.5 grid h-3 min-w-3 place-items-center rounded-full bg-accent px-[3px] text-[0.5rem] leading-none font-semibold text-on-accent tabular-nums ring-2 ring-sidebar" title="{$unreadInbox.length} unread">{$unreadInbox.length > 9 ? '9+' : $unreadInbox.length}</span>{/if}
+		</button>
+		<button class="grid size-7 shrink-0 place-items-center rounded-md text-text-muted hover:bg-hover hover:text-text" aria-label="Quick find" title="Quick find (⌘K)" onclick={onsearch}><Search class="size-4" /></button>
 	</div>
 	{#if $me}
+		<div bind:this={inboxEl} id="inbox" popover class="fixed top-[calc(3rem+var(--safe-area-top))] left-[calc(0.5rem+var(--safe-area-left))] m-0 flex max-h-[min(36rem,calc(100vh-4rem))] w-[min(26rem,calc(100vw-1rem))] flex-col rounded-lg border bg-card p-1 text-text shadow-xl [&:not(:popover-open)]:hidden">
+			<InboxList selected={null} onselect={(k) => (inboxEl?.hidePopover(), onissue(k))} />
+		</div>
 		<!-- a native popover: light dismiss and Esc come with it -->
 		<div id="workspace" popover class="fixed top-[calc(3rem+var(--safe-area-top))] left-[calc(0.5rem+var(--safe-area-left))] m-0 w-60 rounded-lg border bg-card p-1 text-text shadow-xl">
 			<div class="flex items-center gap-2 px-2 py-1.5">
@@ -104,7 +121,6 @@
 		</div>
 	{/if}
 
-	{@render entry(INBOX, Bell)}
 	{#each BUILTIN as v (v.id)}{@render entry(v, ICONS[v.id])}{/each}
 	{@render entry({ id: 'search', name: 'Search', jql: '' }, Search)}
 

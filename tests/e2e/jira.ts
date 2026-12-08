@@ -77,7 +77,9 @@ export async function fakeJira(page: Page) {
 		/** No Jira: writes fail as the network does. */
 		offline: false,
 		/** The GitLab token is given: its MR answers, with this pipeline status. */
-		gitlab: null as string | null
+		gitlab: null as string | null,
+		/** The fields pinned in Jira's issue view, per project key: its preference, a JSON list as text. */
+		pinned: {} as Record<string, string[]>
 	};
 	const find = (key: string) => jira.issues.find((i) => i.key === key);
 	const json = (route: Route, data: unknown, status = 200) => route.fulfill({ status, json: data });
@@ -101,6 +103,11 @@ export async function fakeJira(page: Page) {
 		const body = method === 'GET' ? null : req.postDataJSON();
 		// no Jira at all: reads and writes alike
 		if (jira.offline) return route.abort('internetdisconnected');
+
+		if (path === 'api/3/mypreferences') {
+			const pins = jira.pinned[url.searchParams.get('key')!.split('.').at(-1)!];
+			return pins ? route.fulfill({ body: JSON.stringify(pins), contentType: 'text/plain' }) : json(route, { errorMessages: ['No preference'] }, 404);
+		}
 
 		if (/^api\/[23]\/search\/jql$/.test(path)) {
 			if (host !== 'demo.atlassian.net') return json(route, { issues: [], isLast: true });

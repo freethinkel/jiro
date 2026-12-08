@@ -1,6 +1,6 @@
 // bun test: which fields show, from Jira's shapes and a project's fill, with no field names
 import { expect, test } from 'bun:test';
-import { arrange, quiet, stats } from '#lib/shared/jira/fields.ts';
+import { arrange, pinsOf, quiet, stats } from '#lib/shared/jira/fields.ts';
 import { items, normalize } from '#lib/shared/jira/api.ts';
 
 test('items reads any field by its shape', () => {
@@ -122,4 +122,18 @@ test('arrange: a pinned field shows whatever the stats; an empty one Jiro cannot
 	expect(a.shown).toEqual([]);
 	expect(a.more.map((r) => r.id)).toEqual(['due', 'epic']); // the empty Labels twin is gone; Epic Link can't be set here
 	expect(arrange({}, meta, { Labels: 'a' }, undefined, ['due', 'epic']).shown.map((r) => r.id)).toEqual(['epic', 'due']);
+});
+
+test("pinsOf reads Jira's pinned-fields preference in any shape it comes", () => {
+	expect(pinsOf('["customfield_10020","duedate"]')).toEqual(['customfield_10020', 'duedate']);
+	expect(pinsOf(JSON.stringify('["duedate"]'))).toEqual(['duedate']); // a JSON string of a JSON list
+	expect(pinsOf('["ari:cloud:jira:abc:field/customfield_10001"]')).toEqual(['customfield_10001']);
+	expect(pinsOf('duedate, customfield_7')).toEqual(['duedate', 'customfield_7']);
+	expect(pinsOf('')).toEqual([]);
+	expect(pinsOf('{}')).toEqual([]);
+});
+
+test("arrange: a field pinned in Jira shows like one pinned in Jiro", () => {
+	const meta = { at: 0, n: 20, fields: { due: { name: 'Due date', schema: { type: 'date' }, fill: 0.1, distinct: 2 } }, pinned: ['due'] };
+	expect(arrange({}, meta).shown.map((r) => r.id)).toEqual(['due']);
 });

@@ -27,7 +27,6 @@
 	import { DisplayMenu } from '#lib/modules/views/components/display-menu/index.ts';
 	import { FilterPicker } from '#lib/modules/views/components/filter-picker/index.ts';
 	import { SearchFields } from '#lib/modules/views/components/search-fields/index.ts';
-	import { InboxList } from '#lib/modules/views/components/inbox-list/index.ts';
 	import { Sidebar } from '#lib/modules/views/components/sidebar/index.ts';
 	import { StatusIcon } from '#lib/modules/issue/components/status-icon/index.ts';
 	import { columns, group } from '#lib/modules/issue/model/grouping.ts';
@@ -332,12 +331,12 @@
 {/snippet}
 
 {#if $ready && $me}
-	<div class="flex h-full bg-sidebar">
+	<div class="flex h-full safe-top {narrow ? 'bg-surface' : 'bg-sidebar'}">
 		{#if !narrow || drawer}
 			<!-- narrow screens: the sidebar slides over the page -->
 			{#if narrow}<button class="absolute inset-0 z-20 bg-black/40" aria-label="Close menu" onclick={() => (drawer = false)}></button>{/if}
-			<div class="shrink-0 {narrow ? 'absolute inset-y-0 left-0 z-30 w-[min(18rem,85vw)] bg-sidebar shadow-2xl safe-inset' : 'relative'}" style:width={narrow ? undefined : `${$sideWidth}px`}>
-				<Sidebar current={view.id} onpick={(id) => ((drawer = false), (peek = null), go(id, null))} onsearch={() => ((drawer = false), (palette = true))} onsignout={signOut} />
+			<div class="shrink-0 {narrow ? 'absolute inset-y-0 left-0 z-30 w-[min(18rem,85vw)] bg-sidebar shadow-2xl safe-top' : 'relative'}" style:width={narrow ? undefined : `${$sideWidth}px`}>
+				<Sidebar current={view.id} onpick={(id) => ((drawer = false), (peek = null), go(id, null))} onissue={(k) => ((drawer = false), openIssue(k))} onsearch={() => ((drawer = false), (palette = true))} onsignout={signOut} />
 				{#if !narrow}<Resizer bind:width={$sideWidth} min={180} max={400} initial={SIDEBAR} edge="right" label="Resize sidebar" />{/if}
 			</div>
 		{/if}
@@ -409,8 +408,8 @@
 								{$queue.length} unsent
 							</button>
 						{/if}
-						<!-- Search filters in Jira, with its fields below: no filtering of its own here; nor Inbox, a list of events -->
-						{#if view.id !== 'search' && view.id !== 'inbox'}
+						<!-- Search filters in Jira, with its fields below: no filtering of its own here -->
+						{#if view.id !== 'search'}
 						<span class="flex-1"></span>
 						<!-- the search folds to an icon until it is used -->
 						<label class="group flex h-7 w-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-text-faint transition-[width] focus-within:w-44 focus-within:border focus-within:bg-card has-[input:not(:placeholder-shown)]:w-44 has-[input:not(:placeholder-shown)]:border hover:bg-hover max-md:focus-within:w-36" title="Search (/)">
@@ -432,19 +431,15 @@
 							{#if filterCount}<span class="max-sm:hidden">{chosen.length === 1 && chosen[0] === $me?.user.id && !facets.length ? 'Me' : `${filterCount} filter${filterCount > 1 ? 's' : ''}`}</span>{/if}
 						</button>
 						{/if}
-						{#if view.id !== 'inbox'}
-							<button class="grid size-7 shrink-0 place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text" aria-label="Display" title="Display" onclick={(e) => (displayMenu = toggleFrom(displayMenu, e))}>
-								<SlidersHorizontal class="size-4" />
-							</button>
-						{/if}
+						<button class="grid size-7 shrink-0 place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text" aria-label="Display" title="Display" onclick={(e) => (displayMenu = toggleFrom(displayMenu, e))}>
+							<SlidersHorizontal class="size-4" />
+						</button>
 					</header>
 					{#if view.id === 'search'}<SearchFields jql={view.jql} />{/if}
 					{#if !view.jql && !view.board}
 						<p class="p-6 text-text-faint">Anything in Jira: words find issues by their text, JQL works as it is, the fields above make JQL. Save what you find as a view.</p>
 					{:else if firstLoad && !shown.length}
 						{#if busy || !$error}{@render skeletonRows()}{:else}<p class="p-6 text-text-faint">{$error}</p>{/if}
-					{:else if view.id === 'inbox'}
-						<InboxList selected={peek ?? cursor} onselect={openIssue} />
 					{:else if !shown.length}
 						<div class="flex flex-col items-start gap-2 p-6 text-text-faint">
 							<p>{query ? 'No matches' : all.length ? `None of the ${all.length} issues match the filter` : 'No issues'}</p>
@@ -460,7 +455,7 @@
 
 			{#if peeked}
 				<!-- Space: a quick look beside the list -->
-				<div class="flex {narrow ? 'absolute inset-0 z-10 w-full bg-surface safe-inset' : 'relative shrink-0 border-l'}" style:width={narrow ? undefined : `${Math.min($peekWidth, peekMax)}px`}>
+				<div class="flex {narrow ? 'absolute inset-0 z-10 w-full bg-surface safe-top' : 'relative shrink-0 border-l'}" style:width={narrow ? undefined : `${Math.min($peekWidth, peekMax)}px`}>
 					{#if !narrow}<Resizer bind:width={$peekWidth} min={360} max={peekMax} initial={PEEK} edge="left" label="Resize issue panel" />{/if}
 					{#key peeked.key}
 						{#await import('#lib/modules/issue/components/issue-detail/issue-detail.svelte') then { default: IssueDetail }}

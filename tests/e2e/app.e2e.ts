@@ -262,6 +262,17 @@ test('a field pinned from More stays shown, on other issues too', async ({ page 
 	await expect(props.getByRole('button', { name: 'Unpin MR' })).toBeAttached();
 });
 
+test('a field pinned in Jira shows without pinning it here', async ({ page }) => {
+	const jira = await fakeJira(page);
+	jira.pinned.DEMO = ['customfield_2'];
+	await signIn(page);
+	await row(page, 'DEMO-2').click();
+	const props = detail(page).locator('dl');
+	await expect(props.getByLabel('Pinned in Jira')).toBeAttached();
+	await expect(props).toContainText('MR');
+	await expect(props.getByRole('button', { name: /More fields/ })).toContainText('1'); // Team alone
+});
+
 test('the cache: reloaded with no Jira, the list, the issue and what is editable are there', async ({ page }) => {
 	const jira = await fakeJira(page);
 	await signIn(page);
@@ -413,18 +424,20 @@ test('an MR’s pipeline: connect GitLab once, then the issue and its row show i
 	await expect(row(page, 'DEMO-1').locator('[data-pipeline="failed"]')).toBeVisible();
 });
 
-test('Inbox: others’ comments and changes on my issues, unread until the issue is opened', async ({ page }) => {
+test('Inbox: a popover by Search with others’ comments and changes on my issues, unread until the issue is opened', async ({ page }) => {
 	await fakeJira(page);
 	await signIn(page);
-	await page.locator('nav').getByRole('button', { name: /^Inbox/ }).click();
-	const line = row(page, 'DEMO-1');
+	const bell = page.locator('nav').getByRole('button', { name: 'Inbox' });
+	await bell.click();
+	const line = page.locator('#inbox [data-key="DEMO-1"]');
 	await expect(line).toContainText(/Ann Lee commented:\s+Looks good to me/);
 	await expect(line.locator('[title$="unread"]')).toBeVisible();
-	await expect(row(page, 'DEMO-3')).toContainText(/Ann Lee moved it\s+Backlog → Open/);
+	await expect(page.locator('#inbox [data-key="DEMO-3"]')).toContainText(/Ann Lee moved it\s+Backlog → Open/);
 
 	await line.click();
+	await expect(page.locator('#inbox')).toBeHidden();
 	await expect(detail(page)).toContainText('Login button does nothing');
-	await page.keyboard.press('Escape');
+	await bell.click();
 	await expect(line.locator('[title$="unread"]')).toHaveCount(0);
 });
 

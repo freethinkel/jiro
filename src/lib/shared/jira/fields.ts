@@ -15,8 +15,27 @@ export type Field = {
 	/** Share filled among the sample's issues in each status category: a field is filled at a stage of the work. */
 	stage?: Partial<Record<Cat, number>>;
 };
-/** What Jiro knows of a project's issue type: `n` issues sampled at `at`, `stages` of them in each status category. */
-export type Meta = { at: number; n: number; stages?: Partial<Record<Cat, number>>; fields: Record<string, Field> };
+/**
+ * What Jiro knows of a project's issue type: `n` issues sampled at `at`, `stages` of them in each status category, and
+ * the fields the user pinned in Jira's own issue view (Cloud).
+ */
+export type Meta = { at: number; n: number; stages?: Partial<Record<Cat, number>>; fields: Record<string, Field>; pinned?: string[] };
+
+/**
+ * The field ids in Jira's pinned-fields preference, however it comes: a JSON list, a JSON string of one, ids or ARIs
+ * ending in one (the Team field). Anything else: none.
+ */
+export function pinsOf(v: unknown): string[] {
+	if (typeof v === 'string') {
+		try {
+			return pinsOf(JSON.parse(v));
+		} catch {
+			return v.split(',').map((x) => x.trim().match(/(customfield_\d+|[a-z]+)$/i)?.[1] ?? '').filter(Boolean);
+		}
+	}
+	if (Array.isArray(v)) return v.flatMap((x) => (typeof x === 'string' ? pinsOf(x) : []));
+	return [];
+}
 export type Row = { id: string; name: string; items: Item[]; schema: Field['schema'] };
 
 /** A value's identity, to count different ones. */
@@ -61,6 +80,7 @@ export function arrange(props: Record<string, Prop> = {}, meta?: Meta, own: Reco
 	const shown: Array<Row & { fill: number }> = [];
 	const more: Row[] = [];
 	if (!meta) return { shown, more };
+	pinned = [...pinned, ...(meta.pinned ?? [])];
 	const enough = meta.n >= SAMPLE;
 	// a field under the same name with the same value as one already on screen (a custom "Labels" next to labels)
 	const seen = new Set(Object.entries(own).map(([name, v]) => `${name}\n${v}`));
