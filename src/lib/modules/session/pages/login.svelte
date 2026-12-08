@@ -1,4 +1,5 @@
 <script lang="ts">
+	import favicon from '#lib/assets/favicon.svg';
 	import type { Kind, Me } from '#lib/shared/jira/api.ts';
 	import { lastSite, signIn } from '#lib/modules/app/model/index.ts';
 
@@ -35,7 +36,7 @@
 <div class="grid h-full place-items-center bg-sidebar p-4">
 	<form class="flex w-full max-w-sm flex-col gap-3 rounded-xl border bg-surface p-6 shadow-sm" onsubmit={submit}>
 		<div class="mb-2 flex items-center gap-2">
-			<span class="grid size-6 place-items-center rounded-md bg-accent text-[12px] font-semibold text-white">j</span>
+			<img class="size-6" src={favicon} alt="" />
 			<h1 class="text-[15px] font-medium">{adding ? 'Add a Jira site' : 'Sign in to Jira'}</h1>
 			{#if adding}<a class="ml-auto text-[12px] text-text-muted hover:text-text" href="/">Cancel</a>{/if}
 		</div>
@@ -53,7 +54,7 @@
 		<input class={field} type="password" placeholder={kind === 'cloud' ? 'API token' : 'Personal access token'} bind:value={token} required autocomplete="current-password" />
 		<p class="text-[12px] text-text-faint">
 			{#if kind === 'cloud'}
-				Create one at <a class="text-accent hover:underline" href="https://id.atlassian.com/manage-profile/security/api-tokens" target="_blank" rel="noreferrer">id.atlassian.com</a>.
+				Create one at <a class="text-link hover:underline" href="https://id.atlassian.com/manage-profile/security/api-tokens" target="_blank" rel="noreferrer">id.atlassian.com</a>.
 			{:else}
 				Jira › Profile › Personal Access Tokens.
 			{/if}
@@ -61,6 +62,6 @@
 		</p>
 
 		{#if error}<p class="text-[12px] text-danger">{error}</p>{/if}
-		<button class="h-9 rounded-md bg-accent text-white hover:brightness-110 disabled:opacity-60" disabled={busy}>{busy ? 'Checking…' : 'Sign in'}</button>
+		<button class="h-9 rounded-md bg-accent text-on-accent hover:opacity-90 disabled:opacity-60" disabled={busy}>{busy ? 'Checking…' : 'Sign in'}</button>
 	</form>
 </div>

@@ -14,7 +14,7 @@
 	import { me } from '#lib/modules/session/model/index.ts';
 	import { projects } from '#lib/modules/views/model/index.ts';
 
-	let { project: wanted, onclose, oncreated }: { /** The project to start in: the view's or the open issue's. */ project?: string; onclose: () => void; oncreated: (key: string) => void } = $props();
+	let { project: wanted, into, onclose, oncreated }: { /** The project to start in: the view's or the open issue's. */ project?: string; /** The board column it goes to once created, to say so. */ into?: string; onclose: () => void; oncreated: (key: string) => void } = $props();
 
 	// the fields this form has itself; the create screen's other required fields follow them
 	const OWN = ['project', 'issuetype', 'summary', 'description', 'reporter'];
@@ -110,7 +110,7 @@
 			<select class={control} aria-label="Type" bind:value={type} disabled={!types.length}>
 				{#each types as t (t.id)}<option value={t.id}>{t.name}</option>{/each}
 			</select>
-			<span class="ml-auto text-[12px] text-text-faint">New issue</span>
+			<span class="ml-auto truncate text-[12px] text-text-faint">New issue{#if into}{' '}in <span class="text-text-muted">{into}</span>{/if}</span>
 		</div>
 		<div class="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-4 py-3">
 			<!-- svelte-ignore a11y_autofocus -->
@@ -150,7 +150,7 @@
 		<div class="flex shrink-0 items-center gap-3 border-t px-4 py-2.5">
 			{#if error}<p class="min-w-0 flex-1 text-[12px] break-words text-danger" role="alert">{error}</p>{:else}<span class="flex-1"></span>{/if}
 			<button type="button" class="h-7 rounded-md border px-3 hover:bg-hover" onclick={() => dialog?.close()}>Cancel</button>
-			<button class="h-7 rounded-md bg-accent px-3 text-white hover:brightness-110 disabled:opacity-50" disabled={busy || !summary.trim() || !type} title="⌘↩">{busy ? 'Creating…' : 'Create issue'}</button>
+			<button class="h-7 rounded-md bg-accent px-3 text-on-accent hover:opacity-90 disabled:opacity-50" disabled={busy || !summary.trim() || !type} title="⌘↩">{busy ? 'Creating…' : 'Create issue'}</button>
 		</div>
 	</form>
 </dialog>

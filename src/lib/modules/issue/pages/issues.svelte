@@ -32,7 +32,8 @@
 	import { columns, group } from '#lib/modules/issue/model/grouping.ts';
 	import { people, UNASSIGNED } from '#lib/shared/helpers/people.ts';
 	import type { Issue, Transition } from '#lib/shared/jira/api.ts';
-	import { flush, issues, look, notice as told, open, queue, seen, transition, unread } from '#lib/modules/issue/model/index.ts';
+	import { flush, issues, look, moveTo, notice as told, open, queue, seen, transition, unread } from '#lib/modules/issue/model/index.ts';
+	import type { Column } from '#lib/modules/issue/model/index.ts';
 	import { boards, BUILTIN, chosenFacets, chosenPeople, choose, custom, displays, listed, lists, matches, oldModes, projects, saveViews, criteria, searched, searchFor, searchView, setDisplay, setFacets, shownProps, sync, syncing, viewFor, views, warm } from '#lib/modules/views/model/index.ts';
 	import { error, me } from '#lib/modules/session/model/index.ts';
 	import { load, ready, signOut } from '#lib/modules/app/model/index.ts';
@@ -153,7 +154,8 @@
 	const toggleFrom = (cur: { owner: Element } | null, e: MouseEvent) => (cur?.owner === e.currentTarget ? null : { anchor: (e.currentTarget as Element).getBoundingClientRect(), owner: e.currentTarget as Element });
 
 	let palette = $state(false);
-	let creating = $state(false);
+	/** The new-issue form: open, or open from a board column's + (the issue then goes to that column). */
+	let creating = $state<boolean | Column>(false);
 	/** A property's editor on the issue in front (open or looked at): its value there is the button. */
 	const editProp = (id: string) => document.querySelector<HTMLElement>(`[data-edit="${id}"]`)?.click();
 	const actions = $derived.by((): Action[] => {
@@ -333,7 +335,7 @@
 		{#if !narrow || drawer}
 			<!-- narrow screens: the sidebar slides over the page -->
 			{#if narrow}<button class="fixed inset-0 z-20 bg-black/40" aria-label="Close menu" onclick={() => (drawer = false)}></button>{/if}
-			<div class="shrink-0 {narrow ? 'fixed inset-y-0 left-0 z-30 w-72 shadow-2xl' : 'relative'}" style:width={narrow ? undefined : `${$sideWidth}px`}>
+			<div class="shrink-0 {narrow ? 'fixed inset-y-0 left-0 z-30 w-72 bg-sidebar shadow-2xl safe-inset' : 'relative'}" style:width={narrow ? undefined : `${$sideWidth}px`}>
 				<Sidebar current={view.id} onpick={(id) => ((drawer = false), (peek = null), go(id, null))} onsearch={() => ((drawer = false), (palette = true))} onsignout={signOut} />
 				{#if !narrow}<Resizer bind:width={$sideWidth} min={180} max={400} initial={SIDEBAR} edge="right" label="Resize sidebar" />{/if}
 			</div>
@@ -444,7 +446,7 @@
 							{#if filterCount && all.length}<button class="h-7 rounded-md border px-2 text-text-muted hover:bg-hover hover:text-text" onclick={clearFilter}>Clear filter</button>{/if}
 						</div>
 					{:else if mode === 'board'}
-						<IssueBoard issues={shown} {show} unread={(i) => unread($seen, i)} config={view.board?.columns} selected={peek ?? cursor} onselect={openIssue} onerror={report} />
+						<IssueBoard issues={shown} {show} unread={(i) => unread($seen, i)} config={view.board?.columns} selected={peek ?? cursor} onselect={openIssue} oncreate={(c) => (creating = c)} onerror={report} />
 					{:else}
 						<IssueList {groups} {show} unread={(i) => unread($seen, i)} selected={peek ?? cursor} onselect={openIssue} onstatus={pickStatus} />
 					{/if}
@@ -453,7 +455,7 @@
 
 			{#if peeked}
 				<!-- Space: a quick look beside the list -->
-				<div class="flex {narrow ? 'fixed inset-0 z-10 w-full' : 'relative shrink-0 border-l'}" style:width={narrow ? undefined : `${Math.min($peekWidth, peekMax)}px`}>
+				<div class="flex {narrow ? 'fixed inset-0 z-10 w-full bg-surface safe-inset' : 'relative shrink-0 border-l'}" style:width={narrow ? undefined : `${Math.min($peekWidth, peekMax)}px`}>
 					{#if !narrow}<Resizer bind:width={$peekWidth} min={360} max={peekMax} initial={PEEK} edge="left" label="Resize issue panel" />{/if}
 					{#key peeked.key}
 						{#await import('#lib/modules/issue/components/issue-detail/issue-detail.svelte') then { default: IssueDetail }}
@@ -505,8 +507,11 @@
 	{#if creating}
 		<CreateIssue
 			project={view.id.startsWith('p-') ? view.id.slice(2) : target?.project.key}
+			into={typeof creating === 'object' ? creating.name : undefined}
 			onclose={() => (creating = false)}
-			oncreated={(k) => {
+			oncreated={async (k) => {
+				// Jira creates in the workflow's first status: a column further on is a transition away
+				if (typeof creating === 'object') await moveTo(k, creating.statuses).catch(report);
 				sync(view, true);
 				openIssue(k);
 			}}
@@ -518,7 +523,7 @@
 	{/if}
 
 	{#if notice}
-		<div class="fixed bottom-4 left-4 z-50 flex max-w-[min(28rem,calc(100vw-2rem))] items-start gap-2 rounded-lg border bg-card px-3 py-2 text-[12px] shadow-xl" role={notice.ok ? 'status' : 'alert'}>
+		<div class="fixed bottom-[calc(1rem+var(--safe-area-bottom))] left-[calc(1rem+var(--safe-area-left))] z-50 flex max-w-[min(28rem,calc(100vw-2rem))] items-start gap-2 rounded-lg border bg-card px-3 py-2 text-[12px] shadow-xl" role={notice.ok ? 'status' : 'alert'}>
 			<span class="mt-1 size-1.5 shrink-0 rounded-full {notice.ok ? 'bg-success' : 'bg-danger'}"></span>
 			<span class="min-w-0 flex-1 break-words text-text select-text">{notice.text}</span>
 			<button class="grid size-5 place-items-center rounded text-text-faint hover:bg-hover hover:text-text" aria-label="Dismiss" onclick={() => (notice = null)}><X class="size-3.5" /></button>

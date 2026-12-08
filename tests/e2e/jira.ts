@@ -39,19 +39,21 @@ const issue = (n: number, summary: string, status: keyof typeof STATUS, assignee
 		subtasks: [],
 		issuelinks: [],
 		customfield_1: n === 1 ? TEAMS[0] : null,
+		customfield_2: n === 1 ? 'https://gitlab.example.com/acme/app/-/merge_requests/7' : null,
 		...extra
 	}
 });
 
-const NAMES = { customfield_1: 'Team', summary: 'Summary', status: 'Status' };
-const SCHEMA = { customfield_1: { type: 'option' }, summary: { type: 'string' }, status: { type: 'status' } };
+const NAMES = { customfield_1: 'Team', customfield_2: 'MR', summary: 'Summary', status: 'Status' };
+const SCHEMA = { customfield_1: { type: 'option' }, customfield_2: { type: 'string' }, summary: { type: 'string' }, status: { type: 'status' } };
 const EDITMETA = {
 	fields: {
 		summary: { name: 'Summary', schema: { type: 'string' } },
 		assignee: { name: 'Assignee', schema: { type: 'user' } },
 		priority: { name: 'Priority', schema: { type: 'priority' }, allowedValues: PRIORITY },
 		labels: { name: 'Labels', schema: { type: 'array', items: 'string' } },
-		customfield_1: { name: 'Team', schema: { type: 'option' }, allowedValues: TEAMS }
+		customfield_1: { name: 'Team', schema: { type: 'option' }, allowedValues: TEAMS },
+		customfield_2: { name: 'MR', schema: { type: 'string' } }
 	}
 };
 
@@ -72,7 +74,9 @@ export async function fakeJira(page: Page) {
 		/** The answer to the next writes instead of doing them: Jira's own refusal, or the read-only proxy's. */
 		refuse: null as { status: number; body: unknown } | null,
 		/** No Jira: writes fail as the network does. */
-		offline: false
+		offline: false,
+		/** The GitLab token is given: its MR answers, with this pipeline status. */
+		gitlab: null as string | null
 	};
 	const find = (key: string) => jira.issues.find((i) => i.key === key);
 	const json = (route: Route, data: unknown, status = 200) => route.fulfill({ status, json: data });
@@ -80,6 +84,13 @@ export async function fakeJira(page: Page) {
 	// signs in to the site asked for: demo.atlassian.net has the issues, any other none
 	await page.route('**/api/login', (route) => json(route, { user: { id: ME.accountId, name: ME.displayName }, site: route.request().postDataJSON()?.site || 'https://demo.atlassian.net', kind: 'cloud' }));
 	await page.route('**/api/logout', (route) => json(route, {}));
+	// GitLab through Jiro's proxy: no token until one is given, then DEMO-1's MR with its pipeline
+	await page.route('**/api/gitlab/**', (route) => {
+		const req = route.request();
+		if (req.url().endsWith('/api/gitlab/token')) return (jira.gitlab = 'failed'), json(route, {});
+		if (!jira.gitlab) return json(route, { error: 'No GitLab token for gitlab.example.com', token: false }, 401);
+		return json(route, { state: 'opened', title: 'Fix login', head_pipeline: { status: jira.gitlab, web_url: 'https://gitlab.example.com/acme/app/-/pipelines/1' } });
+	});
 
 	await page.route('**/api/jira/**', async (route) => {
 		const req = route.request();

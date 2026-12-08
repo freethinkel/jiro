@@ -36,7 +36,7 @@
 	onclose={onclose}
 	onkeydown={keydown}
 >
-	<div class="flex size-full flex-col">
+	<div class="flex size-full flex-col safe-inset">
 		<header class="flex h-14 shrink-0 items-center gap-3 px-4">
 			<span class="min-w-0 truncate font-medium">{img.name}</span>
 			{#if many}<span class="text-[12px] text-white/50 tabular-nums">{index + 1} / {images.length}</span>{/if}

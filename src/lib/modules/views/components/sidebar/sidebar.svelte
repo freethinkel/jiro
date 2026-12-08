@@ -71,7 +71,7 @@
 <nav class="flex h-full w-full flex-col gap-px overflow-y-auto bg-sidebar px-2 pb-2">
 	<div class="flex h-12 shrink-0 items-center gap-1">
 		<button class="flex h-8 min-w-0 items-center gap-2 rounded-md px-2 hover:bg-hover" popovertarget="workspace" title={$offline ? `Offline, showing the cache: ${$error}` : $error ? `Jira refused: ${$error}` : $me?.site}>
-			<span class="relative grid size-5 shrink-0 place-items-center rounded-md bg-accent text-[11px] font-semibold text-white uppercase">
+			<span class="relative grid size-5 shrink-0 place-items-center rounded-md bg-accent text-[11px] font-semibold text-on-accent uppercase">
 				{workspace[0]}
 				<!-- red: no Jira, the cache only; amber: Jira answered with an error -->
 				<span data-status class="absolute -right-1 -bottom-1 size-2.5 rounded-full border-2 border-sidebar {$offline ? 'bg-danger' : $error ? 'bg-warning' : 'bg-success'}"></span>
@@ -83,7 +83,7 @@
 	</div>
 	{#if $me}
 		<!-- a native popover: light dismiss and Esc come with it -->
-		<div id="workspace" popover class="fixed top-12 left-2 m-0 w-60 rounded-lg border bg-card p-1 text-text shadow-xl">
+		<div id="workspace" popover class="fixed top-[calc(3rem+var(--safe-area-top))] left-[calc(0.5rem+var(--safe-area-left))] m-0 w-60 rounded-lg border bg-card p-1 text-text shadow-xl">
 			<div class="flex items-center gap-2 px-2 py-1.5">
 				<Avatar user={$me.user} />
 				<span class="min-w-0 flex-1 truncate">{$me.user.name}</span>
@@ -91,7 +91,7 @@
 			<div class="my-1 border-t"></div>
 			{#each $accounts as a (a.site)}
 				<button class="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-hover" aria-current={a.site === $me.site} title={a.site} onclick={() => a.site !== $me.site && switchTo(a.site)}>
-					<span class="grid size-4 shrink-0 place-items-center rounded bg-accent text-[10px] font-semibold text-white uppercase" aria-hidden="true">{host(a.site)[0]}</span>
+					<span class="grid size-4 shrink-0 place-items-center rounded bg-accent text-[10px] font-semibold text-on-accent uppercase" aria-hidden="true">{host(a.site)[0]}</span>
 					<span class="min-w-0 flex-1 truncate">{host(a.site)}</span>
 					{#if a.site === $me.site}<Check class="size-3.5 text-text-muted" />{/if}
 				</button>

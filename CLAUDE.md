@@ -52,6 +52,14 @@ tests/e2e/        # Playwright against the fake Jira in tests/e2e/jira.ts
   `kept(key, initial)` stores from `shared/helpers/ui.ts`: `@nanostores/persistent` JSON under `jiro.<key>`, the same in
   every tab. Not for anything that must reach Jira or another device: that goes to SQLite or Jira.
 
+## Themes
+
+- Colours are tokens in `src/app.css`, each `light-dark(light, dark)`; components use them (`bg-accent`,
+  `text-link`, `var(--border)`), never a raw colour or `dark:`.
+- The system's scheme by default; `<html data-theme="light|dark|<name>">` picks one. The script in `app.html` sets it
+  before the first paint from `jiro.theme` (a `kept('theme', …)` store, so JSON). A new theme is a
+  `:root[data-theme='<name>']` block with its `color-scheme` and the tokens it changes.
+
 ## Checks
 
 - `bun run check` (types), `bun test` (unit), `bun run test:e2e` (Playwright).

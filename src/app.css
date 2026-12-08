@@ -1,42 +1,57 @@
 @import 'tailwindcss';
 
-/* makiba's look, after Linear's app: near-neutral greys, one indigo accent, thin borders. */
+/* makiba's look, after Linear's app: near-neutral greys, a monochrome accent (graphite, white in the dark), thin borders.
+
+   Themes: each colour is light-dark(light, dark), so the page follows the system until <html data-theme> picks one
+   (app.html sets it from localStorage `jiro.theme` before the first paint). A theme of its own is a
+   :root[data-theme='<name>'] block below: its color-scheme, and the tokens it changes. */
 :root {
 	color-scheme: light dark;
-	--surface: #fcfcfd;
-	--sidebar: #f4f5f8;
-	--card: #ffffff;
-	--text: #1b1c1f;
-	--text-muted: #6b6f76;
-	--text-faint: #9a9ea6;
-	--accent: #5e6ad2;
-	--accent-tint: rgb(94 106 210 / 0.1);
-	--warning: #d9822b;
+	--surface: light-dark(#fcfcfd, #0f1011);
+	--sidebar: light-dark(#f4f5f8, #090a0b);
+	--card: light-dark(#ffffff, #161718);
+	/* the board, as Linear's: a column barely off the page, the cards on it clearly lighter */
+	--column: light-dark(#f5f6f8, #121314);
+	--raised: light-dark(#ffffff, #1a1b1d);
+	--raised-hover: light-dark(#ffffff, #1f2022);
+	/* a raised card's edge: a hairline in the light, in the dark only a faint lit rim */
+	--raised-edge: light-dark(#e4e5e9, rgb(255 255 255 / 0.04));
+	--text: light-dark(#1b1c1f, #f7f8f8);
+	--text-muted: light-dark(#6b6f76, #8a8f98);
+	--text-faint: light-dark(#9a9ea6, #62666d);
+	--accent: light-dark(#2b2d31, #e6e7ea);
+	--accent-tint: light-dark(rgb(43 45 49 / 0.08), rgb(255 255 255 / 0.1));
+	/* text on the accent */
+	--on-accent: light-dark(#ffffff, #111214);
+	/* links and issue keys: the one colour that says "goes somewhere" in a monochrome page */
+	--link: light-dark(#4f5bd5, #8f98f2);
+	--warning: light-dark(#d9822b, #f2994a);
 	--success: #4cb782;
 	--danger: #eb5757;
-	--hover: #eff0f3;
-	--selected: #e7e8ee;
-	--border: #e4e5e9;
-	--st-new: #9a9ea6;
+	--hover: light-dark(#eff0f3, #1c1d1f);
+	--selected: light-dark(#e7e8ee, #232427);
+	--border: light-dark(#e4e5e9, #23252a);
+	--st-new: light-dark(#9a9ea6, #8a8f98);
 	--st-progress: #f2c94c;
 	--st-done: #5e6ad2;
+	/* what the status bar, the notch and the home indicator cover: the app from the home screen draws under them
+	   (black-translucent, viewport-fit=cover). The page keeps clear of them, and so does all that is fixed to the screen */
+	--safe-area-top: env(safe-area-inset-top, 0px);
+	--safe-area-right: env(safe-area-inset-right, 0px);
+	--safe-area-bottom: env(safe-area-inset-bottom, 0px);
+	--safe-area-left: env(safe-area-inset-left, 0px);
+}
+:root[data-theme='light'] {
+	color-scheme: light;
+}
+:root[data-theme='dark'] {
+	color-scheme: dark;
 }
 
-@media (prefers-color-scheme: dark) {
-	:root {
-		--surface: #0f1011;
-		--sidebar: #090a0b;
-		--card: #161718;
-		--text: #f7f8f8;
-		--text-muted: #8a8f98;
-		--text-faint: #62666d;
-		--accent-tint: rgb(94 106 210 / 0.16);
-		--warning: #f2994a;
-		--hover: #1c1d1f;
-		--selected: #232427;
-		--border: #23252a;
-		--st-new: #8a8f98;
-	}
+/* a layer over the whole screen (the page, a panel or viewer fixed to it) clear of the status bar, notch and home
+   indicator */
+@utility safe-inset {
+	padding: var(--safe-area-top) var(--safe-area-right) var(--safe-area-bottom) var(--safe-area-left);
 }
 
 /* hover from the mouse only: while J/K move the highlight (data-keys on <html>, until the pointer moves) the row left
@@ -52,6 +67,11 @@
 	--color-text-faint: var(--text-faint);
 	--color-accent: var(--accent);
 	--color-accent-tint: var(--accent-tint);
+	--color-on-accent: var(--on-accent);
+	--color-column: var(--column);
+	--color-raised: var(--raised);
+	--color-raised-hover: var(--raised-hover);
+	--color-link: var(--link);
 	--color-warning: var(--warning);
 	--color-success: var(--success);
 	--color-danger: var(--danger);
@@ -72,7 +92,7 @@
 		overscroll-behavior-y: none;
 	}
 	body {
-		@apply bg-surface font-sans text-[13px] text-text antialiased;
+		@apply safe-inset bg-surface font-sans text-[13px] text-text antialiased;
 		font-feature-settings: 'cv01', 'ss03';
 		font-optical-sizing: auto;
 	}

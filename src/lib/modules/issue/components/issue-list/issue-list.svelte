@@ -6,6 +6,8 @@
 	import { Avatar } from '#lib/shared/components/avatar/index.ts';
 	import { JiraIcon } from '#lib/shared/components/jira-icon/index.ts';
 	import { StatusIcon } from '#lib/modules/issue/components/status-icon/index.ts';
+	import { MrStatus } from '#lib/modules/issue/components/mr-status/index.ts';
+	import { loadMr, mrLinks } from '#lib/modules/issue/model/index.ts';
 
 	let {
 		groups,
@@ -20,6 +22,11 @@
 	const has = (p: string) => show.includes(p);
 	// the key column as wide as the longest key, so the status icons line up without a gap after DEMO-1
 	const keyWidth = $derived(Math.max(0, ...groups.flatMap((g) => g.issues.map((i) => i.key.length))) + 1);
+
+	// the pipelines of the MRs the open issues link to (known once an issue was opened: its fields hold the link)
+	$effect(() => {
+		for (const g of groups) for (const i of g.issues) if (i.status.cat !== 'done') for (const u of mrLinks(i)) loadMr(u);
+	});
 
 	function click(e: MouseEvent, issue: Issue) {
 		const icon = (e.target as Element).closest('[data-status]');
@@ -56,6 +63,7 @@
 							{#if has('type')}<JiraIcon url={i.typeIcon} title={i.type} />{/if}
 							<span class="min-w-0 flex-1 truncate text-text {unread(i) ? 'font-medium' : ''}">{i.summary}</span>
 							{#if unread(i)}<span class="size-1.5 shrink-0 rounded-full bg-accent" title="Updated since you looked"></span>{/if}
+							{#each mrLinks(i) as u (u)}<MrStatus url={u} compact />{/each}
 							{#if has('labels')}
 								{#each i.labels.slice(0, 2) as l (l)}
 									<span class="flex h-5 max-w-32 shrink-0 items-center gap-1.5 rounded-full border px-2 text-[11px] text-text-muted @max-3xl:hidden"><span class="size-1.5 shrink-0 rounded-full" style:background={color(l)}></span><span class="truncate">{l}</span></span>

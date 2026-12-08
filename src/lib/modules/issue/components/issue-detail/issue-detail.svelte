@@ -23,7 +23,7 @@
 	import { arrange, change, editor, quiet, sig, type Editor as Kind, type Opt, type Row } from '#lib/shared/jira/fields.ts';
 	import { wiki } from '#lib/shared/jira/wiki.ts';
 	import { rest, type Attachment, type Change, type Comment, type Issue, type Item, type Ref, type Rich, type User } from '#lib/shared/jira/api.ts';
-	import { assign, attach, comment, describe, editable, fieldMeta, findPeople, issues, metaKey, prioritize, rename, setField, setLabels, type Editable } from '#lib/modules/issue/model/index.ts';
+	import { assign, attach, comment, describe, editable, fieldMeta, findPeople, issues, metaKey, mrUrl, prioritize, rename, setField, setLabels, type Editable } from '#lib/modules/issue/model/index.ts';
 	import { me } from '#lib/modules/session/model/index.ts';
 	import { ago, color, day, type Box } from '#lib/shared/helpers/ui.ts';
 	import { ImageViewer } from '#lib/modules/issue/components/image-viewer/index.ts';
@@ -33,6 +33,7 @@
 	import { JiraIcon } from '#lib/shared/components/jira-icon/index.ts';
 	import { ProjectIcon } from '#lib/shared/components/project-icon/index.ts';
 	import { StatusIcon } from '#lib/modules/issue/components/status-icon/index.ts';
+	import { MrStatus } from '#lib/modules/issue/components/mr-status/index.ts';
 
 	let {
 		issue,
@@ -217,11 +218,16 @@
 	{#if i.user}
 		<span class="flex min-w-0 items-center gap-1.5"><Avatar user={i.user} /><span class="truncate">{i.user.name}</span></span>
 	{:else if i.key}
-		<button class="truncate text-accent hover:underline" onclick={(e) => (e.stopPropagation(), onopen(i.key!))}>{i.key}</button>
+		<button class="truncate text-link hover:underline" onclick={(e) => (e.stopPropagation(), onopen(i.key!))}>{i.key}</button>
 	{:else if i.at}
 		<span title={new Date(i.at).toLocaleString()}>{when(i.at)}</span>
 	{:else if i.href}
-		<a class="line-clamp-2 break-all text-accent hover:underline" href={i.href} target="_blank" rel="noreferrer" title={i.href} onclick={(e) => e.stopPropagation()}>{i.href.replace(/^https?:\/\/(www\.)?/, '')}</a>
+		{@const mr = mrUrl(i.href)}
+		<span class="flex min-w-0 flex-col items-start gap-0.5">
+			<a class="line-clamp-2 break-all text-link hover:underline" href={i.href} target="_blank" rel="noreferrer" title={i.href} onclick={(e) => e.stopPropagation()}>{i.href.replace(/^https?:\/\/(www\.)?/, '')}</a>
+			<!-- a GitLab merge request: its pipeline, asked of GitLab -->
+			{#if mr}<MrStatus url={mr} />{/if}
+		</span>
 	{:else if many}
 		<span class="max-w-full rounded-xl border px-2 text-[11px] leading-5 break-words text-text-muted">{i.text}</span>
 	{:else}
@@ -506,7 +512,7 @@
 							onkeydown={(e) => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && (e.preventDefault(), send())}
 						></textarea>
 					{/if}
-					<button class="h-7 self-end rounded-md bg-accent px-3 text-white hover:brightness-110 disabled:opacity-50" disabled={rich ? !(doc && toAdf(doc)) : !draft.trim()}>Comment</button>
+					<button class="h-7 self-end rounded-md bg-accent px-3 text-on-accent hover:opacity-90 disabled:opacity-50" disabled={rich ? !(doc && toAdf(doc)) : !draft.trim()}>Comment</button>
 				</form>
 			</section>
 		</div>

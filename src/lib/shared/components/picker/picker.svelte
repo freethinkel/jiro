@@ -1,5 +1,6 @@
 <script lang="ts" generics="T">
 	import Check from '@lucide/svelte/icons/check';
+	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import type { Snippet } from 'svelte';
 	import { dismissOn, place, type Box } from '#lib/shared/helpers/ui.ts';
 
@@ -11,9 +12,11 @@
 		multi = false,
 		placeholder,
 		icon,
+		trail,
 		create,
 		onquery,
 		onpick,
+		onback,
 		onclose
 	}: {
 		anchor: Box;
@@ -26,11 +29,15 @@
 		multi?: boolean;
 		placeholder: string;
 		icon?: Snippet<[T]>;
+		/** Shown at an option's end, before its number: a submenu's arrow. */
+		trail?: Snippet<[T]>;
 		/** An option for what was typed when no option is called that: a new label. */
 		create?: (query: string) => { id: string; label: string; value: T };
 		/** Told what is typed: the owner may answer with other options (a search of people). */
 		onquery?: (query: string) => void;
 		onpick: (value: T) => void;
+		/** A submenu's way up: a back button, and Backspace in an empty field. */
+		onback?: () => void;
 		onclose: () => void;
 	} = $props();
 
@@ -67,6 +74,7 @@
 		else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') active = (active + (e.key === 'ArrowDown' ? 1 : -1) + shown.length) % Math.max(1, shown.length);
 		else if (e.key === 'Enter') pick(shown[active]);
 		else if (e.key === 'Escape') onclose();
+		else if (e.key === 'Backspace' && !query && onback) onback();
 		else return;
 		e.preventDefault();
 		e.stopPropagation();
@@ -74,7 +82,10 @@
 </script>
 
 <div bind:this={el} class="fixed z-40 flex w-60 flex-col rounded-lg border bg-card text-text shadow-xl" style:left="{at.x}px" style:top="{at.y}px" role="dialog">
-	<input class="h-9 border-b bg-transparent px-3 outline-none placeholder:text-text-faint max-md:h-11" {placeholder} bind:value={query} oninput={() => ((active = 0), onquery?.(query))} onkeydown={keydown} aria-label={placeholder} />
+	<div class="flex items-center border-b">
+		{#if onback}<button class="ml-1.5 grid size-6 shrink-0 place-items-center rounded text-text-faint hover:bg-hover hover:text-text" aria-label="Back" title="Back (⌫)" onclick={onback}><ChevronLeft class="size-4" /></button>{/if}
+		<input class="h-9 min-w-0 flex-1 bg-transparent outline-none placeholder:text-text-faint max-md:h-11 {onback ? 'px-1.5' : 'px-3'}" {placeholder} bind:value={query} oninput={() => ((active = 0), onquery?.(query))} onkeydown={keydown} aria-label={placeholder} />
+	</div>
 	<div class="flex max-h-72 flex-col overflow-y-auto p-1" role="listbox">
 		{#each shown as o, i (o.id)}
 			<button
@@ -88,6 +99,7 @@
 				{@render icon?.(o.value)}
 				<span class="flex-1 truncate">{o.label}</span>
 				{#if checked(o.id)}<Check class="size-3.5 text-text-muted" />{/if}
+				{@render trail?.(o.value)}
 				{#if i < 9}<span class="w-3 text-right text-[12px] text-text-faint tabular-nums">{i + 1}</span>{/if}
 			</button>
 		{:else}

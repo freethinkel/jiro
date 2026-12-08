@@ -9,10 +9,17 @@
 		<link rel="manifest" href="%sveltekit.assets%/manifest.webmanifest" />
 		<meta name="mobile-web-app-capable" content="yes" />
 		<meta name="apple-mobile-web-app-capable" content="yes" />
-		<!-- not black-translucent: the page has no safe-area padding, so it stays below the status bar (theme-color paints it) -->
-		<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+		<!-- the page runs under the status bar, clear of it by --safe-area-top (app.css) -->
+		<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 		<meta name="apple-mobile-web-app-title" content="Jiro" />
 		<title>Jiro</title>
+		<script>
+			// the theme picked in Settings, before the first paint; none: the system's (app.css)
+			try {
+				const t = JSON.parse(localStorage.getItem('jiro.theme'));
+				if (t) document.documentElement.dataset.theme = t;
+			} catch {}
+		</script>
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">

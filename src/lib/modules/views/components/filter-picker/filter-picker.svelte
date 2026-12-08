@@ -1,16 +1,21 @@
 <script lang="ts">
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import CircleDashed from '@lucide/svelte/icons/circle-dashed';
+	import Shapes from '@lucide/svelte/icons/shapes';
 	import Tag from '@lucide/svelte/icons/tag';
-	import Users from '@lucide/svelte/icons/users';
+	import UserIcon from '@lucide/svelte/icons/user';
+	import X from '@lucide/svelte/icons/x';
 	import { StatusIcon } from '#lib/modules/issue/components/status-icon/index.ts';
 	import { me } from '#lib/modules/session/model/session.model.ts';
 	import { choose, setFacets } from '#lib/modules/views/model/display.model.ts';
 	import { Avatar } from '#lib/shared/components/avatar/index.ts';
 	import { JiraIcon } from '#lib/shared/components/jira-icon/index.ts';
 	import { Picker } from '#lib/shared/components/picker/index.ts';
-	import type { Box } from '#lib/shared/helpers/ui.ts';
+	import { color, type Box } from '#lib/shared/helpers/ui.ts';
 	import type { Cat, Issue, User } from '#lib/shared/jira/api.ts';
 
-	// Filter: one searchable list for every kind: "Ann", "In Review", "Bug", "frontend"
+	// Filter, Linear's way: the kinds first (Assignee, Status, Type, Labels), each opening its values; typing at the top
+	// searches every value at once ("Ann", "In Review")
 	let {
 		anchor,
 		owner,
@@ -33,15 +38,58 @@
 		onclose: () => void;
 	} = $props();
 
-	/** An entry: clear all, a person, or a status, type or label. */
-	type F = { kind: 'clear' } | { kind: 'person'; id: string; user: User | null } | { kind: 'facet'; id: string; cat?: Cat; icon?: string };
+	type Kind = 'person' | 's' | 't' | 'l';
+	/** An entry: clear all, a kind to open, a person, or a status, type or label. */
+	type F = { kind: 'clear' } | { kind: 'open'; to: Kind } | { kind: 'person'; id: string; user: User | null } | { kind: 'facet'; id: string; cat?: Cat; icon?: string };
+	type Option = { id: string; label: string; value: F };
 
-	const statuses = $derived([...new Map(all.map((i) => [i.status.name, i.status])).values()]);
-	const types = $derived([...new Map(all.map((i) => [i.type, i.typeIcon])).entries()]);
-	const labels = $derived([...new Set(all.flatMap((i) => i.labels))].sort());
+	const KINDS: Array<[Kind, string]> = [
+		['person', 'Assignee'],
+		['s', 'Status'],
+		['t', 'Type'],
+		['l', 'Labels']
+	];
+
+	/** The kind open, or null for the kinds. */
+	let open = $state<Kind | null>(null);
+	let query = $state('');
+
+	/** Each value of `of(issue)` with how many issues have it, in first-seen order. */
+	function tally<K>(of: (i: Issue) => K[]) {
+		const n = new Map<K, number>();
+		for (const i of all) for (const k of of(i)) n.set(k, (n.get(k) ?? 0) + 1);
+		return [...n];
+	}
+	const facet = (id: string, label: string, n: number, extra: { cat?: Cat; icon?: string } = {}): Option => ({ id, label: `${label} · ${n}`, value: { kind: 'facet', id, ...extra } });
+
+	const cats = $derived(new Map(all.map((i) => [i.status.name, i.status.cat])));
+	const typeIcons = $derived(new Map(all.map((i) => [i.type, i.typeIcon])));
+	const values = $derived<Record<Kind, Option[]>>({
+		person: persons.map((p) => ({ id: `p:${p.id}`, label: `${p.user?.name ?? 'Unassigned'}${p.id === $me?.user.id ? ' (me)' : ''} · ${p.count}`, value: { kind: 'person', id: p.id, user: p.user } })),
+		s: tally((i) => [i.status.name]).map(([s, n]) => facet(`s:${s}`, s, n, { cat: cats.get(s) })),
+		t: tally((i) => [i.type]).map(([t, n]) => facet(`t:${t}`, t, n, { icon: typeIcons.get(t) })),
+		l: tally((i) => i.labels)
+			.sort(([a], [b]) => a.localeCompare(b))
+			.map(([l, n]) => facet(`l:${l}`, l, n))
+	});
+	const picked = (k: Kind) => (k === 'person' ? chosen.length : facets.filter((f) => f.startsWith(`${k}:`)).length);
+
+	const options = $derived.by((): Option[] => {
+		if (open) return values[open];
+		const kinds = KINDS.filter(([k]) => values[k].length).map(([k, name]): Option => ({ id: `k:${k}`, label: picked(k) ? `${name} · ${picked(k)} selected` : name, value: { kind: 'open', to: k } }));
+		const clear: Option[] = chosen.length + facets.length ? [{ id: '*', label: 'Clear filters', value: { kind: 'clear' } }] : [];
+		// typed at the top: the kinds and every value, the picker keeps the ones that match
+		return query.trim() ? [...kinds, ...KINDS.flatMap(([k]) => values[k])] : [...clear, ...kinds];
+	});
+
+	function go(to: Kind | null) {
+		open = to;
+		query = '';
+	}
 
 	function pick(f: F) {
-		if (f.kind === 'clear') {
+		if (f.kind === 'open') go(f.to);
+		else if (f.kind === 'clear') {
 			choose(view, []);
 			setFacets(view, []);
 		} else if (f.kind === 'person') choose(view, chosen.includes(f.id) ? chosen.filter((id) => id !== f.id) : [...chosen, f.id]);
@@ -49,23 +97,32 @@
 	}
 </script>
 
-<Picker
-	{anchor}
-	{owner}
-	multi
-	options={[
-		{ id: '*', label: 'Everyone, no filter', value: { kind: 'clear' } as F },
-		...persons.map((p) => ({ id: `p:${p.id}`, label: `${p.user?.name ?? 'Unassigned'}${p.id === $me?.user.id ? ' (me)' : ''} · ${p.count}`, value: { kind: 'person', id: p.id, user: p.user } as F })),
-		...statuses.map((s) => ({ id: `s:${s.name}`, label: s.name, value: { kind: 'facet', id: `s:${s.name}`, cat: s.cat } as F })),
-		...types.map(([t, icon]) => ({ id: `t:${t}`, label: t, value: { kind: 'facet', id: `t:${t}`, icon } as F })),
-		...labels.map((l) => ({ id: `l:${l}`, label: l, value: { kind: 'facet', id: `l:${l}` } as F }))
-	]}
-	current={chosen.length + facets.length ? [...chosen.map((id) => `p:${id}`), ...facets] : ['*']}
-	placeholder="Filter by person, status, type, label…"
-	onpick={pick}
-	{onclose}
->
-	{#snippet icon(f: F)}
-		{#if f.kind === 'person'}<Avatar user={f.user} />{:else if f.kind === 'clear'}<Users class="size-4 text-text-muted" />{:else if f.cat}<StatusIcon cat={f.cat} />{:else if f.id.startsWith('t:')}<span class="grid size-4 place-items-center"><JiraIcon url={f.icon} title="" /></span>{:else}<Tag class="size-3.5 text-text-muted" />{/if}
-	{/snippet}
-</Picker>
+<!-- a new picker per level: its query, highlight and place start over -->
+{#key open}
+	<Picker
+		{anchor}
+		{owner}
+		multi
+		{options}
+		current={[...chosen.map((id) => `p:${id}`), ...facets]}
+		placeholder={open ? `${KINDS.find(([k]) => k === open)![1]}…` : 'Filter…'}
+		onquery={(q) => (query = q)}
+		onpick={pick}
+		onback={open ? () => go(null) : undefined}
+		{onclose}
+	>
+		{#snippet icon(f: F)}
+			{#if f.kind === 'clear'}<X class="size-4 text-text-muted" />
+			{:else if f.kind === 'open'}
+				{@const Icon = { person: UserIcon, s: CircleDashed, t: Shapes, l: Tag }[f.to]}
+				<Icon class="size-4 text-text-muted" />
+			{:else if f.kind === 'person'}<Avatar user={f.user} />
+			{:else if f.cat}<StatusIcon cat={f.cat} />
+			{:else if f.id.startsWith('t:')}<span class="grid size-4 place-items-center"><JiraIcon url={f.icon} title="" /></span>
+			{:else}<span class="grid size-4 place-items-center"><span class="size-2 rounded-full" style:background={color(f.id.slice(2))}></span></span>{/if}
+		{/snippet}
+		{#snippet trail(f: F)}
+			{#if f.kind === 'open'}<ChevronRight class="size-3.5 text-text-faint" />{/if}
+		{/snippet}
+	</Picker>
+{/key}

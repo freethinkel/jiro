@@ -35,9 +35,17 @@ test('list and board, Display grouping, Filter', async ({ page }) => {
 	await page.keyboard.press('Escape');
 
 	await page.getByRole('button', { name: 'Filter' }).click();
+	await picker(page).getByRole('option', { name: 'Status' }).click();
 	await picker(page).getByRole('option', { name: /In Development/ }).click();
 	await expect(page.locator('main [data-key]')).toHaveCount(2);
-	await picker(page).getByRole('option', { name: /Everyone, no filter/ }).click();
+	// back to the kinds: Status counts its choice, and Clear filters drops it
+	await picker(page).getByRole('button', { name: 'Back' }).click();
+	await expect(picker(page).getByRole('option', { name: 'Status · 1 selected' })).toBeVisible();
+	await picker(page).getByRole('option', { name: 'Clear filters' }).click();
+	// typed at the top: a value of any kind, no need to open its kind first
+	await picker(page).getByRole('textbox').fill('frontend');
+	await expect(picker(page).getByRole('option', { name: /^frontend/ })).toBeVisible();
+	await expect(picker(page).getByRole('option', { name: 'Status' })).toHaveCount(0);
 	await expect(row(page, 'DEMO-1')).toBeVisible();
 });
 
@@ -224,6 +232,22 @@ test('C creates an issue and opens it', async ({ page }) => {
 	expect(jira.writes.at(-1)).toMatchObject({ method: 'POST', path: 'api/3/issue', body: { fields: { project: { key: 'DEMO' }, issuetype: { id: '100' }, summary: 'Typo on the pricing page' } } });
 });
 
+test('+ on a board column creates the issue in that column', async ({ page }) => {
+	const jira = await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-1').waitFor();
+	await page.keyboard.press('g');
+	await page.keyboard.press('b');
+	await page.getByRole('button', { name: 'New issue in In Development' }).click();
+	const form = page.getByRole('dialog', { name: 'New issue' });
+	await expect(form).toContainText('New issue in In Development');
+	await form.getByLabel('Title').fill('Flaky login test');
+	await form.getByRole('button', { name: 'Create issue' }).click();
+	await expect(page).toHaveURL(/\/mine\/DEMO-6$/);
+	// Jira creates it in the first status; a transition takes it to the column
+	await expect.poll(() => jira.writes.at(-1)).toMatchObject({ method: 'POST', path: 'api/2/issue/DEMO-6/transitions' });
+});
+
 test('the cache: reloaded with no Jira, the list, the issue and what is editable are there', async ({ page }) => {
 	const jira = await fakeJira(page);
 	await signIn(page);
@@ -361,4 +385,16 @@ test('New view opens an empty Search', async ({ page }) => {
 	await page.locator('nav').getByRole('button', { name: 'New view' }).click();
 	await expect(page.getByRole('searchbox', { name: 'Search Jira' })).toHaveValue('');
 	await expect(row(page, 'DEMO-2')).toHaveCount(0);
+});
+
+test('an MR’s pipeline: connect GitLab once, then the issue and its row show it', async ({ page }) => {
+	await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-1').click();
+	await detail(page).getByRole('button', { name: 'Show pipeline: connect GitLab', exact: true }).click();
+	await detail(page).getByLabel('GitLab token').fill('glpat-x');
+	await detail(page).getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(detail(page).locator('[data-pipeline="failed"]')).toContainText('failed');
+	await page.keyboard.press('Escape');
+	await expect(row(page, 'DEMO-1').locator('[data-pipeline="failed"]')).toBeVisible();
 });
