@@ -216,6 +216,34 @@ test('a comment shows at once and reaches Jira as ADF', async ({ page }) => {
 	});
 });
 
+test('my comment edits in place and deletes', async ({ page }) => {
+	const jira = await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-2').click();
+	await detail(page).locator('form .tiptap').click();
+	await page.keyboard.type('Fixed in the nxt build');
+	await detail(page).getByRole('button', { name: 'Comment', exact: true }).click();
+	const mine = detail(page).locator('article', { hasText: 'Fixed in the nxt build' });
+	await expect(mine).not.toHaveClass(/opacity-60/);
+
+	await mine.hover();
+	await mine.getByRole('button', { name: 'Edit comment' }).click();
+	await mine.locator('.tiptap').click();
+	await page.keyboard.press('End');
+	await page.keyboard.type('!');
+	await mine.getByRole('button', { name: 'Save' }).click();
+	await expect(detail(page).locator('article', { hasText: 'Fixed in the nxt build!' })).toBeVisible();
+	await expect.poll(() => jira.writes.at(-1)).toMatchObject({ method: 'PUT', path: expect.stringMatching(/^api\/3\/issue\/DEMO-2\/comment\/c\d+$/) });
+
+	page.once('dialog', (d) => d.accept());
+	const edited = detail(page).locator('article', { hasText: 'Fixed in the nxt build!' });
+	await edited.hover();
+	await edited.getByRole('button', { name: 'Delete comment' }).click();
+	await expect(edited).toHaveCount(0);
+	await expect.poll(() => jira.writes.at(-1)?.method).toBe('DELETE');
+	await expect(detail(page).locator('article')).toHaveCount(0);
+});
+
 test('C creates an issue and opens it', async ({ page }) => {
 	const jira = await fakeJira(page);
 	await signIn(page);

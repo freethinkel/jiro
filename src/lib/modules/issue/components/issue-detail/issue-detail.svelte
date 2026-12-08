@@ -21,7 +21,9 @@
 	import FileIcon from '@lucide/svelte/icons/file';
 	import Film from '@lucide/svelte/icons/film';
 	import Maximize2 from '@lucide/svelte/icons/maximize-2';
+	import PenLine from '@lucide/svelte/icons/pen-line';
 	import Pin from '@lucide/svelte/icons/pin';
+	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import X from '@lucide/svelte/icons/x';
 	import { mediaNode, toAdf, toPm, type Adf, type Pm } from '#lib/shared/jira/adf.ts';
 	import { Editor, html } from '#lib/shared/components/editor/index.ts';
@@ -29,7 +31,7 @@
 	import { arrange, change, editor, quiet, sig, type Editor as Kind, type Opt, type Row } from '#lib/shared/jira/fields.ts';
 	import { wiki } from '#lib/shared/jira/wiki.ts';
 	import { rest, type Attachment, type Change, type Comment, type Issue, type Item, type Ref, type Rich, type User } from '#lib/shared/jira/api.ts';
-	import { assign, attach, comment, describe, editable, fieldMeta, findPeople, findTeams, issues, metaKey, mrUrl, prioritize, rename, retype, setField, setLabels, type Editable } from '#lib/modules/issue/model/index.ts';
+	import { assign, attach, comment, deleteComment, describe, editComment, editable, fieldMeta, findPeople, findTeams, issues, metaKey, mrUrl, prioritize, rename, retype, setField, setLabels, type Editable } from '#lib/modules/issue/model/index.ts';
 	import { me } from '#lib/modules/session/model/index.ts';
 	import { ago, color, day, type Box } from '#lib/shared/helpers/ui.ts';
 	import { ImageViewer } from '#lib/modules/issue/components/image-viewer/index.ts';
@@ -155,6 +157,20 @@
 	}
 	const text = (r: Rich) => (typeof r === 'string' ? r : '');
 
+	// one of my comments edited in place: its document (Cloud) or wiki markup (Server/DC) while it is
+	// ponytail: only my own comments; Jira lets admins edit anyone's, ask Jira's permissions if that's wanted
+	const mine = (c: Comment) => !c.pending && !!c.author && c.author.id === $me?.user.id;
+	let editing = $state<{ id: string; doc?: Pm; draft: string } | null>(null);
+	function saveEdit() {
+		if (!editing) return;
+		const body: Rich = rich ? (editing.doc ? toAdf(editing.doc) : null) : editing.draft.trim();
+		const id = editing.id;
+		editing = null;
+		if (body) editComment(issue.key, id, body).catch(onerror);
+	}
+	function remove(c: Comment) {
+		if (confirm('Delete this comment?')) deleteComment(issue.key, c.id).catch(onerror);
+	}
 
 	// what Jira's edit screen lets change on this issue: nothing until it answers (offline: the issue is read-only)
 	let can = $state<Record<string, Editable>>({});
@@ -527,13 +543,33 @@
 				{#each activity as e (e.comment?.id ?? `h${e.change?.id}`)}
 					{#if e.comment}
 						{@const c = e.comment}
-						<article class="flex flex-col gap-1.5 rounded-lg border bg-card px-3 py-2.5 {c.pending ? 'opacity-60' : ''}">
+						<article class="group/comment flex flex-col gap-1.5 rounded-lg border bg-card px-3 py-2.5 {c.pending ? 'opacity-60' : ''}">
 							<div class="flex items-center gap-2">
 								<Avatar user={c.author} class="size-5 text-[0.5625rem]" />
 								<span class="font-medium text-text">{c.author?.name ?? 'Someone'}</span>
 								<span class="text-small text-text-faint" title={new Date(c.created).toLocaleString()}>{c.pending ? 'sending…' : ago(c.created)}</span>
+								{#if mine(c) && editing?.id !== c.id}
+									<span class="ml-auto flex gap-0.5 opacity-0 group-hover/comment:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
+										<button class="grid size-6 place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text" aria-label="Edit comment" title="Edit" onclick={() => (editing = { id: c.id, draft: text(c.body) })}><PenLine class="size-3.5" /></button>
+										<button class="grid size-6 place-items-center rounded-md text-text-faint hover:bg-hover hover:text-danger" aria-label="Delete comment" title="Delete" onclick={() => remove(c)}><Trash2 class="size-3.5" /></button>
+									</span>
+								{/if}
 							</div>
-							{#if typeof c.body === 'string' || !c.body}
+							{#if editing?.id === c.id}
+								<!-- svelte-ignore a11y_no_noninteractive_element_interactions: Esc from the editor inside it -->
+								<form class="flex flex-col gap-2" onsubmit={(e) => (e.preventDefault(), saveEdit())} onkeydown={(e) => e.key === 'Escape' && (e.stopPropagation(), (editing = null))}>
+									{#if rich}
+										<div class="rounded-md border border-accent px-1"><Editor class="min-h-12" content={toPm(c.body as Adf | null, issue.attachments)} bind:doc={editing.doc} people={findPeople} {upload} onsubmit={saveEdit} /></div>
+									{:else}
+										<!-- svelte-ignore a11y_autofocus -->
+										<textarea class="field-sizing-content min-h-12 resize-none rounded-md border border-accent bg-transparent px-1 text-text outline-none" aria-label="Comment" autofocus bind:value={editing.draft} onkeydown={(e) => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && (e.preventDefault(), saveEdit())}></textarea>
+									{/if}
+									<div class="flex justify-end gap-2">
+										<button type="button" class="h-control rounded-md px-3 text-text-muted hover:bg-hover" onclick={() => (editing = null)}>Cancel</button>
+										<button class="h-control rounded-md bg-accent px-3 text-on-accent hover:opacity-90">Save</button>
+									</div>
+								</form>
+							{:else if typeof c.body === 'string' || !c.body}
 								<div class="tiptap comment">{@html wiki(text(c.body))}</div>
 							{:else}
 								<!-- generateHTML escapes text, and adf.ts keeps only http(s) and mailto links -->

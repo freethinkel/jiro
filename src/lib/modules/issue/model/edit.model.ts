@@ -83,6 +83,26 @@ export async function comment(key: string, body: Rich) {
 	await open(key, true);
 }
 
+/** Puts `comments` on the issue at once, then sends the write; Jira's refusal puts the old ones back and throws. */
+async function rewrite(key: string, comments: (all: Comment[]) => Comment[], method: string, id: string, body: unknown, label: string) {
+	const before = issues.get()[key];
+	put({ ...before, comments: comments(before.comments ?? []) });
+	try {
+		if (!(await send(key, method, `${path(key, true)}/comment/${id}`, body, label))) return;
+	} catch (e) {
+		put({ ...issues.get()[key], comments: before.comments });
+		throw e;
+	}
+	await open(key, true);
+}
+
+/** Shows the comment's new text at once; Jira's refusal puts the old one back and throws. */
+export const editComment = (key: string, id: string, body: Rich) =>
+	rewrite(key, (all) => all.map((c) => (c.id === id ? { ...c, body } : c)), 'PUT', id, { body }, 'Editing a comment');
+
+/** Takes the comment away at once; Jira's refusal puts it back and throws. */
+export const deleteComment = (key: string, id: string) => rewrite(key, (all) => all.filter((c) => c.id !== id), 'DELETE', id, undefined, 'Deleting a comment');
+
 /**
  * Attaches files to the issue (a paste, a drop) and answers them, each with its media id on Cloud: what an ADF media
  * node names it by. Jira has the id only in where the file's content redirects to. Not queued offline.

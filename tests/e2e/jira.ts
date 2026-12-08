@@ -135,7 +135,12 @@ export async function fakeJira(page: Page) {
 			if (i) i.fields.updated = new Date().toISOString();
 			if (path.endsWith('/transitions') && i) i.fields.status = Object.values(STATUS).find((s) => s.id === body.transition.id)!;
 			else if (path.endsWith('/comment') && i) i.fields.comment.comments.push({ id: `c${Date.now()}`, author: ME, body: body.body, created: new Date().toISOString() });
-			else if (method === 'PUT' && i) {
+			else if (/\/comment\/[^/]+$/.test(path) && i) {
+				const id = path.split('/').at(-1);
+				const all = i.fields.comment.comments;
+				if (method === 'DELETE') i.fields.comment.comments = all.filter((c: { id: string }) => c.id !== id);
+				else all.forEach((c: { id: string; body: unknown }) => c.id === id && (c.body = body.body));
+			} else if (method === 'PUT' && i) {
 				const f = body.fields ?? {};
 				if ('summary' in f) i.fields.summary = f.summary;
 				if ('assignee' in f) i.fields.assignee = f.assignee && (f.assignee.accountId === 'ann' ? ANN : ME);
