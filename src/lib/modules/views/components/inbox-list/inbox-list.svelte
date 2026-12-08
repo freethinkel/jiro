@@ -19,6 +19,14 @@
 	});
 	const anyUnread = $derived(rows.some((r) => r.unread));
 
+	// the lines under a day's heading: Today, Yesterday, then Earlier
+	const DAY = 864e5;
+	function dayOf(at: string) {
+		const midnight = new Date().setHours(0, 0, 0, 0);
+		const t = new Date(at).getTime();
+		return t >= midnight ? 'Today' : t >= midnight - DAY ? 'Yesterday' : 'Earlier';
+	}
+
 	const VERB: Record<Event['kind'], string> = { mention: 'mentioned you', comment: 'commented', assigned: '', status: 'moved it', change: '', failed: '', passed: '' };
 	const PIPELINE = new Set<Event['kind']>(['failed', 'passed']);
 
@@ -40,32 +48,41 @@
 	<p class="px-3 pt-1 pb-3 text-text-faint">Nothing yet: comments, status changes and mentions on the issues you’re on show here.</p>
 {:else}
 	<div class="flex flex-1 flex-col overflow-y-auto px-1.5 pb-[calc(0.5rem+var(--page-bottom))]">
-		{#each rows as { last, unread, mention } (last.key)}
+		{#each rows as { last, unread, mention }, n (last.key)}
 			{@const i = $issues[last.key]}
-			<button class="flex w-full items-start gap-3 rounded-md px-3 py-2 text-left {selected === last.key ? 'bg-accent-tint' : 'mouse-hover:bg-hover'}" data-key={last.key} onclick={() => onselect(last.key)}>
-				{#if last.kind === 'failed'}<CircleX class="mt-0.5 size-5 shrink-0 text-danger" />
-				{:else if last.kind === 'passed'}<CircleCheck class="mt-0.5 size-5 shrink-0 text-success" />
-				{:else}<Avatar user={last.who} class="mt-0.5 size-5 text-[0.5625rem]" />{/if}
-				<span class="flex min-w-0 flex-1 flex-col gap-0.5">
-					<span class="flex min-w-0 items-center gap-2">
-						{#if i}<StatusIcon cat={i.status.cat} name={i.status.name} />{/if}
-						<span class="shrink-0 text-text-muted tabular-nums">{last.key}</span>
-						<span class="min-w-0 truncate text-text {unread ? 'font-medium' : ''}">{i?.summary ?? ''}</span>
+			{@const day = dayOf(last.at)}
+			{#if n === 0 || dayOf(rows[n - 1].last.at) !== day}<h3 class="px-3 pt-2 pb-1 text-[0.6875rem] font-medium text-text-faint">{day}</h3>{/if}
+			<div class="relative">
+				<button class="flex w-full items-start gap-3 rounded-md px-3 py-2 text-left {selected === last.key ? 'bg-accent-tint' : 'mouse-hover:bg-hover'}" data-key={last.key} onclick={() => onselect(last.key)}>
+					{#if last.kind === 'failed'}<CircleX class="mt-0.5 size-5 shrink-0 text-danger" />
+					{:else if last.kind === 'passed'}<CircleCheck class="mt-0.5 size-5 shrink-0 text-success" />
+					{:else}<Avatar user={last.who} class="mt-0.5 size-5 text-[0.5625rem]" />{/if}
+					<span class="flex min-w-0 flex-1 flex-col gap-0.5">
+						<span class="flex min-w-0 items-center gap-2">
+							{#if i}<StatusIcon cat={i.status.cat} name={i.status.name} />{/if}
+							<span class="shrink-0 text-text-muted tabular-nums">{last.key}</span>
+							<span class="min-w-0 truncate text-text {unread ? 'font-medium' : ''}">{i?.summary ?? ''}</span>
+						</span>
+						<span class="truncate text-[0.75rem] text-text-muted">
+							{#if !PIPELINE.has(last.kind)}<span class="text-text">{last.who?.name ?? 'Someone'}</span>{/if}
+							{VERB[last.kind]}{last.kind === 'comment' || last.kind === 'mention' ? ':' : ''}
+							{last.text}
+						</span>
 					</span>
-					<span class="truncate text-[0.75rem] text-text-muted">
-						{#if !PIPELINE.has(last.kind)}<span class="text-text">{last.who?.name ?? 'Someone'}</span>{/if}
-						{VERB[last.kind]}{last.kind === 'comment' || last.kind === 'mention' ? ':' : ''}
-						{last.text}
+					<span class="flex shrink-0 flex-col items-end gap-1 text-[0.75rem] text-text-faint">
+						{ago(last.at)}
+						<span class="flex items-center gap-1">
+							{#if mention}<AtSign class="size-3 text-accent" />{/if}
+							<!-- room for the dot, a button of its own over the row's -->
+							{#if unread}<span class="size-1.5"></span>{/if}
+						</span>
 					</span>
-				</span>
-				<span class="flex shrink-0 flex-col items-end gap-1 text-[0.75rem] text-text-faint">
-					{ago(last.at)}
-					<span class="flex items-center gap-1">
-						{#if mention}<AtSign class="size-3 text-accent" />{/if}
-						{#if unread}<span class="size-1.5 rounded-full bg-accent" title="{unread} unread"></span>{/if}
-					</span>
-				</span>
-			</button>
+				</button>
+				{#if unread && i}
+					<!-- the unread dot marks this one read without opening it -->
+					<button class="absolute right-1.5 bottom-0.5 grid size-6 place-items-center rounded-md hover:bg-hover max-md:size-9" aria-label="Mark {last.key} read" title="{unread} unread: mark read" onclick={() => look(i)}><span class="size-1.5 rounded-full bg-accent"></span></button>
+				{/if}
+			</div>
 		{/each}
 	</div>
 {/if}

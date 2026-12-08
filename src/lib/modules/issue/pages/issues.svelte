@@ -336,7 +336,7 @@
 			<!-- narrow screens: the sidebar slides over the page -->
 			{#if narrow}<button class="absolute inset-0 z-20 bg-black/40" aria-label="Close menu" onclick={() => (drawer = false)}></button>{/if}
 			<div class="shrink-0 {narrow ? 'absolute inset-y-0 left-0 z-30 w-[min(18rem,85vw)] bg-sidebar shadow-2xl safe-top' : 'relative'}" style:width={narrow ? undefined : `${$sideWidth}px`}>
-				<Sidebar current={view.id} onpick={(id) => ((drawer = false), (peek = null), go(id, null))} onissue={(k) => ((drawer = false), openIssue(k))} onsearch={() => ((drawer = false), (palette = true))} onsignout={signOut} />
+				<Sidebar current={view.id} onpick={(id) => ((drawer = false), (peek = null), go(id, null))} onissue={(k) => ((drawer = false), openIssue(k))} onsearch={() => ((drawer = false), (palette = true))} onnew={() => ((drawer = false), (creating = true))} onsignout={signOut} />
 				{#if !narrow}<Resizer bind:width={$sideWidth} min={180} max={400} initial={SIDEBAR} edge="right" label="Resize sidebar" />{/if}
 			</div>
 		{/if}
@@ -370,31 +370,32 @@
 					{/if}
 				{:else}
 					<header class="flex h-11 shrink-0 items-center gap-1 px-3">
-						{#if narrow}<button class="grid size-8 place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text" aria-label="Menu" onclick={() => (drawer = true)}><Menu class="size-4" /></button>{/if}
+						{#if narrow}<button class="grid size-8 place-items-center max-md:size-10 rounded-md text-text-faint hover:bg-hover hover:text-text" aria-label="Menu" onclick={() => (drawer = true)}><Menu class="size-4" /></button>{/if}
 						<!-- the name gets the width; everything right of it stays small -->
 						{#if view.id === 'search'}
 							<!-- Search: text or JQL, asked of Jira on Enter -->
-							<form class="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md border bg-card px-2 focus-within:border-accent" onsubmit={(e) => (e.preventDefault(), searchFor(new FormData(e.currentTarget).get('q') as string))}>
+							<form class="flex h-7 min-w-0 max-md:h-10 flex-1 items-center gap-1.5 rounded-md border bg-card px-2 focus-within:border-accent" onsubmit={(e) => (e.preventDefault(), searchFor(new FormData(e.currentTarget).get('q') as string))}>
 								<Search class="size-3.5 shrink-0 text-text-faint" />
 								<!-- svelte-ignore a11y_autofocus -->
 								<input class="h-full min-w-0 flex-1 bg-transparent text-text outline-none placeholder:text-text-faint" type="search" name="q" aria-label="Search Jira" placeholder="Search text, or JQL: project = ABC AND status = Open" value={$searched} autofocus={!$searched} />
 							</form>
 							{#if view.jql}
 								{#if naming === null}
-									<button class="h-7 shrink-0 rounded-md px-2 text-[0.75rem] text-text-muted hover:bg-hover hover:text-text" onclick={() => (naming = $searched.trim())}>Save as view</button>
+									<button class="h-7 shrink-0 rounded-md px-2 max-md:h-10 text-[0.75rem] text-text-muted hover:bg-hover hover:text-text" onclick={() => (naming = $searched.trim())}>Save as view</button>
 								{:else}
 									<form class="shrink-0" onsubmit={(e) => (e.preventDefault(), naming?.trim() && saveAs(naming.trim()), (naming = null))}>
 										<!-- svelte-ignore a11y_autofocus -->
-										<input class="h-7 w-40 rounded-md border bg-card px-2 outline-none focus:border-accent" aria-label="View name" placeholder="Name" bind:value={naming} autofocus onkeydown={(e) => e.key === 'Escape' && (e.stopPropagation(), (naming = null))} onblur={() => (naming = null)} />
+										<input class="h-7 w-40 max-md:h-10 rounded-md border bg-card px-2 outline-none focus:border-accent" aria-label="View name" placeholder="Name" bind:value={naming} autofocus onkeydown={(e) => e.key === 'Escape' && (e.stopPropagation(), (naming = null))} onblur={() => (naming = null)} />
 									</form>
 								{/if}
 							{/if}
 						{:else}
 							<h1 class="min-w-0 truncate font-medium text-text">{view.name}</h1>
 						{/if}
-						<span class="shrink-0 text-[0.75rem] text-text-faint tabular-nums">{shown.length}</span>
+						<!-- Search: what it found, said so; nothing before it was asked -->
+						{#if view.id !== 'search' || view.jql}<span class="shrink-0 text-[0.75rem] text-text-faint tabular-nums">{shown.length}{view.id === 'search' ? ' found' : ''}</span>{/if}
 						<button
-							class="grid size-6 shrink-0 place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text"
+							class="grid size-6 shrink-0 max-md:size-10 place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text"
 							aria-label="Sync"
 							title={$lists[view.id] ? `Synced ${new Date($lists[view.id].at).toLocaleTimeString()}` : 'Sync'}
 							onclick={() => sync(view, true)}
@@ -412,12 +413,12 @@
 						{#if view.id !== 'search'}
 						<span class="flex-1"></span>
 						<!-- the search folds to an icon until it is used -->
-						<label class="group flex h-7 w-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-text-faint transition-[width] focus-within:w-44 focus-within:border focus-within:bg-card has-[input:not(:placeholder-shown)]:w-44 has-[input:not(:placeholder-shown)]:border hover:bg-hover max-md:focus-within:w-36" title="Search (/)">
+						<label class="group flex h-7 w-7 shrink-0 max-md:h-10 max-md:min-w-10 max-md:px-3 items-center gap-1.5 rounded-md px-2 text-text-faint transition-[width] focus-within:w-44 focus-within:border focus-within:bg-card has-[input:not(:placeholder-shown)]:w-44 has-[input:not(:placeholder-shown)]:border hover:bg-hover max-md:focus-within:w-36" title="Search (/)">
 							<Search class="size-3.5 shrink-0" />
 							<input class="h-full w-0 min-w-0 flex-1 bg-transparent text-text outline-none placeholder:text-text-faint" type="search" placeholder="Filter key, title…" bind:value={query} />
 						</label>
 						<button
-							class="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-[0.75rem] {filterCount ? 'bg-accent-tint text-text' : 'text-text-faint hover:bg-hover hover:text-text'}"
+							class="flex h-7 shrink-0 items-center max-md:h-10 max-md:min-w-10 max-md:justify-center gap-1.5 rounded-md px-2 text-[0.75rem] {filterCount ? 'bg-accent-tint text-text' : 'text-text-faint hover:bg-hover hover:text-text'}"
 							aria-label="Filter"
 							title="Filter: people, status, type, labels"
 							onclick={(e) => (filterPicker = toggleFrom(filterPicker, e))}
@@ -431,7 +432,7 @@
 							{#if filterCount}<span class="max-sm:hidden">{chosen.length === 1 && chosen[0] === $me?.user.id && !facets.length ? 'Me' : `${filterCount} filter${filterCount > 1 ? 's' : ''}`}</span>{/if}
 						</button>
 						{/if}
-						<button class="grid size-7 shrink-0 place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text" aria-label="Display" title="Display" onclick={(e) => (displayMenu = toggleFrom(displayMenu, e))}>
+						<button class="grid size-7 shrink-0 place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text max-md:size-10" aria-label="Display" title="Display" onclick={(e) => (displayMenu = toggleFrom(displayMenu, e))}>
 							<SlidersHorizontal class="size-4" />
 						</button>
 					</header>
@@ -443,7 +444,8 @@
 					{:else if !shown.length}
 						<div class="flex flex-col items-start gap-2 p-6 text-text-faint">
 							<p>{query ? 'No matches' : all.length ? `None of the ${all.length} issues match the filter` : 'No issues'}</p>
-							{#if filterCount && all.length}<button class="h-7 rounded-md border px-2 text-text-muted hover:bg-hover hover:text-text" onclick={clearFilter}>Clear filter</button>{/if}
+							{#if filterCount && all.length}<button class="h-7 rounded-md border px-2 max-md:h-10 text-text-muted hover:bg-hover hover:text-text" onclick={clearFilter}>Clear filter</button>
+							{:else if !query && !all.length && view.id !== 'search'}<button class="h-7 rounded-md border px-2 max-md:h-10 text-text-muted hover:bg-hover hover:text-text" onclick={() => (creating = true)}>New issue</button>{/if}
 						</div>
 					{:else if mode === 'board'}
 						<IssueBoard issues={shown} {show} unread={(i) => unread($seen, i)} config={view.board?.columns} selected={peek ?? cursor} onselect={openIssue} oncreate={(c) => (creating = c)} onerror={report} />

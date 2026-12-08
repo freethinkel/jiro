@@ -51,8 +51,9 @@
 		return q && create && !options.some((o) => o.label.toLowerCase() === q) ? [...found, create(query.trim())] : found;
 	});
 
+	// typing at once with a keyboard; a touch screen picks with a tap, and its keyboard would cover the options
 	$effect(() => {
-		el?.querySelector('input')!.focus();
+		if (!matchMedia('(pointer: coarse)').matches) el?.querySelector('input')!.focus();
 	});
 
 	$effect(() => dismissOn(() => [el, owner], onclose));
@@ -79,7 +80,7 @@
 	}
 </script>
 
-<Popup {anchor} bind:el class="z-40 flex w-60 flex-col rounded-lg border bg-card text-text shadow-xl" role="dialog">
+<Popup {anchor} bind:el class="z-40 flex w-60 flex-col max-md:w-72 rounded-lg border bg-card text-text shadow-xl" role="dialog">
 	<div class="flex items-center border-b">
 		{#if onback}<button class="ml-1.5 grid size-6 shrink-0 place-items-center rounded text-text-faint hover:bg-hover hover:text-text" aria-label="Back" title="Back (⌫)" onclick={onback}><ChevronLeft class="size-4" /></button>{/if}
 		<input class="h-9 min-w-0 flex-1 bg-transparent outline-none placeholder:text-text-faint max-md:h-11 {onback ? 'px-1.5' : 'px-3'}" {placeholder} bind:value={query} oninput={() => ((active = 0), onquery?.(query))} onkeydown={keydown} aria-label={placeholder} />

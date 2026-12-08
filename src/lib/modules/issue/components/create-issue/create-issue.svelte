@@ -92,12 +92,12 @@
 		}
 	}
 
-	const control = 'h-7 rounded-md border bg-card px-2 text-text outline-none focus:border-accent';
+	const control = 'h-7 max-md:h-10 rounded-md border bg-card px-2 text-text outline-none focus:border-accent';
 </script>
 
 <dialog
 	bind:this={dialog}
-	class="m-auto mt-[10vh] max-h-[80vh] w-[680px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-xl border bg-surface p-0 text-text shadow-2xl backdrop:bg-black/30 open:flex"
+	class="m-auto mt-[10vh] max-h-[80vh] w-[680px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-xl border bg-surface p-0 max-md:m-0 max-md:h-dvh max-md:max-h-none max-md:w-full max-md:max-w-none max-md:rounded-none max-md:border-0 max-md:pt-[env(safe-area-inset-top)] max-md:pb-[env(safe-area-inset-bottom)] text-text shadow-2xl backdrop:bg-black/30 open:flex"
 	aria-label="New issue"
 	{onclose}
 >
@@ -149,8 +149,8 @@
 		</div>
 		<div class="flex shrink-0 items-center gap-3 border-t px-4 py-2.5">
 			{#if error}<p class="min-w-0 flex-1 text-[0.75rem] break-words text-danger" role="alert">{error}</p>{:else}<span class="flex-1"></span>{/if}
-			<button type="button" class="h-7 rounded-md border px-3 hover:bg-hover" onclick={() => dialog?.close()}>Cancel</button>
-			<button class="h-7 rounded-md bg-accent px-3 text-on-accent hover:opacity-90 disabled:opacity-50" disabled={busy || !summary.trim() || !type} title="⌘↩">{busy ? 'Creating…' : 'Create issue'}</button>
+			<button type="button" class="h-7 rounded-md border px-3 hover:bg-hover max-md:h-10" onclick={() => dialog?.close()}>Cancel</button>
+			<button class="h-7 rounded-md bg-accent px-3 max-md:h-10 text-on-accent hover:opacity-90 disabled:opacity-50" disabled={busy || !summary.trim() || !type} title="⌘↩">{busy ? 'Creating…' : 'Create issue'}</button>
 		</div>
 	</form>
 </dialog>

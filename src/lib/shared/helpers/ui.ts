@@ -50,17 +50,23 @@ export function ago(at: string) {
 /** A box on screen, as `getBoundingClientRect()` gives it. */
 export type Box = { left: number; top: number; right: number; bottom: number };
 
-/** Closes a popover on a press or scroll outside `inside()`, a resize or leaving the window; returns the cleanup. */
+/**
+ * Closes a popover on a press or scroll outside `inside()`, a resize or leaving the window; returns the cleanup.
+ * A phone's keyboard is neither: it changes only the window's height, and iOS scrolls the document (which never scrolls
+ * here otherwise) to the field.
+ */
 export function dismissOn(inside: () => Array<Element | null | undefined>, onclose: () => void): () => void {
-	const outside = (e: Event) => !inside().some((el) => el?.contains(e.target as Node)) && onclose();
+	const outside = (e: Event) => e.target !== document && !inside().some((el) => el?.contains(e.target as Node)) && onclose();
+	const width = innerWidth;
+	const resize = () => innerWidth !== width && onclose();
 	addEventListener('pointerdown', outside, true);
 	addEventListener('scroll', outside, true);
-	addEventListener('resize', onclose);
+	addEventListener('resize', resize);
 	addEventListener('blur', onclose);
 	return () => {
 		removeEventListener('pointerdown', outside, true);
 		removeEventListener('scroll', outside, true);
-		removeEventListener('resize', onclose);
+		removeEventListener('resize', resize);
 		removeEventListener('blur', onclose);
 	};
 }

@@ -75,7 +75,7 @@
 				<a class="text-link hover:underline" href="https://{s.token}/-/user_settings/personal_access_tokens?name=Jiro&scopes=read_api" target="_blank" rel="noreferrer">create one on {s.token}</a>.
 			</span>
 			<span class="flex gap-1.5">
-				<input class="h-7 min-w-0 flex-1 rounded-md border bg-card px-2 outline-none focus:border-accent" type="password" placeholder="GitLab token" aria-label="GitLab token" bind:value={token} required />
+				<input class="h-7 min-w-0 flex-1 rounded-md border max-md:h-10 bg-card px-2 outline-none focus:border-accent" type="password" placeholder="GitLab token" aria-label="GitLab token" bind:value={token} required />
 				<button class="h-7 rounded-md border px-2 hover:bg-hover disabled:opacity-60" disabled={checking}>{checking ? 'Checking…' : 'Save'}</button>
 			</span>
 			{#if failure}<span class="text-danger">{failure}</span>{/if}

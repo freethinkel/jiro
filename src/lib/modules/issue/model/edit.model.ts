@@ -57,6 +57,9 @@ export const assign = (key: string, u: User | null) => edit(key, { assignee: u }
 
 export const prioritize = (key: string, p: Opt) => edit(key, { priority: p.name, priorityIcon: p.icon }, { fields: { priority: { id: p.id } } }, 'Changing the priority');
 
+/** Another type: Jira takes it when the type's workflow and fields are the same, else it wants a move, in Jira. */
+export const retype = (key: string, t: Opt) => edit(key, { type: t.name, typeIcon: t.icon }, { fields: { issuetype: { id: t.id } } }, 'Changing the type');
+
 export const setLabels = (key: string, labels: string[]) => edit(key, { labels }, { fields: { labels } }, 'Changing the labels');
 
 /** Sets one of the issue's other fields (`id`, shown as `name`) to a change made by fields.ts; empty takes it off. */

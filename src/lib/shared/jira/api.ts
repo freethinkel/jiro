@@ -36,7 +36,8 @@ export type Link = { label: string; issue: Ref };
  * One piece of a field's value, whatever the field: a person, an issue key, a date, a link or text. A field's value is
  * a list of them, empty when the field is.
  */
-export type Item = { text?: string; href?: string; key?: string; user?: User; at?: string };
+/** `icon`: a value's own picture beside its text (a team's avatar). */
+export type Item = { text?: string; href?: string; key?: string; user?: User; at?: string; icon?: string };
 /** A field outside the ones Jiro shows itself, as Jira names it, read into items. */
 export type Prop = { name: string; items: Item[] };
 export type Issue = {
@@ -185,7 +186,8 @@ export function items(v: any, schema: { type?: string; items?: string } = {}): I
   if (v.key && v.fields) return [{ key: v.key }];
   const name = v.value ?? v.name ?? v.title;
   if (typeof name !== "string") return [];
-  return [{ text: v.child?.value ? `${name} › ${v.child.value}` : name }];
+  const icon = v.avatarUrl ?? v.iconUrl;
+  return [{ text: v.child?.value ? `${name} › ${v.child.value}` : name, ...(typeof icon === "string" && { icon }) }];
 }
 
 /**

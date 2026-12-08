@@ -165,6 +165,37 @@ export function editable(issue: Issue): Promise<Record<string, Editable>> {
 	return editmeta[id] ? Promise.resolve(editmeta[id]) : editables.get(id)!;
 }
 
+// a team's avatar by its id, as an issue of the team showed it; null: the team has no issue to show it
+const teamIcons = new Map<string, string | null>();
+
+/**
+ * The Atlassian teams a Team field (`id`: customfield_N) can take, as Jira's JQL suggestions have them: the first ones,
+ * or those matching `query`. The suggestions have no avatars: `early` gets the teams with the ones the cached issues
+ * show, the answer has each team's from one of its issues.
+ * ponytail: a search per team not seen yet, once a session; Atlassian's Teams API if teams without issues need theirs.
+ */
+export async function findTeams(id: string, query = '', early?: (teams: Opt[]) => void): Promise<Opt[]> {
+	const field = `cf[${id.replace('customfield_', '')}]`;
+	const r = await api('GET', `api/2/jql/autocompletedata/suggestions?fieldName=${encodeURIComponent(field)}&fieldValue=${encodeURIComponent(query)}`);
+	const cached = new Map(Object.values(issues.get()).flatMap((i) => i.props?.[id]?.items ?? []).map((it) => [it.text, it.icon]));
+	const teams: Opt[] = (r.results ?? []).map((t: { value: string; displayName: string }) => {
+		// the match comes in <b>, as HTML
+		const name = new DOMParser().parseFromString(t.displayName, 'text/html').body.textContent ?? t.displayName;
+		return { id: t.value, name, icon: teamIcons.get(t.value) ?? cached.get(name) };
+	});
+	early?.(teams);
+	await Promise.all(
+		teams
+			.filter((t) => !t.icon && !teamIcons.has(t.id))
+			.map(async (t) => {
+				const found = await api('POST', 'api/2/search/jql', { jql: `${field} = "${t.id}"`, fields: [id], maxResults: 1 }).catch(() => null);
+				const icon = found?.issues?.[0]?.fields?.[id]?.avatarUrl;
+				if (found) teamIcons.set(t.id, typeof icon === 'string' ? icon : null);
+			})
+	);
+	return teams.map((t) => ({ ...t, icon: t.icon ?? teamIcons.get(t.id) ?? undefined }));
+}
+
 /**
  * People for an `@` mention: the ones the cached issues know first (at once), then Jira's user search. Cloud only:
  * mentions are an ADF node.

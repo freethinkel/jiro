@@ -42,10 +42,10 @@
 </script>
 
 <!-- one surface, as in Linear and the list: a column is a faint tint with no frame, the cards on it the only boxes -->
-<div class="flex min-h-0 flex-1 gap-4 overflow-x-auto px-3 pb-3">
+<div class="flex min-h-0 flex-1 gap-4 overflow-x-auto px-3 pb-3 max-md:snap-x max-md:snap-mandatory max-md:scroll-px-3">
 	{#each cols as c (c.id)}
 		<section
-			class="flex w-80 shrink-0 flex-col rounded-xl transition-colors {over === c.id ? 'bg-accent-tint ring-1 ring-accent/40' : 'bg-column'} {drag && !can(c) && !c.issues.some((i) => i.key === drag?.key) ? 'opacity-50' : ''}"
+			class="flex w-80 shrink-0 snap-start flex-col rounded-xl transition-colors {over === c.id ? 'bg-accent-tint ring-1 ring-accent/40' : 'bg-column'} {drag && !can(c) && !c.issues.some((i) => i.key === drag?.key) ? 'opacity-50' : ''}"
 			ondragover={(e) => can(c) && (e.preventDefault(), (over = c.id))}
 			ondragleave={(e) => !(e.currentTarget as Element).contains(e.relatedTarget as Node) && (over = null)}
 			ondrop={(e) => drop(e, c)}
@@ -56,7 +56,7 @@
 				<span class="truncate font-medium">{c.name}</span>
 				<span class="text-text-faint tabular-nums">{c.issues.length}</span>
 				{#if oncreate}
-					<button class="-mr-1.5 ml-auto grid size-7 place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text" aria-label="New issue in {c.name}" title="New issue in {c.name}" onclick={() => oncreate(c)}><Plus class="size-4" /></button>
+					<button class="-mr-1.5 ml-auto grid size-7 place-items-center max-md:size-10 rounded-md text-text-faint hover:bg-hover hover:text-text" aria-label="New issue in {c.name}" title="New issue in {c.name}" onclick={() => oncreate(c)}><Plus class="size-4" /></button>
 				{/if}
 			</div>
 			<div class="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto px-2 pb-[calc(0.5rem+var(--page-bottom))]">

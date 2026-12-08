@@ -18,6 +18,7 @@
 	import Check from '@lucide/svelte/icons/check';
 	import LogOut from '@lucide/svelte/icons/log-out';
 	import Search from '@lucide/svelte/icons/search';
+	import SquarePen from '@lucide/svelte/icons/square-pen';
 	import Triangle from '@lucide/svelte/icons/triangle';
 	import type { View } from '#lib/shared/jira/api.ts';
 	import { boards, BUILTIN, custom, fillInbox, filters, INBOX, listed, lists, notifyInbox, projects, saveViews, searchFor, sync, unreadInbox } from '#lib/modules/views/model/index.ts';
@@ -35,8 +36,9 @@
 		onpick,
 		onissue,
 		onsearch,
+		onnew,
 		onsignout
-	}: { current: string; onpick: (id: string) => void; /** An issue picked in Inbox. */ onissue: (key: string) => void; onsearch: () => void; onsignout: () => void } = $props();
+	}: { current: string; onpick: (id: string) => void; /** An issue picked in Inbox. */ onissue: (key: string) => void; onsearch: () => void; /** New issue. */ onnew: () => void; onsignout: () => void } = $props();
 
 	let inboxEl = $state<HTMLElement>();
 	// a phone opens Inbox in a bottom sheet, a wider screen in a popover under the sidebar's head
@@ -72,7 +74,7 @@
 		<span class="flex-1 truncate">{v.name}</span>
 		{#if fresh(v.id)}<span class="text-[0.6875rem] font-medium text-accent tabular-nums" title="Updated since you looked">{fresh(v.id)}</span>{/if}
 		{#if v.custom}
-			<button class="hidden size-4 place-items-center rounded text-text-faint group-hover:grid hover:text-text" aria-label="Remove view" onclick={(e) => (e.stopPropagation(), saveViews($custom.filter((c) => c.id !== v.id)))}><X class="size-3" /></button>
+			<button class="hidden size-4 place-items-center rounded text-text-faint group-hover:grid hover:text-text pointer-coarse:grid max-md:size-8" aria-label="Remove view" onclick={(e) => (e.stopPropagation(), saveViews($custom.filter((c) => c.id !== v.id)))}><X class="size-3" /></button>
 		{/if}
 	</div>
 {/snippet}
@@ -84,7 +86,7 @@
 			{name}<Triangle class="size-1.5 fill-current transition-transform {$closed[name] ? 'rotate-90' : 'rotate-180'}" />
 		</button>
 		{#if add}
-			<button class="ml-auto hidden size-5 place-items-center rounded group-hover/s:grid hover:bg-hover hover:text-text" aria-label="New view" title="New view: search, then save" onclick={add}><Plus class="size-3.5" /></button>
+			<button class="ml-auto hidden size-5 place-items-center rounded group-hover/s:grid hover:bg-hover hover:text-text pointer-coarse:grid max-md:size-8" aria-label="New view" title="New view: search, then save" onclick={add}><Plus class="size-3.5" /></button>
 		{/if}
 	</div>
 	{#if !$closed[name]}{#each views as v (v.id)}{@render entry(v)}{/each}{/if}
@@ -92,7 +94,8 @@
 
 <!-- rows keep their height and the column scrolls: a flex column would squeeze them to fit -->
 <nav class="flex h-full w-full flex-col gap-px overflow-y-auto bg-sidebar *:shrink-0 px-2 pb-[calc(0.5rem+var(--page-bottom))]">
-	<div class="flex h-12 shrink-0 items-center gap-1 [anchor-name:--sidebar-head]">
+	<!-- the head stays while the views scroll under it -->
+	<div class="sticky top-0 z-10 flex h-12 shrink-0 items-center gap-1 bg-sidebar [anchor-name:--sidebar-head]">
 		<button class="flex h-8 min-w-0 items-center gap-2 rounded-md px-2 hover:bg-hover [anchor-name:--workspace]" popovertarget="workspace" title={$offline ? `Offline, showing the cache: ${$error}` : $error ? `Jira refused: ${$error}` : $me?.site}>
 			<span class="relative grid size-5 shrink-0 place-items-center rounded-md bg-accent text-[0.6875rem] font-semibold text-on-accent uppercase">
 				{workspace[0]}
@@ -108,6 +111,7 @@
 			{#if $unreadInbox.length}<span class="absolute top-0.5 right-0.5 grid h-3 min-w-3 place-items-center rounded-full bg-accent px-[3px] text-[0.5rem] leading-none font-semibold text-on-accent tabular-nums ring-2 ring-sidebar" title="{$unreadInbox.length} unread">{$unreadInbox.length > 9 ? '9+' : $unreadInbox.length}</span>{/if}
 		</button>
 		<button class="grid size-7 shrink-0 place-items-center rounded-md text-text-muted hover:bg-hover hover:text-text max-md:size-10" aria-label="Quick find" title="Quick find (⌘K)" onclick={onsearch}><Search class="size-4" /></button>
+		<button class="grid size-7 shrink-0 place-items-center rounded-md text-text-muted hover:bg-hover hover:text-text max-md:size-10" aria-label="New issue" title="New issue (C)" onclick={onnew}><SquarePen class="size-4" /></button>
 	</div>
 	{#if $me}
 		<!-- under the whole header, not the bell: as wide as it is, it starts at the sidebar's edge -->

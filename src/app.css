@@ -112,6 +112,12 @@
 		body {
 			font-size: 0.9375rem;
 		}
+		/* 16px in what takes typing: iOS zooms the page into a smaller field on focus */
+		input,
+		select,
+		textarea {
+			font-size: 1rem;
+		}
 	}
 	/* 100vh, not 100%: the home-screen app under a black-translucent status bar makes 100% (and anything fixed) short
 	   of the screen's bottom by the bar's height. So the document never scrolls, and what covers the page (the narrow

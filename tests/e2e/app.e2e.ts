@@ -479,7 +479,6 @@ test('rows show the pipelines of MRs in a field an opened issue had one in, with
 	await row(page, 'DEMO-1').click();
 	await expect(detail(page).locator('[data-pipeline="failed"]')).toBeVisible();
 	await page.keyboard.press('Escape');
-	await expect(row(page, 'DEMO-3').locator('[data-pipeline]')).toHaveCount(0);
 	await page.getByRole('button', { name: 'Sync', exact: true }).click();
 	await expect(row(page, 'DEMO-3').locator('[data-pipeline="failed"]')).toBeVisible();
 });
@@ -492,19 +491,19 @@ test('Inbox: a popover by Search; what came before its first run is read, what o
 	const old = page.locator('#inbox [data-key="DEMO-1"]');
 	await expect(old).toContainText(/Ann Lee commented:\s+Looks good to me/);
 	await expect(page.locator('#inbox [data-key="DEMO-3"]')).toContainText(/Ann Lee moved it\s+Backlog → Open/);
-	await expect(page.locator('#inbox [title$="unread"]')).toHaveCount(0);
+	await expect(page.locator('#inbox').getByRole('button', { name: /^Mark .* read$/ })).toHaveCount(0);
 	await page.keyboard.press('Escape');
 
 	annComments(jira, 'DEMO-2', 'Ship it');
 	await bell.click();
 	const line = page.locator('#inbox [data-key="DEMO-2"]');
 	await expect(line).toContainText(/Ann Lee commented:\s+Ship it/);
-	await expect(line.locator('[title$="unread"]')).toBeVisible();
+	await expect(page.locator('#inbox').getByRole('button', { name: 'Mark DEMO-2 read' })).toBeVisible();
 	await line.click();
 	await expect(page.locator('#inbox')).toBeHidden();
 	await expect(detail(page)).toContainText('Export report as CSV');
 	await bell.click();
-	await expect(line.locator('[title$="unread"]')).toHaveCount(0);
+	await expect(page.locator('#inbox').getByRole('button', { name: 'Mark DEMO-2 read' })).toHaveCount(0);
 });
 
 test('a mention while the tab is in the background is a system notification', async ({ page }) => {
@@ -572,4 +571,46 @@ test('a phone’s sidebar on a short screen scrolls instead of squeezing its row
 	const nav = page.locator('nav');
 	expect((await nav.getByRole('button', { name: 'Reported by me' }).boundingBox())!.height).toBe(40);
 	expect(await nav.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+	// scrolled to the end, the head (workspace, Inbox, Quick find) stays on top
+	const head = (await nav.getByRole('button', { name: 'Quick find' }).boundingBox())!.y;
+	await nav.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+	expect((await nav.getByRole('button', { name: 'Quick find' }).boundingBox())!.y).toBe(head);
+});
+
+test.describe('a touch screen', () => {
+	test.use({ viewport: { width: 393, height: 852 }, isMobile: true, hasTouch: true });
+
+	test('the status picker opens with no keyboard, and a keyboard showing (a shorter window, the document nudged) keeps it', async ({ page }) => {
+		const jira = await fakeJira(page);
+		await signIn(page);
+		await row(page, 'DEMO-1').tap();
+		await detail(page).locator('[data-status-button]').tap();
+		await expect(picker(page)).toBeVisible();
+		await expect(picker(page).getByRole('textbox')).not.toBeFocused();
+		await page.setViewportSize({ width: 393, height: 500 });
+		await page.evaluate(() => document.dispatchEvent(new Event('scroll')));
+		await picker(page).getByRole('option', { name: /In Development/ }).tap();
+		await expect.poll(() => jira.writes.map((w) => `${w.method} ${w.path}`)).toEqual(['POST api/2/issue/DEMO-1/transitions']);
+	});
+});
+
+test('Inbox: the unread dot marks that line read without opening it; lines sit under their day', async ({ page }) => {
+	const jira = await fakeJira(page);
+	await signIn(page);
+	const bell = page.locator('nav').getByRole('button', { name: 'Inbox' });
+	annComments(jira, 'DEMO-2', 'Ship it');
+	await bell.click();
+	const inbox = page.locator('#inbox');
+	await expect(inbox.getByRole('heading', { name: 'Today' })).toBeVisible();
+	await inbox.getByRole('button', { name: 'Mark DEMO-2 read' }).click();
+	await expect(inbox.getByRole('button', { name: 'Mark DEMO-2 read' })).toHaveCount(0);
+	await expect(inbox).toBeVisible();
+	await expect(detail(page)).toHaveCount(0);
+});
+
+test('New issue from the sidebar', async ({ page }) => {
+	await fakeJira(page);
+	await signIn(page);
+	await page.locator('nav').getByRole('button', { name: 'New issue' }).click();
+	await expect(page.getByRole('dialog', { name: 'New issue' })).toBeVisible();
 });

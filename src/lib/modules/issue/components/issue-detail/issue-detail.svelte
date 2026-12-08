@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	import UsersRound from '@lucide/svelte/icons/users-round';
 	import { kept } from '#lib/shared/helpers/ui.ts';
 
 	const PROPS = 288;
@@ -28,7 +29,7 @@
 	import { arrange, change, editor, quiet, sig, type Editor as Kind, type Opt, type Row } from '#lib/shared/jira/fields.ts';
 	import { wiki } from '#lib/shared/jira/wiki.ts';
 	import { rest, type Attachment, type Change, type Comment, type Issue, type Item, type Ref, type Rich, type User } from '#lib/shared/jira/api.ts';
-	import { assign, attach, comment, describe, editable, fieldMeta, findPeople, issues, metaKey, mrUrl, prioritize, rename, setField, setLabels, type Editable } from '#lib/modules/issue/model/index.ts';
+	import { assign, attach, comment, describe, editable, fieldMeta, findPeople, findTeams, issues, metaKey, mrUrl, prioritize, rename, retype, setField, setLabels, type Editable } from '#lib/modules/issue/model/index.ts';
 	import { me } from '#lib/modules/session/model/index.ts';
 	import { ago, color, day, type Box } from '#lib/shared/helpers/ui.ts';
 	import { ImageViewer } from '#lib/modules/issue/components/image-viewer/index.ts';
@@ -106,6 +107,20 @@
 		viewing = { images, index: images.findIndex((i) => i.src === a.href) };
 	}
 
+	// a swipe from the left edge goes back to the list, as iOS's own gesture would: the home-screen app has none (in
+	// Safari the browser's gesture does it)
+	let swipe: { x: number; y: number } | null = null;
+	const standalone = () => matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
+	function ontouchstart(e: TouchEvent) {
+		const t = e.touches[0];
+		swipe = full && e.touches.length === 1 && t.clientX < 24 && standalone() ? { x: t.clientX, y: t.clientY } : null;
+	}
+	function ontouchend(e: TouchEvent) {
+		const t = e.changedTouches[0];
+		if (swipe && t.clientX - swipe.x > 80 && Math.abs(t.clientY - swipe.y) < 60) onclose();
+		swipe = null;
+	}
+
 	// Comments alone by default; Activity puts the changes among them, one stream oldest first, as Linear's activity
 	type Entry = { at: string; comment?: Comment; change?: Change };
 	const activity = $derived(
@@ -155,22 +170,25 @@
 	let picking = $state<{ what: What; anchor: Box; owner: Element } | null>(null);
 	let typing = $state<string | null>(null);
 	let found = $state<User[]>([]);
+	let teams = $state<Opt[]>([]);
 
 	function edit(el: Element, what: What) {
 		if (what.kind === 'date' || what.kind === 'number' || what.kind === 'text') return void (typing = what.id);
 		if (picking?.owner === el) return void (picking = null);
 		picking = { what, anchor: el.getBoundingClientRect(), owner: el };
 		if (what.kind === 'user') findPeople('').then((r) => (found = r));
+		if (what.kind === 'team') findTeams(what.id, '', (r) => (teams = r)).then((r) => (teams = r), onerror);
 	}
 	const rowOf = (id: string) => [...fields.shown, ...fields.more].find((r) => r.id === id);
 	/** The field's values as text: label names, option names. */
-	const texts = (id: string) => (id === 'labels' ? issue.labels : (rowOf(id)?.items ?? []).map((i) => i.text ?? ''));
+	const texts = (id: string): string[] =>
+		id === 'labels' ? issue.labels : id === 'priority' ? [issue.priority ?? ''] : id === 'issuetype' ? [issue.type] : (rowOf(id)?.items ?? []).map((i) => i.text ?? '');
 
 	const picker = $derived.by(() => {
 		if (!picking) return null;
 		const { id, name, kind } = picking.what;
 		const now = texts(id);
-		const choices = can[id]?.options ?? [];
+		const choices = kind === 'team' ? teams : (can[id]?.options ?? []);
 		const none = { id: '-', label: id === 'assignee' ? 'No assignee' : 'Empty', value: {} as Picked };
 		if (kind === 'user') {
 			const who = id === 'assignee' ? issue.assignee : rowOf(id)?.items[0]?.user;
@@ -182,8 +200,9 @@
 			return { name, multi: true, current: now, options: known.map((l) => ({ id: l, label: l, value: { label: l } as Picked })) };
 		}
 		const options = choices.map((o) => ({ id: o.id, label: o.name, value: { opt: o } as Picked }));
-		// a priority can't be empty
-		return { name, multi: kind === 'options', current: choices.filter((o) => now.includes(o.name)).map((o) => o.id), options: kind === 'option' && id !== 'priority' ? [none, ...options] : options };
+		// a priority and a type can't be empty
+		const empty = (kind === 'option' || kind === 'team') && id !== 'priority' && id !== 'issuetype';
+		return { name, multi: kind === 'options', current: choices.filter((o) => now.includes(o.name)).map((o) => o.id), options: empty ? [none, ...options] : options };
 	});
 
 	function pick(v: Picked) {
@@ -198,7 +217,8 @@
 		} else if (kind === 'options') {
 			const had = (can[id]?.options ?? []).filter((o) => now.includes(o.name));
 			done = set(change.options(had.some((o) => o.id === v.opt!.id) ? had.filter((o) => o.id !== v.opt!.id) : [...had, v.opt!]));
-		} else done = id === 'priority' ? prioritize(issue.key, v.opt!) : set(change.option(v.opt ?? null));
+		} else if (kind === 'team') done = set(change.team(v.opt ?? null));
+		else done = id === 'priority' ? prioritize(issue.key, v.opt!) : id === 'issuetype' ? retype(issue.key, v.opt!) : set(change.option(v.opt ?? null));
 		done.catch(onerror);
 	}
 
@@ -224,7 +244,7 @@
 </script>
 
 {#snippet prop(label: string)}
-	<dt class="flex min-h-8 items-center truncate text-[0.75rem] text-text-muted" title={label}>{label}</dt>
+	<dt class="flex min-h-8 max-md:min-h-10 items-center truncate text-[0.75rem] text-text-muted" title={label}>{label}</dt>
 {/snippet}
 
 <!-- one value of any field, by what it is -->
@@ -243,7 +263,9 @@
 			{#if mr}<MrStatus url={mr} issue={issue.key} />{/if}
 		</span>
 	{:else if many}
-		<span class="max-w-full rounded-xl border px-2 text-[0.6875rem] leading-5 break-words text-text-muted">{i.text}</span>
+		<span class="flex max-w-full items-center gap-1 rounded-xl border px-2 text-[0.6875rem] leading-5 break-words text-text-muted">{#if i.icon}<JiraIcon url={i.icon} title="" />{/if}{i.text}</span>
+	{:else if i.icon}
+		<span class="flex min-w-0 items-center gap-1.5"><JiraIcon url={i.icon} title="" /><span class="line-clamp-3 break-words" title={i.text}>{i.text}</span></span>
 	{:else}
 		<span class="line-clamp-3 break-words" title={i.text}>{i.text}</span>
 	{/if}
@@ -254,7 +276,7 @@
 	{#if what && can[what.id]}
 		<!-- a div: its content may hold links of its own -->
 		<div
-			class="-ml-2 flex min-h-7 min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-x-2 gap-y-1 rounded-md px-2 py-0.5 text-text hover:bg-hover"
+			class="-ml-2 flex min-h-7 min-w-0 flex-1 cursor-pointer max-md:min-h-9 flex-wrap items-center gap-x-2 gap-y-1 rounded-md px-2 py-0.5 text-text hover:bg-hover"
 			role="button"
 			tabindex="0"
 			data-edit={what.id}
@@ -272,21 +294,21 @@
 {#snippet field(r: Row)}
 	{@const kind = editor(r.schema)}
 	{@const on = $pinned.includes(r.id)}
-	<dt class="group/pin flex min-h-8 min-w-0 items-center gap-1 text-[0.75rem] text-text-muted">
+	<dt class="group/pin flex min-h-8 max-md:min-h-10 min-w-0 items-center gap-1 text-[0.75rem] text-text-muted">
 		<span class="truncate" title={r.name}>{r.name}</span>
 		{#if !on && meta?.pinned?.includes(r.id)}
 			<!-- pinned in Jira's issue view: unpinned there, not here -->
 			<span class="grid size-5 shrink-0 place-items-center text-text-faint" title="Pinned in Jira" aria-label="Pinned in Jira"><Pin class="size-3 fill-current" /></span>
 		{:else}
 			<button
-				class="grid size-5 shrink-0 place-items-center rounded text-text-faint hover:bg-hover hover:text-text focus-visible:opacity-100 {on ? '' : 'opacity-0 group-hover/pin:opacity-100'}"
+				class="grid size-5 shrink-0 place-items-center rounded text-text-faint hover:bg-hover hover:text-text focus-visible:opacity-100 {on ? '' : 'opacity-0 group-hover/pin:opacity-100 pointer-coarse:opacity-100'}"
 				aria-label={on ? `Unpin ${r.name}` : `Pin ${r.name}`}
 				title={on ? 'Unpin: show only when the project fills it' : 'Pin: always show it here'}
 				onclick={() => pin(r.id)}><Pin class="size-3 {on ? 'fill-current' : ''}" /></button
 			>
 		{/if}
 	</dt>
-	<dd class="flex min-h-8 min-w-0 items-center">
+	<dd class="flex min-h-8 max-md:min-h-10 min-w-0 items-center">
 		{#if typing === r.id && (kind === 'date' || kind === 'number' || kind === 'text')}
 			<!-- svelte-ignore a11y_autofocus -->
 			<input
@@ -308,7 +330,7 @@
 
 <!-- another issue, a row to open it -->
 {#snippet ref(r: Ref)}
-	<button class="flex h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left hover:bg-hover" onclick={() => onopen(r.key)}>
+	<button class="flex h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left hover:bg-hover max-md:h-10" onclick={() => onopen(r.key)}>
 		<StatusIcon cat={r.status.cat} name={r.status.name} />
 		<JiraIcon url={r.typeIcon} title={r.type} />
 		<span class="shrink-0 text-text-muted tabular-nums">{r.key}</span>
@@ -322,10 +344,10 @@
 	</div>
 {/snippet}
 
-<aside class="@container flex min-h-0 w-full flex-1 flex-col bg-surface" onclickcapture={look}>
+<aside class="@container flex min-h-0 w-full flex-1 flex-col bg-surface" onclickcapture={look} {ontouchstart} {ontouchend}>
 	<div class="flex h-11 shrink-0 items-center gap-1.5 px-3 text-text-muted">
 		{#if full}
-			<button class="grid size-7 place-items-center rounded-md hover:bg-hover hover:text-text" aria-label="Back to list" title="Back to list (Esc)" onclick={onclose}><ArrowLeft class="size-4" /></button>
+			<button class="grid size-7 place-items-center rounded-md max-md:size-10 hover:bg-hover hover:text-text" aria-label="Back to list" title="Back to list (Esc)" onclick={onclose}><ArrowLeft class="size-4" /></button>
 		{/if}
 		<ProjectIcon name={issue.project.name} avatar={issue.project.avatar} />
 		<span class="truncate max-sm:hidden">{issue.project.name}</span>
@@ -350,15 +372,15 @@
 		<span class="ml-auto"></span>
 		{#if nav}
 			<span class="text-[0.75rem] text-text-faint tabular-nums max-sm:hidden">{nav.index + 1} / {nav.total}</span>
-			<button class="grid size-7 place-items-center rounded-md hover:bg-hover hover:text-text disabled:opacity-40" aria-label="Previous issue" title="Previous (K)" disabled={!nav.prev} onclick={nav.prev}><ChevronUp class="size-4" /></button>
-			<button class="grid size-7 place-items-center rounded-md hover:bg-hover hover:text-text disabled:opacity-40" aria-label="Next issue" title="Next (J)" disabled={!nav.next} onclick={nav.next}><ChevronDown class="size-4" /></button>
+			<button class="grid size-7 place-items-center rounded-md max-md:size-10 hover:bg-hover hover:text-text disabled:opacity-40" aria-label="Previous issue" title="Previous (K)" disabled={!nav.prev} onclick={nav.prev}><ChevronUp class="size-4" /></button>
+			<button class="grid size-7 place-items-center rounded-md max-md:size-10 hover:bg-hover hover:text-text disabled:opacity-40" aria-label="Next issue" title="Next (J)" disabled={!nav.next} onclick={nav.next}><ChevronDown class="size-4" /></button>
 		{/if}
 		{#if !full}
-			<button class="grid size-7 place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text" aria-label="Open full" title="Open (Enter)" onclick={() => onopen(issue.key)}><Maximize2 class="size-3.5" /></button>
+			<button class="grid size-7 place-items-center rounded-md max-md:size-10 text-text-faint hover:bg-hover hover:text-text" aria-label="Open full" title="Open (Enter)" onclick={() => onopen(issue.key)}><Maximize2 class="size-3.5" /></button>
 		{/if}
-		<a class="grid size-7 place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text" href="{site}/browse/{issue.key}" target="_blank" rel="noreferrer" aria-label="Open in Jira" title="Open in Jira (O)"><ExternalLink class="size-4" /></a>
+		<a class="grid size-7 place-items-center rounded-md max-md:size-10 text-text-faint hover:bg-hover hover:text-text" href="{site}/browse/{issue.key}" target="_blank" rel="noreferrer" aria-label="Open in Jira" title="Open in Jira (O)"><ExternalLink class="size-4" /></a>
 		{#if !full}
-			<button class="grid size-7 place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text" aria-label="Close" title="Close (Space)" onclick={onclose}><X class="size-4" /></button>
+			<button class="grid size-7 place-items-center rounded-md max-md:size-10 text-text-faint hover:bg-hover hover:text-text" aria-label="Close" title="Close (Space)" onclick={onclose}><X class="size-4" /></button>
 		{/if}
 	</div>
 
@@ -439,39 +461,42 @@
 			<Resizer bind:width={$propsWidth} min={220} max={480} initial={PROPS} edge="left" label="Resize properties" class="@max-[48rem]:hidden" />
 			<dl class="mx-auto grid w-full max-w-[46rem] grid-cols-[6.5rem_minmax(0,1fr)] gap-x-2 border-t pt-3 @min-[48rem]:sticky @min-[48rem]:top-0 @min-[48rem]:border-t-0 @min-[48rem]:pt-0">
 				{@render prop('Status')}
-				<dd class="flex h-8 min-w-0 items-center">
+				<dd class="flex h-8 max-md:h-10 min-w-0 items-center">
 					<button class="-ml-2 flex h-7 items-center gap-2 rounded-md px-2 text-text hover:bg-hover" data-status-button title="Change status (S)" onclick={(e) => onstatus(e.currentTarget, issue)}>
 						<StatusIcon cat={issue.status.cat} name={issue.status.name} /><span class="truncate">{issue.status.name}</span>
 					</button>
 				</dd>
 				{#if issue.priority || can.priority}
 					{@render prop('Priority')}
-					<dd class="flex min-h-8 min-w-0 items-center">
+					<dd class="flex min-h-8 max-md:min-h-10 min-w-0 items-center">
 						{#snippet priority()}{#if issue.priority}<JiraIcon url={issue.priorityIcon} title={issue.priority} /><span class="truncate">{issue.priority}</span>{:else}<span class="text-text-faint">Set priority</span>{/if}{/snippet}
 						{@render value({ id: 'priority', name: 'Priority', kind: 'option' }, priority)}
 					</dd>
 				{/if}
 				{@render prop('Assignee')}
-				<dd class="flex min-h-8 min-w-0 items-center">
+				<dd class="flex min-h-8 max-md:min-h-10 min-w-0 items-center">
 					{#snippet assignee()}<Avatar user={issue.assignee} />{#if issue.assignee}<span class="truncate">{issue.assignee.name}</span>{:else}<span class="text-text-faint">{can.assignee ? 'Assign' : 'Unassigned'}</span>{/if}{/snippet}
 					{@render value({ id: 'assignee', name: 'Assignee', kind: 'user' }, assignee)}
 				</dd>
 				{@render prop('Type')}
-				<dd class="flex h-8 min-w-0 items-center gap-2 text-text"><JiraIcon url={issue.typeIcon} title={issue.type} /><span class="truncate">{issue.type}</span></dd>
+				<dd class="flex min-h-8 max-md:min-h-10 min-w-0 items-center">
+					{#snippet type()}<JiraIcon url={issue.typeIcon} title={issue.type} /><span class="truncate">{issue.type}</span>{/snippet}
+					{@render value(can.issuetype?.options?.length ? { id: 'issuetype', name: 'Type', kind: 'option' } : null, type)}
+				</dd>
 				{#if issue.labels.length || can.labels}
 					{@render prop('Labels')}
-					<dd class="flex min-h-8 min-w-0 items-center">
+					<dd class="flex min-h-8 max-md:min-h-10 min-w-0 items-center">
 						{#snippet labels()}{#each issue.labels as l (l)}<span class="flex items-center gap-1.5 rounded-full border px-2 text-[0.6875rem] leading-5 text-text-muted"><span class="size-1.5 shrink-0 rounded-full" style:background={color(l)}></span>{l}</span>{:else}<span class="text-text-faint">Add label</span>{/each}{/snippet}
 						{@render value({ id: 'labels', name: 'Labels', kind: 'labels' }, labels)}
 					</dd>
 				{/if}
 				{#each fields.shown as r (r.id)}{@render field(r)}{/each}
 				{@render prop('Reporter')}
-				<dd class="flex h-8 min-w-0 items-center gap-2 text-text"><Avatar user={issue.reporter} /><span class="truncate">{issue.reporter?.name ?? '—'}</span></dd>
+				<dd class="flex h-8 max-md:h-10 min-w-0 items-center gap-2 text-text"><Avatar user={issue.reporter} /><span class="truncate">{issue.reporter?.name ?? '—'}</span></dd>
 				{@render prop('Created')}
-				<dd class="flex h-8 items-center text-text-muted" title={new Date(issue.created).toLocaleString()}>{ago(issue.created)}</dd>
+				<dd class="flex h-8 max-md:h-10 items-center text-text-muted" title={new Date(issue.created).toLocaleString()}>{ago(issue.created)}</dd>
 				{@render prop('Updated')}
-				<dd class="flex h-8 items-center text-text-muted" title={new Date(issue.updated).toLocaleString()}>{ago(issue.updated)}</dd>
+				<dd class="flex h-8 max-md:h-10 items-center text-text-muted" title={new Date(issue.updated).toLocaleString()}>{ago(issue.updated)}</dd>
 				{#if fields.more.length}
 					<button class="col-span-2 mt-2 flex h-7 items-center gap-1.5 justify-self-start rounded-md px-2 -ml-2 text-[0.75rem] text-text-muted hover:bg-hover hover:text-text" aria-expanded={showMore} onclick={() => (showMore = !showMore)}>
 						<ChevronDown class="size-3.5 transition-transform {showMore ? 'rotate-180' : ''}" />
@@ -485,7 +510,7 @@
 		<div class="flex min-w-0 flex-col px-5 pt-5 pb-5 @min-[48rem]:px-10 @min-[48rem]:pt-1 @min-[48rem]:[grid-area:2/1]">
 			<section class="mx-auto flex w-full max-w-[46rem] flex-col gap-3 border-t pt-5">
 				<h2 class="flex">
-					<select class="-ml-1.5 h-7 rounded-md bg-transparent px-1 font-medium text-text hover:bg-hover" aria-label="Show" bind:value={$feed}>
+					<select class="-ml-1.5 h-7 rounded-md max-md:h-10 bg-transparent px-1 font-medium text-text hover:bg-hover" aria-label="Show" bind:value={$feed}>
 						<option value="comments">Comments</option>
 						<option value="activity">Activity</option>
 					</select>
@@ -566,12 +591,12 @@
 		current={picker.current}
 		placeholder="{picker.name}…"
 		create={kind === 'labels' ? (q) => ({ id: q, label: `Add “${q.replace(/\s+/g, '-')}”`, value: { label: q.replace(/\s+/g, '-') } }) : undefined}
-		onquery={kind === 'user' ? (q) => findPeople(q).then((r) => (found = r)) : undefined}
+		onquery={kind === 'user' ? (q) => findPeople(q).then((r) => (found = r)) : kind === 'team' ? (q) => findTeams(picking!.what.id, q, (r) => (teams = r)).then((r) => (teams = r), onerror) : undefined}
 		onpick={pick}
 		onclose={() => (picking = null)}
 	>
 		{#snippet icon(v: Picked)}
-			{#if v.user}<Avatar user={v.user} />{:else if v.opt?.icon}<JiraIcon url={v.opt.icon} title="" />{/if}
+			{#if v.user}<Avatar user={v.user} />{:else if v.opt?.icon}<JiraIcon url={v.opt.icon} title="" />{:else if kind === 'team' && v.opt}<UsersRound class="size-4 shrink-0 text-text-faint" />{/if}
 		{/snippet}
 	</Picker>
 {/if}

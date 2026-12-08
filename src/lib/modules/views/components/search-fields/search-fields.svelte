@@ -74,7 +74,7 @@
 	{#each FIELDS as [f, name] (f)}
 		{@const values = chosen(f)}
 		<button
-			class="flex h-7 max-w-64 items-center gap-1 rounded-md border px-2 text-[0.75rem] {values.length ? 'bg-accent-tint text-text' : 'text-text-muted hover:bg-hover hover:text-text'}"
+			class="flex h-7 max-w-64 items-center gap-1 rounded-md border px-2 text-[0.75rem] max-md:h-10 max-md:px-3 max-md:text-[0.875rem] {values.length ? 'bg-accent-tint text-text' : 'text-text-muted hover:bg-hover hover:text-text'}"
 			aria-label={name}
 			onclick={(e) => show(f, e)}
 		>
@@ -82,7 +82,7 @@
 			<ChevronDown class="size-3 shrink-0 text-text-faint" />
 		</button>
 	{/each}
-	{#if any}<button class="h-7 rounded-md px-2 text-[0.75rem] text-text-faint hover:bg-hover hover:text-text" onclick={() => searchFor(undefined, {})}>Clear</button>{/if}
+	{#if any}<button class="h-7 rounded-md px-2 text-[0.75rem] text-text-faint max-md:h-10 max-md:text-[0.875rem] hover:bg-hover hover:text-text" onclick={() => searchFor(undefined, {})}>Clear</button>{/if}
 	{#if jql}<code class="w-full truncate pt-0.5 font-mono text-[0.6875rem] text-text-faint select-all" title={jql}>{jql}</code>{/if}
 </div>
 
