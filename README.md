@@ -32,11 +32,7 @@ The first e2e run needs the browser: `bunx playwright install chromium`. It star
 
 ## Deploy
 
-```sh
-bun run deploy
-```
-
-`jiro.freethinkel.dev` runs on kuzyo, the home server (`../../infra/kuzyo`, `pets/jiro`): Node in the `pets` container behind the Cloudflare Tunnel. The adapter-node build needs no `node_modules`, so the deploy builds it here, rsyncs `build/` to `/srv/pets/jiro/build` and recreates the container. Nothing is kept on the server: the Jira tokens live in the browser's cookie. A Server/DC instance has to be reachable from kuzyo.
+A push to `main` is live on `jiro.freethinkel.dev` within a minute and a build. It runs on kuzyo, the home server (`../../infra/kuzyo`, `pets/jiro`), in the `pets` container behind the Cloudflare Tunnel: a loop there fetches `main`, builds it with bun (adapter-node) and restarts node on the new build. A failed build leaves the last one serving; `ssh kuzyo incus exec pets -- docker logs jiro` says why. Nothing is kept on the server: the Jira tokens live in the browser's cookie. A Server/DC instance has to be reachable from kuzyo.
 
 ## Known limits
 

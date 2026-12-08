@@ -15,8 +15,7 @@
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"brand-assets": "bun scripts/brand-assets.ts",
-		"test:e2e": "playwright test",
-		"deploy": "vite build && rsync -a --delete build/ kuzyo:/srv/pets/jiro/build/ && ssh kuzyo incus exec pets -- docker compose --project-directory /srv/pets/jiro up -d --force-recreate"
+		"test:e2e": "playwright test"
 	},
 	"devDependencies": {
 		"@playwright/test": "^1.65.2",
