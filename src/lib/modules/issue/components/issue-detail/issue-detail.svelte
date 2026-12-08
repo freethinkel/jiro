@@ -341,7 +341,7 @@
 		<span class="group/key flex shrink-0 items-center gap-0.5">
 			<span class="text-text tabular-nums">{issue.key}</span>
 			<button
-				class="grid size-6 place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text focus-visible:opacity-100 {copied ? '' : 'opacity-0 group-hover/key:opacity-100'}"
+				class="grid size-6 place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text focus-visible:opacity-100 {copied ? '' : 'opacity-0 group-hover/key:opacity-100 pointer-coarse:opacity-100'}"
 				aria-label="Copy link to {issue.key}"
 				title="Copy link to Jira (⌘.)"
 				onclick={copyLink}>{#if copied}<Check class="size-3.5 text-success" />{:else}<Copy class="size-3.5" />{/if}</button

@@ -90,7 +90,8 @@
 	{#if !$closed[name]}{#each views as v (v.id)}{@render entry(v)}{/each}{/if}
 {/snippet}
 
-<nav class="flex h-full w-full flex-col gap-px overflow-y-auto bg-sidebar px-2 pb-[calc(0.5rem+var(--page-bottom))]">
+<!-- rows keep their height and the column scrolls: a flex column would squeeze them to fit -->
+<nav class="flex h-full w-full flex-col gap-px overflow-y-auto bg-sidebar *:shrink-0 px-2 pb-[calc(0.5rem+var(--page-bottom))]">
 	<div class="flex h-12 shrink-0 items-center gap-1 [anchor-name:--sidebar-head]">
 		<button class="flex h-8 min-w-0 items-center gap-2 rounded-md px-2 hover:bg-hover [anchor-name:--workspace]" popovertarget="workspace" title={$offline ? `Offline, showing the cache: ${$error}` : $error ? `Jira refused: ${$error}` : $me?.site}>
 			<span class="relative grid size-5 shrink-0 place-items-center rounded-md bg-accent text-[0.6875rem] font-semibold text-on-accent uppercase">

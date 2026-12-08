@@ -43,9 +43,9 @@
 			<!-- overflow-clip, not hidden: the heading stays sticky against the scroller -->
 			<section class="shrink-0 overflow-clip">
 				<!-- the band is opaque (hover over surface), so rows scroll under it unseen -->
-				<!-- the chevron shows on hover, or while folded: an open group needs no reminder that it is open -->
+				<!-- the chevron always shows, open or folded: a touch screen has no hover to reveal it -->
 				<button class="group sticky top-0 z-[1] mt-1.5 flex h-9 w-full items-center gap-2 rounded-md bg-[color-mix(in_srgb,var(--hover)_80%,var(--surface))] pl-2.5 text-left text-text" aria-expanded={!collapsed[g.id]} onclick={() => (collapsed[g.id] = !collapsed[g.id])}>
-					<ChevronRight class="size-3.5 text-text-faint transition {collapsed[g.id] ? '' : 'rotate-90 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'}" />
+					<ChevronRight class="size-3.5 text-text-faint transition {collapsed[g.id] ? '' : 'rotate-90'}" />
 					{#if g.cat}<StatusIcon cat={g.cat} />{:else if g.issues[0]?.assignee && g.id === g.issues[0].assignee.id}<Avatar user={g.issues[0].assignee} />{/if}
 					<span class="font-medium">{g.label}</span>
 					<span class="text-text-faint tabular-nums">{g.issues.length}</span>

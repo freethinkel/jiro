@@ -562,3 +562,14 @@ test('a popup that doesn’t fit under its anchor opens above it (CSS anchor pos
 	expect(box.y).toBeGreaterThanOrEqual(0);
 	expect(box.y + box.height).toBeLessThanOrEqual(line.y);
 });
+
+test('a phone’s sidebar on a short screen scrolls instead of squeezing its rows', async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 360 });
+	await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-1').waitFor();
+	await page.getByRole('button', { name: 'Menu' }).click();
+	const nav = page.locator('nav');
+	expect((await nav.getByRole('button', { name: 'Reported by me' }).boundingBox())!.height).toBe(40);
+	expect(await nav.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+});
