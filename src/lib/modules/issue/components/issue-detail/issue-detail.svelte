@@ -3,6 +3,8 @@
 	import { kept } from '#lib/shared/helpers/ui.ts';
 
 	const PROPS = 18;
+	/** A property's name: beside its value, above it on a phone, as a field's label. */
+	const LABEL = 'max-md:min-h-0 max-md:pt-3';
 	/** The properties column's width in rem, dragged by its edge. */
 	const propsWidth = kept('rem.props', PROPS);
 	/** Comments alone, or Activity: the changes among them. */
@@ -261,7 +263,7 @@
 </script>
 
 {#snippet prop(label: string)}
-	<dt class="flex min-h-row items-center truncate text-small text-text-muted" title={label}>{label}</dt>
+	<dt class="flex min-h-row items-center truncate text-small text-text-muted {LABEL}" title={label}>{label}</dt>
 {/snippet}
 
 <!-- one value of any field, by what it is -->
@@ -311,7 +313,7 @@
 {#snippet field(r: Row)}
 	{@const kind = editor(r.schema)}
 	{@const on = $pinned.includes(r.id)}
-	<dt class="group/pin flex min-h-row min-w-0 items-center gap-1 text-small text-text-muted">
+	<dt class="group/pin flex min-h-row min-w-0 items-center gap-1 text-small text-text-muted {LABEL}">
 		<span class="truncate" title={r.name}>{r.name}</span>
 		{#if !on && meta?.pinned?.includes(r.id)}
 			<!-- pinned in Jira's issue view: unpinned there, not here -->
@@ -476,7 +478,7 @@
 		<div class="relative px-5 @min-[48rem]:pt-6 @min-[48rem]:pb-3 @min-[48rem]:[grid-area:1/2/3/3]">
 			<!-- the column's edge drags only where it is a column -->
 			<Resizer bind:width={$propsWidth} min={13.75} max={30} initial={PROPS} edge="left" label="Resize properties" class="@max-[48rem]:hidden" />
-			<dl class="mx-auto grid w-full max-w-[46rem] grid-cols-[6.5rem_minmax(0,1fr)] gap-x-2 border-t pt-3 @min-[48rem]:sticky @min-[48rem]:top-0 @min-[48rem]:border-t-0 @min-[48rem]:pt-0">
+			<dl class="mx-auto grid w-full max-w-[46rem] grid-cols-[6.5rem_minmax(0,1fr)] gap-x-2 max-md:grid-cols-1 border-t pt-3 @min-[48rem]:sticky @min-[48rem]:top-0 @min-[48rem]:border-t-0 @min-[48rem]:pt-0">
 				{@render prop('Status')}
 				<dd class="flex h-row min-w-0 items-center">
 					<button class="-ml-2 flex h-control items-center gap-2 rounded-md px-2 text-text hover:bg-hover" data-status-button title="Change status (S)" onclick={(e) => onstatus(e.currentTarget, issue)}>
@@ -515,7 +517,7 @@
 				{@render prop('Updated')}
 				<dd class="flex h-row items-center text-text-muted" title={new Date(issue.updated).toLocaleString()}>{ago(issue.updated)}</dd>
 				{#if fields.more.length}
-					<button class="col-span-2 mt-2 flex h-control items-center gap-1.5 justify-self-start rounded-md px-2 -ml-2 text-control text-text-muted hover:bg-hover hover:text-text" aria-expanded={showMore} onclick={() => (showMore = !showMore)}>
+					<button class="col-span-full mt-2 flex h-control items-center gap-1.5 justify-self-start rounded-md px-2 -ml-2 text-control text-text-muted hover:bg-hover hover:text-text" aria-expanded={showMore} onclick={() => (showMore = !showMore)}>
 						<ChevronDown class="size-3.5 transition-transform {showMore ? 'rotate-180' : ''}" />
 						{showMore ? 'Less' : `More fields · ${fields.more.length}`}
 					</button>
