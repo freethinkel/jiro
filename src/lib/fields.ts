@@ -1,6 +1,6 @@
 // Which of an issue's other fields show, with no list of field names: Jira's own signals (only fields its edit screen
 // has, so computed and internal ones like Rank, Votes, Development stay out) and how the project fills each field.
-import { items, type Cat, type Item, type Prop } from './jira.ts';
+import { items, type Cat, type Item, type Prop, type User } from './jira.ts';
 
 /** A field of a project's issue type, from Jira's edit screen, with how its recent issues fill it. */
 export type Field = {
@@ -17,7 +17,7 @@ export type Field = {
 };
 /** What Jiro knows of a project's issue type: `n` issues sampled at `at`, `stages` of them in each status category. */
 export type Meta = { at: number; n: number; stages?: Partial<Record<Cat, number>>; fields: Record<string, Field> };
-export type Row = { id: string; name: string; items: Item[] };
+export type Row = { id: string; name: string; items: Item[]; schema: Field['schema'] };
 
 /** A value's identity, to count different ones. */
 export const sig = (it: Item[]) => it.map((i) => i.user?.id ?? i.key ?? i.at ?? i.text).join('|');
@@ -63,7 +63,7 @@ export function arrange(props: Record<string, Prop> = {}, meta?: Meta, own: Reco
 	// a field under the same name with the same value as one already on screen (a custom "Labels" next to labels)
 	const seen = new Set(Object.entries(own).map(([name, v]) => `${name}\n${v}`));
 	for (const [id, f] of Object.entries(meta.fields)) {
-		const row = { id, name: props[id]?.name ?? f.name, items: props[id]?.items ?? [], fill: f.fill };
+		const row = { id, name: props[id]?.name ?? f.name, items: props[id]?.items ?? [], schema: f.schema, fill: f.fill };
 		const twin = `${row.name}\n${sig(row.items)}`;
 		if (seen.has(twin)) continue;
 		seen.add(twin);
@@ -87,3 +87,32 @@ export function quiet(id: string | undefined, meta?: Meta) {
 	const f = meta.fields[id];
 	return !f || (meta.n >= SAMPLE && f.fill >= ALL && f.distinct <= 1);
 }
+
+/** A value Jira offers for a field (its edit screen's allowedValues): an option, a version, a component, a priority. */
+export type Opt = { id: string; name: string; icon?: string };
+/** How a field is edited, by its schema: a picker of one or many choices, labels, a person, a date, a number, text. */
+export type Editor = 'option' | 'options' | 'labels' | 'user' | 'date' | 'number' | 'text';
+
+const CHOICE = new Set(['option', 'priority', 'version', 'component']);
+
+/** The editor for a field's schema; null where Jiro only shows (teams, sprints, cascading options, anything unknown). */
+export function editor(s: Field['schema']): Editor | null {
+	if (CHOICE.has(s.type ?? '')) return 'option';
+	if (s.type === 'array') return CHOICE.has(s.items ?? '') ? 'options' : s.items === 'string' ? 'labels' : null;
+	return s.type === 'user' || s.type === 'date' || s.type === 'number' ? s.type : s.type === 'string' ? 'text' : null;
+}
+
+/** A field's new value: what Jira takes (`body`) and the items that show at once. */
+export type Change = { body: unknown; items: Item[] };
+
+/** A change of each kind of editor, from what its control gives. */
+export const change = {
+	option: (o: Opt | null): Change => ({ body: o && { id: o.id }, items: o ? [{ text: o.name }] : [] }),
+	options: (os: Opt[]): Change => ({ body: os.map((o) => ({ id: o.id })), items: os.map((o) => ({ text: o.name })) }),
+	labels: (ls: string[]): Change => ({ body: ls, items: ls.map((text) => ({ text })) }),
+	// Cloud names people by account id, Server/DC by user name
+	user: (u: User | null, cloud: boolean): Change => ({ body: u && (cloud ? { accountId: u.id } : { name: u.id }), items: u ? [{ user: u }] : [] }),
+	date: (d: string): Change => ({ body: d || null, items: d ? [{ at: d }] : [] }),
+	number: (v: string): Change => (v.trim() === '' || isNaN(Number(v)) ? { body: null, items: [] } : { body: Number(v), items: [{ text: String(Number(v)) }] }),
+	text: (v: string): Change => ({ body: v.trim() || null, items: items(v.trim()) })
+};

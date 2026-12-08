@@ -17,7 +17,8 @@ const proxy: RequestHandler = async ({ params, url, request, cookies }) => {
 	if (JIRO_READONLY && request.method !== 'GET' && !SEARCH.test(params.path)) {
 		return json({ error: 'Read-only (JIRO_READONLY): nothing was sent to Jira' }, { status: 403 });
 	}
-	const body = request.method === 'GET' ? undefined : await request.text();
+	// bytes as they came: JSON, or an attachment's multipart form
+	const body = request.method === 'GET' ? undefined : await request.arrayBuffer();
 	try {
 		const res = await fetch(`${s.site}/rest/${params.path}${url.search}`, {
 			method: request.method,
@@ -26,7 +27,7 @@ const proxy: RequestHandler = async ({ params, url, request, cookies }) => {
 				Accept: request.headers.get('Accept') ?? 'application/json',
 				// a video seeks by ranges
 				...(request.headers.has('Range') ? { Range: request.headers.get('Range')! } : {}),
-				...(body ? { 'Content-Type': 'application/json' } : {}),
+				...(body?.byteLength ? { 'Content-Type': request.headers.get('Content-Type') ?? 'application/json' } : {}),
 				// Jira's XSRF check refuses API writes without it
 				'X-Atlassian-Token': 'no-check'
 			},
@@ -39,6 +40,8 @@ const proxy: RequestHandler = async ({ params, url, request, cookies }) => {
 			'Cache-Control': res.ok && !type.includes('json') ? 'private, max-age=86400' : 'no-store'
 		});
 		for (const h of ['Content-Length', 'Content-Range', 'Accept-Ranges']) if (res.headers.has(h)) headers.set(h, res.headers.get(h)!);
+		// where Jira sent the request on: an attachment's content redirects to its media file, whose id an ADF media node needs
+		if (res.redirected) headers.set('X-Jira-Location', res.url);
 		return new Response(res.body, { status: res.status, headers });
 	} catch {
 		return json({ error: `Can’t reach ${s.site}` }, { status: 502 });

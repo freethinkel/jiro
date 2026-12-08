@@ -136,6 +136,14 @@ const status = (s: any): Status => ({
   name: s.name,
   cat: cat(s.statusCategory?.key),
 });
+export const attachment = (a: any): Attachment => ({
+  id: String(a.id),
+  name: a.filename,
+  mime: a.mimeType ?? "",
+  size: a.size ?? 0,
+  created: a.created,
+  author: user(a.author),
+});
 const comment = (c: any): Comment => ({
   id: c.id,
   author: user(c.author),
@@ -242,15 +250,7 @@ export function normalize(raw: any): Issue {
       if (it.length) issue.props[id] = { name: raw.names[id] ?? id, items: it };
     }
   }
-  if (f.attachment)
-    issue.attachments = f.attachment.map((a: any) => ({
-      id: String(a.id),
-      name: a.filename,
-      mime: a.mimeType ?? "",
-      size: a.size ?? 0,
-      created: a.created,
-      author: user(a.author),
-    }));
+  if (f.attachment) issue.attachments = f.attachment.map(attachment);
   if (f.comment) issue.comments = f.comment.comments.map(comment);
   // Cloud lists the newest first, Server/DC the oldest: oldest first, like comments
   if (raw.changelog)
@@ -287,17 +287,23 @@ export class JiraError extends Error {
   }
 }
 
-/** One call to Jira's REST API (`path` after /rest/); a non-2xx answer throws Jira's own message. */
+/**
+ * One call to Jira's REST API (`path` after /rest/); a non-2xx answer throws Jira's own message. `body`: JSON, or a
+ * form (an attachment's files), sent as it is.
+ */
 export async function api<T = any>(
   method: string,
   path: string,
   body?: unknown,
 ): Promise<T> {
+  const form = body instanceof FormData;
   const res = await fetch(`/api/jira/${path}`, {
     method,
     headers:
-      body === undefined ? undefined : { "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
+      body === undefined || form
+        ? undefined
+        : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : form ? body : JSON.stringify(body),
   });
   const data: any = await res.json().catch(() => ({}));
   if (!res.ok) {

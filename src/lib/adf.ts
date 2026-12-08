@@ -163,3 +163,13 @@ export function toAdf(doc: Pm): Adf | null {
 	if (blocks.every((b) => b.type === 'paragraph' && !b.content && !b.marks)) return null;
 	return { type: 'doc', version: 1, content: blocks };
 }
+
+/**
+ * A Tiptap node for a file just attached to the issue: Jira's media node by the file's media id (an image or video on
+ * its own, another file as a card), shown from the file like any other media.
+ */
+export function mediaNode(f: File, mediaId: string): Pm {
+	const media: Adf = { type: 'media', attrs: { type: 'file', id: mediaId, collection: '', alt: f.name } };
+	const single = /^(image|video)\//.test(f.mime);
+	return { type: 'adfBlock', attrs: { adf: single ? { type: 'mediaSingle', attrs: { layout: 'center' }, content: [media] } : { type: 'mediaGroup', content: [media] }, view: { files: [f] } } };
+}
