@@ -17,7 +17,7 @@
 
 	const display = $derived($displays[view] ?? {});
 	const show = $derived(shownProps(display));
-	const seg = 'flex h-7 flex-1 items-center justify-center gap-1.5 rounded-md text-[12px]';
+	const seg = 'flex h-7 flex-1 items-center justify-center gap-1.5 rounded-md text-[0.75rem]';
 	let name = $state('');
 
 	let el = $state<HTMLDivElement>();
@@ -63,11 +63,11 @@
 		</select>
 	</label>
 	<div class="flex flex-col gap-1.5 border-t pt-3">
-		<span class="text-[12px] text-text-muted">Properties</span>
+		<span class="text-[0.75rem] text-text-muted">Properties</span>
 		<div class="flex flex-wrap gap-1">
 			{#each PROPS as p (p)}
 				<button
-					class="h-6 rounded-md border px-2 text-[12px] capitalize {show.includes(p) ? 'border-accent/40 bg-accent-tint text-text' : 'text-text-muted hover:bg-hover'}"
+					class="h-6 rounded-md border px-2 text-[0.75rem] capitalize {show.includes(p) ? 'border-accent/40 bg-accent-tint text-text' : 'text-text-muted hover:bg-hover'}"
 					aria-pressed={show.includes(p)}
 					onclick={() => setDisplay(view, { show: show.includes(p) ? show.filter((x) => x !== p) : [...show, p] })}>{p}</button
 				>
@@ -77,6 +77,6 @@
 	<!-- this view with its filter and display, under a name of its own in the sidebar -->
 	<form class="flex gap-1.5 border-t pt-3" onsubmit={(e) => (e.preventDefault(), onsave(name.trim()))}>
 		<input class="h-7 min-w-0 flex-1 rounded-md border bg-card px-2 outline-none placeholder:text-text-faint focus:border-accent" placeholder="Save as view…" bind:value={name} />
-		<button class="h-7 rounded-md border px-2 text-[12px] text-text-muted hover:bg-hover hover:text-text disabled:opacity-50" disabled={!name.trim()}>Save</button>
+		<button class="h-7 rounded-md border px-2 text-[0.75rem] text-text-muted hover:bg-hover hover:text-text disabled:opacity-50" disabled={!name.trim()}>Save</button>
 	</form>
 </div>

@@ -53,9 +53,11 @@ const ALL = 0.9; // filled this often with one value, it is the default, not inf
  * The issue's fields in two piles. Shown: filled with something that tells (not the one value every issue has), and
  * empty ones most of the project's issues at the same stage (`cat`) have filled. Under More: the rest. Shown ones go by how often the project fills them, so
  * they keep their places from issue to issue (filled before empty). `own`: what Jiro shows itself, by name and sig, so a
- * same-named field with the same value doesn't show twice. No meta yet: nothing, rather than flashing fields that then hide.
+ * same-named field with the same value (or none) doesn't show twice. An empty field Jiro can't edit is no invitation:
+ * under More. `pinned`: fields the user keeps shown whatever the stats say. No meta yet: nothing, rather than flashing
+ * fields that then hide.
  */
-export function arrange(props: Record<string, Prop> = {}, meta?: Meta, own: Record<string, string> = {}, cat?: Cat): { shown: Row[]; more: Row[] } {
+export function arrange(props: Record<string, Prop> = {}, meta?: Meta, own: Record<string, string> = {}, cat?: Cat, pinned: readonly string[] = []): { shown: Row[]; more: Row[] } {
 	const shown: Array<Row & { fill: number }> = [];
 	const more: Row[] = [];
 	if (!meta) return { shown, more };
@@ -65,12 +67,13 @@ export function arrange(props: Record<string, Prop> = {}, meta?: Meta, own: Reco
 	for (const [id, f] of Object.entries(meta.fields)) {
 		const row = { id, name: props[id]?.name ?? f.name, items: props[id]?.items ?? [], schema: f.schema, fill: f.fill };
 		const twin = `${row.name}\n${sig(row.items)}`;
-		if (seen.has(twin)) continue;
+		const pin = pinned.includes(id);
+		if (!pin && (seen.has(twin) || (!row.items.length && row.name in own))) continue;
 		seen.add(twin);
 		// at the issue's stage when the sample has enough issues there: a new issue has no MR url yet, a done one does
 		const usual = cat && (meta.stages?.[cat] ?? 0) >= SAMPLE ? (f.stage?.[cat] ?? 0) : f.fill;
-		const tells = row.items.length ? !(enough && f.fill >= ALL && f.distinct <= 1 && sig(row.items) === f.only) : enough && usual >= MOST;
-		(tells ? shown : more).push(row);
+		const tells = row.items.length ? !(enough && f.fill >= ALL && f.distinct <= 1 && sig(row.items) === f.only) : enough && usual >= MOST && !!editor(f.schema);
+		(pin || tells ? shown : more).push(row);
 	}
 	// filled first, then the empty invitations; each by how often the project fills it
 	shown.sort((a, b) => Number(!a.items.length) - Number(!b.items.length) || b.fill - a.fill || a.name.localeCompare(b.name));

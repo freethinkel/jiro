@@ -13,7 +13,8 @@
 	const img = $derived(images[index]);
 	const many = $derived(images.length > 1);
 
-	// a modal <dialog>: Esc closes it, focus stays inside, the page's own keys wait (they skip while a dialog is open)
+	// a modal <dialog>, its own dimmed and blurred background as tall as the screen (100vh: the top layer is fixed, which
+	// the home-screen app cuts short, ::backdrop with it); focused itself, not its first button (a ring on Download). Esc closes it, focus stays inside, the page's own keys wait (they skip while a dialog is open)
 	$effect(() => dialog.showModal());
 
 	function go(d: number) {
@@ -31,15 +32,16 @@
 
 <dialog
 	bind:this={dialog}
-	class="m-0 size-full max-h-none max-w-none bg-transparent p-0 text-white outline-none backdrop:bg-black/85 backdrop:backdrop-blur-sm"
+	class="m-0 h-screen w-full max-h-none max-w-none bg-black/85 p-0 text-white outline-none backdrop-blur-sm backdrop:bg-transparent"
 	aria-label={img.name}
+	autofocus
 	onclose={onclose}
 	onkeydown={keydown}
 >
 	<div class="flex size-full flex-col safe-inset">
 		<header class="flex h-14 shrink-0 items-center gap-3 px-4">
 			<span class="min-w-0 truncate font-medium">{img.name}</span>
-			{#if many}<span class="text-[12px] text-white/50 tabular-nums">{index + 1} / {images.length}</span>{/if}
+			{#if many}<span class="shrink-0 text-[0.75rem] whitespace-nowrap text-white/50 tabular-nums">{index + 1} / {images.length}</span>{/if}
 			<span class="ml-auto"></span>
 			<a class={btn} href={img.src} download={img.name} aria-label="Download" title="Download"><Download class="size-4" /></a>
 			<a class={btn} href={img.src} target="_blank" rel="noreferrer" aria-label="Open in a new tab" title="Open in a new tab"><ExternalLink class="size-4" /></a>

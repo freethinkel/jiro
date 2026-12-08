@@ -100,7 +100,7 @@
 				<span class="flex-1 truncate">{o.label}</span>
 				{#if checked(o.id)}<Check class="size-3.5 text-text-muted" />{/if}
 				{@render trail?.(o.value)}
-				{#if i < 9}<span class="w-3 text-right text-[12px] text-text-faint tabular-nums">{i + 1}</span>{/if}
+				{#if i < 9}<span class="w-3 text-right text-[0.75rem] text-text-faint tabular-nums">{i + 1}</span>{/if}
 			</button>
 		{:else}
 			<p class="px-2 py-1.5 text-text-faint">No results</p>

@@ -1,0 +1,56 @@
+<script lang="ts">
+	import AtSign from '@lucide/svelte/icons/at-sign';
+	import type { Event } from '#lib/modules/issue/model/index.ts';
+	import { issues, look, seen } from '#lib/modules/issue/model/index.ts';
+	import { fresh, inbox } from '#lib/modules/views/model/index.ts';
+	import { ago } from '#lib/shared/helpers/ui.ts';
+	import { Avatar } from '#lib/shared/components/avatar/index.ts';
+	import { StatusIcon } from '#lib/modules/issue/components/status-icon/index.ts';
+
+	let { selected, onselect }: { selected: string | null; onselect: (key: string) => void } = $props();
+
+	// an issue a line, Linear's way: its newest event, and how many are unread
+	const rows = $derived.by(() => {
+		const by = new Map<string, Event[]>();
+		for (const e of $inbox) by.set(e.key, [...(by.get(e.key) ?? []), e]);
+		return [...by.values()].map((events) => ({ last: events[0], unread: events.filter((e) => fresh($seen, e)).length, mention: events.some((e) => e.kind === 'mention' && fresh($seen, e)) }));
+	});
+	const anyUnread = $derived(rows.some((r) => r.unread));
+
+	const VERB: Record<Event['kind'], string> = { mention: 'mentioned you', comment: 'commented', assigned: '', status: 'moved it', change: '' };
+</script>
+
+{#if !rows.length}
+	<p class="p-6 text-text-faint">Nothing yet: comments, status changes and mentions on the issues you’re on show here.</p>
+{:else}
+	<div class="flex flex-1 flex-col overflow-y-auto px-1.5 pb-2">
+		{#if anyUnread}
+			<button class="mb-1 self-end rounded-md px-2 py-1 text-[0.75rem] text-text-faint hover:bg-hover hover:text-text" onclick={() => rows.forEach((r) => r.unread && $issues[r.last.key] && look($issues[r.last.key]))}>Mark all read</button>
+		{/if}
+		{#each rows as { last, unread, mention } (last.key)}
+			{@const i = $issues[last.key]}
+			<button class="flex w-full items-start gap-3 rounded-md px-3 py-2 text-left {selected === last.key ? 'bg-accent-tint' : 'mouse-hover:bg-hover'}" data-key={last.key} onclick={() => onselect(last.key)}>
+				<Avatar user={last.who} class="mt-0.5 size-5 text-[0.5625rem]" />
+				<span class="flex min-w-0 flex-1 flex-col gap-0.5">
+					<span class="flex min-w-0 items-center gap-2">
+						{#if i}<StatusIcon cat={i.status.cat} name={i.status.name} />{/if}
+						<span class="shrink-0 text-text-muted tabular-nums">{last.key}</span>
+						<span class="min-w-0 truncate text-text {unread ? 'font-medium' : ''}">{i?.summary ?? ''}</span>
+					</span>
+					<span class="truncate text-[0.75rem] text-text-muted">
+						<span class="text-text">{last.who?.name ?? 'Someone'}</span>
+						{VERB[last.kind]}{last.kind === 'comment' || last.kind === 'mention' ? ':' : ''}
+						{last.text}
+					</span>
+				</span>
+				<span class="flex shrink-0 flex-col items-end gap-1 text-[0.75rem] text-text-faint">
+					{ago(last.at)}
+					<span class="flex items-center gap-1">
+						{#if mention}<AtSign class="size-3 text-accent" />{/if}
+						{#if unread}<span class="size-1.5 rounded-full bg-accent" title="{unread} unread"></span>{/if}
+					</span>
+				</span>
+			</button>
+		{/each}
+	</div>
+{/if}

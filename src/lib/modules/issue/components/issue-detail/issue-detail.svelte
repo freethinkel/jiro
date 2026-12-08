@@ -6,6 +6,8 @@
 	const propsWidth = kept('width.props', PROPS);
 	/** Comments alone, or Activity: the changes among them. */
 	const feed = kept<'comments' | 'activity'>('feed', 'comments');
+	/** Fields kept among the shown ones whatever the project's stats say, by field id (Jira's are the same in every project). */
+	const pinned = kept<string[]>('fields.pinned', []);
 </script>
 
 <script lang="ts">
@@ -16,6 +18,7 @@
 	import FileIcon from '@lucide/svelte/icons/file';
 	import Film from '@lucide/svelte/icons/film';
 	import Maximize2 from '@lucide/svelte/icons/maximize-2';
+	import Pin from '@lucide/svelte/icons/pin';
 	import X from '@lucide/svelte/icons/x';
 	import { mediaNode, toAdf, toPm, type Adf, type Pm } from '#lib/shared/jira/adf.ts';
 	import { Editor, html } from '#lib/shared/components/editor/index.ts';
@@ -74,7 +77,8 @@
 		Labels: sig(issue.labels.map((text) => ({ text })))
 	});
 	const meta = $derived($fieldMeta[metaKey(issue)]);
-	const fields = $derived(arrange(issue.props, meta, own, issue.status.cat));
+	const fields = $derived(arrange(issue.props, meta, own, issue.status.cat, $pinned));
+	const pin = (id: string) => pinned.set($pinned.includes(id) ? $pinned.filter((x) => x !== id) : [...$pinned, id]);
 	let showMore = $state(false);
 	const loaded = $derived(issue.description !== undefined);
 
@@ -210,7 +214,7 @@
 </script>
 
 {#snippet prop(label: string)}
-	<dt class="flex min-h-8 items-center truncate text-[12px] text-text-muted" title={label}>{label}</dt>
+	<dt class="flex min-h-8 items-center truncate text-[0.75rem] text-text-muted" title={label}>{label}</dt>
 {/snippet}
 
 <!-- one value of any field, by what it is -->
@@ -229,7 +233,7 @@
 			{#if mr}<MrStatus url={mr} />{/if}
 		</span>
 	{:else if many}
-		<span class="max-w-full rounded-xl border px-2 text-[11px] leading-5 break-words text-text-muted">{i.text}</span>
+		<span class="max-w-full rounded-xl border px-2 text-[0.6875rem] leading-5 break-words text-text-muted">{i.text}</span>
 	{:else}
 		<span class="line-clamp-3 break-words" title={i.text}>{i.text}</span>
 	{/if}
@@ -257,7 +261,16 @@
 
 {#snippet field(r: Row)}
 	{@const kind = editor(r.schema)}
-	{@render prop(r.name)}
+	{@const on = $pinned.includes(r.id)}
+	<dt class="group/pin flex min-h-8 min-w-0 items-center gap-1 text-[0.75rem] text-text-muted">
+		<span class="truncate" title={r.name}>{r.name}</span>
+		<button
+			class="grid size-5 shrink-0 place-items-center rounded text-text-faint hover:bg-hover hover:text-text focus-visible:opacity-100 {on ? '' : 'opacity-0 group-hover/pin:opacity-100'}"
+			aria-label={on ? `Unpin ${r.name}` : `Pin ${r.name}`}
+			title={on ? 'Unpin: show only when the project fills it' : 'Pin: always show it here'}
+			onclick={() => pin(r.id)}><Pin class="size-3 {on ? 'fill-current' : ''}" /></button
+		>
+	</dt>
 	<dd class="flex min-h-8 min-w-0 items-center">
 		{#if typing === r.id && (kind === 'date' || kind === 'number' || kind === 'text')}
 			<!-- svelte-ignore a11y_autofocus -->
@@ -313,7 +326,7 @@
 		<span class="shrink-0 text-text tabular-nums">{issue.key}</span>
 		<span class="ml-auto"></span>
 		{#if nav}
-			<span class="text-[12px] text-text-faint tabular-nums max-sm:hidden">{nav.index + 1} / {nav.total}</span>
+			<span class="text-[0.75rem] text-text-faint tabular-nums max-sm:hidden">{nav.index + 1} / {nav.total}</span>
 			<button class="grid size-7 place-items-center rounded-md hover:bg-hover hover:text-text disabled:opacity-40" aria-label="Previous issue" title="Previous (K)" disabled={!nav.prev} onclick={nav.prev}><ChevronUp class="size-4" /></button>
 			<button class="grid size-7 place-items-center rounded-md hover:bg-hover hover:text-text disabled:opacity-40" aria-label="Next issue" title="Next (J)" disabled={!nav.next} onclick={nav.next}><ChevronDown class="size-4" /></button>
 		{/if}
@@ -334,7 +347,7 @@
 				<!-- a one-line title that wraps: Enter saves instead of breaking the line -->
 				{#key issue.summary}
 					<textarea
-						class="field-sizing-content -mx-2 resize-none rounded-md bg-transparent px-2 py-1 font-medium tracking-[-0.01em] break-words text-text outline-none focus:bg-hover {full ? 'text-[22px]' : 'text-[18px]'}"
+						class="field-sizing-content -mx-2 resize-none rounded-md bg-transparent px-2 py-1 font-medium tracking-[-0.01em] break-words text-text outline-none focus:bg-hover {full ? 'text-[1.375rem]' : 'text-[1.125rem]'}"
 						rows="1"
 						value={issue.summary}
 						onblur={(e) => rename(issue.key, e.currentTarget.value).catch(onerror)}
@@ -364,7 +377,7 @@
 								{/if}
 								<span class="flex min-w-0 flex-col">
 									<span class="truncate text-text">{a.name}</span>
-									<span class="text-[12px] text-text-faint">{size(a.size)} · {ago(a.created)}</span>
+									<span class="text-[0.75rem] text-text-faint">{size(a.size)} · {ago(a.created)}</span>
 								</span>
 							</a>
 						{/each}
@@ -376,7 +389,7 @@
 				<section class="mx-auto flex w-full max-w-[46rem] flex-col">
 					<h2 class="mb-1 flex items-center gap-2 font-medium text-text">
 						Sub-issues
-						<span class="text-[12px] font-normal text-text-faint tabular-nums">{done}/{issue.subtasks.length}</span>
+						<span class="text-[0.75rem] font-normal text-text-faint tabular-nums">{done}/{issue.subtasks.length}</span>
 						<span class="h-1 w-16 overflow-hidden rounded-full bg-hover"><span class="block h-full bg-[var(--st-done)]" style:width="{(done / issue.subtasks.length) * 100}%"></span></span>
 					</h2>
 					<div class="-mx-2 flex flex-col">{#each issue.subtasks as s (s.key)}{@render ref(s)}{/each}</div>
@@ -387,7 +400,7 @@
 				<section class="mx-auto flex w-full max-w-[46rem] flex-col gap-2">
 					{#each links as [label, ls] (label)}
 						<div class="flex flex-col">
-							<h2 class="mb-1 text-[12px] font-medium text-text-muted first-letter:uppercase">{label}</h2>
+							<h2 class="mb-1 text-[0.75rem] font-medium text-text-muted first-letter:uppercase">{label}</h2>
 							<div class="-mx-2 flex flex-col">{#each ls ?? [] as l (l.issue.key)}{@render ref(l.issue)}{/each}</div>
 						</div>
 					{/each}
@@ -424,7 +437,7 @@
 				{#if issue.labels.length || can.labels}
 					{@render prop('Labels')}
 					<dd class="flex min-h-8 min-w-0 items-center">
-						{#snippet labels()}{#each issue.labels as l (l)}<span class="flex items-center gap-1.5 rounded-full border px-2 text-[11px] leading-5 text-text-muted"><span class="size-1.5 shrink-0 rounded-full" style:background={color(l)}></span>{l}</span>{:else}<span class="text-text-faint">Add label</span>{/each}{/snippet}
+						{#snippet labels()}{#each issue.labels as l (l)}<span class="flex items-center gap-1.5 rounded-full border px-2 text-[0.6875rem] leading-5 text-text-muted"><span class="size-1.5 shrink-0 rounded-full" style:background={color(l)}></span>{l}</span>{:else}<span class="text-text-faint">Add label</span>{/each}{/snippet}
 						{@render value({ id: 'labels', name: 'Labels', kind: 'labels' }, labels)}
 					</dd>
 				{/if}
@@ -436,7 +449,7 @@
 				{@render prop('Updated')}
 				<dd class="flex h-8 items-center text-text-muted" title={new Date(issue.updated).toLocaleString()}>{ago(issue.updated)}</dd>
 				{#if fields.more.length}
-					<button class="col-span-2 mt-2 flex h-7 items-center gap-1.5 justify-self-start rounded-md px-2 -ml-2 text-[12px] text-text-muted hover:bg-hover hover:text-text" aria-expanded={showMore} onclick={() => (showMore = !showMore)}>
+					<button class="col-span-2 mt-2 flex h-7 items-center gap-1.5 justify-self-start rounded-md px-2 -ml-2 text-[0.75rem] text-text-muted hover:bg-hover hover:text-text" aria-expanded={showMore} onclick={() => (showMore = !showMore)}>
 						<ChevronDown class="size-3.5 transition-transform {showMore ? 'rotate-180' : ''}" />
 						{showMore ? 'Less' : `More fields · ${fields.more.length}`}
 					</button>
@@ -456,8 +469,8 @@
 				{#if !loaded}
 					{@render skeleton(3)}
 				{:else if $feed === 'activity'}
-					<p class="flex items-center gap-2 text-[12px] text-text-faint">
-						<Avatar user={issue.reporter} class="size-4 text-[7px]" />
+					<p class="flex items-center gap-2 text-[0.75rem] text-text-faint">
+						<Avatar user={issue.reporter} class="size-4 text-[0.4375rem]" />
 						<span><span class="text-text-muted">{issue.reporter?.name ?? 'Someone'}</span> created the issue · {ago(issue.created)}</span>
 					</p>
 				{/if}
@@ -466,9 +479,9 @@
 						{@const c = e.comment}
 						<article class="flex flex-col gap-1.5 rounded-lg border bg-card px-3 py-2.5 {c.pending ? 'opacity-60' : ''}">
 							<div class="flex items-center gap-2">
-								<Avatar user={c.author} class="size-5 text-[9px]" />
+								<Avatar user={c.author} class="size-5 text-[0.5625rem]" />
 								<span class="font-medium text-text">{c.author?.name ?? 'Someone'}</span>
-								<span class="text-[12px] text-text-faint" title={new Date(c.created).toLocaleString()}>{c.pending ? 'sending…' : ago(c.created)}</span>
+								<span class="text-[0.75rem] text-text-faint" title={new Date(c.created).toLocaleString()}>{c.pending ? 'sending…' : ago(c.created)}</span>
 							</div>
 							{#if typeof c.body === 'string' || !c.body}
 								<div class="tiptap comment">{@html wiki(text(c.body))}</div>
@@ -481,8 +494,8 @@
 						{@const h = e.change}
 						<!-- a change is a quiet line between comments -->
 						{#each h.items.filter((i) => !quiet(i.id, meta)) as i, n (n)}
-							<p class="flex min-w-0 items-center gap-2 text-[12px] text-text-faint" title={new Date(h.created).toLocaleString()}>
-								<Avatar user={h.author} class="size-4 text-[7px]" />
+							<p class="flex min-w-0 items-center gap-2 text-[0.75rem] text-text-faint" title={new Date(h.created).toLocaleString()}>
+								<Avatar user={h.author} class="size-4 text-[0.4375rem]" />
 								<span class="min-w-0 truncate">
 									<span class="text-text-muted">{h.author?.name ?? 'Someone'}</span>
 									{#if i.added || i.removed}

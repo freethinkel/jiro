@@ -248,6 +248,20 @@ test('+ on a board column creates the issue in that column', async ({ page }) =>
 	await expect.poll(() => jira.writes.at(-1)).toMatchObject({ method: 'POST', path: 'api/2/issue/DEMO-6/transitions' });
 });
 
+test('a field pinned from More stays shown, on other issues too', async ({ page }) => {
+	await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-2').click();
+	const props = detail(page).locator('dl');
+	await props.getByRole('button', { name: /More fields/ }).click();
+	await props.getByRole('button', { name: 'Pin MR' }).click();
+	await props.getByRole('button', { name: 'Less' }).click();
+	await expect(props.getByRole('button', { name: 'Unpin MR' })).toBeAttached();
+	await page.keyboard.press('j');
+	await expect(page).toHaveURL(/DEMO-3$/);
+	await expect(props.getByRole('button', { name: 'Unpin MR' })).toBeAttached();
+});
+
 test('the cache: reloaded with no Jira, the list, the issue and what is editable are there', async ({ page }) => {
 	const jira = await fakeJira(page);
 	await signIn(page);
@@ -397,4 +411,33 @@ test('an MR’s pipeline: connect GitLab once, then the issue and its row show i
 	await expect(detail(page).locator('[data-pipeline="failed"]')).toContainText('failed');
 	await page.keyboard.press('Escape');
 	await expect(row(page, 'DEMO-1').locator('[data-pipeline="failed"]')).toBeVisible();
+});
+
+test('Inbox: others’ comments and changes on my issues, unread until the issue is opened', async ({ page }) => {
+	await fakeJira(page);
+	await signIn(page);
+	await page.locator('nav').getByRole('button', { name: /^Inbox/ }).click();
+	const line = row(page, 'DEMO-1');
+	await expect(line).toContainText(/Ann Lee commented:\s+Looks good to me/);
+	await expect(line.locator('[title$="unread"]')).toBeVisible();
+	await expect(row(page, 'DEMO-3')).toContainText(/Ann Lee moved it\s+Backlog → Open/);
+
+	await line.click();
+	await expect(detail(page)).toContainText('Login button does nothing');
+	await page.keyboard.press('Escape');
+	await expect(line.locator('[title$="unread"]')).toHaveCount(0);
+});
+
+test('@ in a comment: the people the cache knows at once, while Jira’s search is still out', async ({ page }) => {
+	await fakeJira(page);
+	// Jira's user search never answers
+	await page.route('**/user/search**', () => {});
+	await signIn(page);
+	await row(page, 'DEMO-2').click();
+	const composer = detail(page).locator('form .tiptap');
+	await composer.click();
+	await page.keyboard.type('@An');
+	await expect(page.getByRole('option', { name: /Ann Lee/ })).toBeVisible({ timeout: 1000 });
+	await page.keyboard.type('nx');
+	await expect(page.getByRole('option', { name: /Ann Lee/ })).toHaveCount(0);
 });

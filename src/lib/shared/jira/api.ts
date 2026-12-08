@@ -67,6 +67,8 @@ export type Issue = {
   links?: Link[];
   /** Every other field the issue has filled, by id; which of them show is fields.ts's call. */
   props?: Record<string, Prop>;
+  /** `updated` as it was when the comments and changes above were fetched: older than `updated`, they miss the latest. */
+  detailed?: string;
 };
 export type Me = { user: User; site: string; kind: Kind };
 /** A board's column as Jira configures it: a name over one or more statuses. */

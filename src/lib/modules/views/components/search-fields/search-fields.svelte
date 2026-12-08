@@ -55,7 +55,7 @@
 	{#each FIELDS as [f, name] (f)}
 		{@const values = chosen(f)}
 		<button
-			class="flex h-7 max-w-64 items-center gap-1 rounded-md border px-2 text-[12px] {values.length ? 'bg-accent-tint text-text' : 'text-text-muted hover:bg-hover hover:text-text'}"
+			class="flex h-7 max-w-64 items-center gap-1 rounded-md border px-2 text-[0.75rem] {values.length ? 'bg-accent-tint text-text' : 'text-text-muted hover:bg-hover hover:text-text'}"
 			aria-label={name}
 			onclick={(e) => show(f, e)}
 		>
@@ -63,8 +63,8 @@
 			<ChevronDown class="size-3 shrink-0 text-text-faint" />
 		</button>
 	{/each}
-	{#if any}<button class="h-7 rounded-md px-2 text-[12px] text-text-faint hover:bg-hover hover:text-text" onclick={() => searchFor(undefined, {})}>Clear</button>{/if}
-	{#if jql}<code class="w-full truncate pt-0.5 font-mono text-[11px] text-text-faint select-all" title={jql}>{jql}</code>{/if}
+	{#if any}<button class="h-7 rounded-md px-2 text-[0.75rem] text-text-faint hover:bg-hover hover:text-text" onclick={() => searchFor(undefined, {})}>Clear</button>{/if}
+	{#if jql}<code class="w-full truncate pt-0.5 font-mono text-[0.6875rem] text-text-faint select-all" title={jql}>{jql}</code>{/if}
 </div>
 
 {#if open}

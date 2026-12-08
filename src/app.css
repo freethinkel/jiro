@@ -36,10 +36,22 @@
 	--st-done: #5e6ad2;
 	/* what the status bar, the notch and the home indicator cover: the app from the home screen draws under them
 	   (black-translucent, viewport-fit=cover). The page keeps clear of them, and so does all that is fixed to the screen */
-	--safe-area-top: env(safe-area-inset-top, 0px);
+	/* ponytail: the top half as much again, for iOS 26's blur that fades out below the status bar; a guess at its
+	   height (62pt bar, ~30pt of fade on an iPhone 17 Pro), measure again if it shows on another one */
+	--safe-area-top: calc(env(safe-area-inset-top, 0px) * 1.5);
 	--safe-area-right: env(safe-area-inset-right, 0px);
 	--safe-area-bottom: env(safe-area-inset-bottom, 0px);
 	--safe-area-left: env(safe-area-inset-left, 0px);
+	/* how far the page runs on below the layout viewport (html, body below): in a Safari tab, under its floating
+	   toolbar, to the screen's edge; as fmc_frontend measured it */
+	--page-bleed: 0px;
+	@supports (-webkit-touch-callout: none) {
+		@media (display-mode: browser) {
+			--page-bleed: 80px;
+		}
+	}
+	/* what of the page lies below the layout viewport, where a fixed box can't follow */
+	--under-bar: calc(100vh + var(--page-bleed) - 100dvh);
 }
 :root[data-theme='light'] {
 	color-scheme: light;
@@ -48,10 +60,10 @@
 	color-scheme: dark;
 }
 
-/* a layer over the whole screen (the page, a panel or viewer fixed to it) clear of the status bar, notch and home
-   indicator */
+/* a layer as tall as the page (the page, a panel over it, the image viewer) with its content clear of the status bar,
+   notch, home indicator and Safari's toolbar */
 @utility safe-inset {
-	padding: var(--safe-area-top) var(--safe-area-right) var(--safe-area-bottom) var(--safe-area-left);
+	padding: var(--safe-area-top) var(--safe-area-right) calc(var(--safe-area-bottom) + var(--under-bar)) var(--safe-area-left);
 }
 
 /* hover from the mouse only: while J/K move the highlight (data-keys on <html>, until the pointer moves) the row left
@@ -85,14 +97,29 @@
 }
 
 @layer base {
+	/* a phone: all a size up, type and spacing alike (both are rem); 13px text is for a mouse, not a thumb */
+	@media (max-width: 767px) and (pointer: coarse) {
+		html {
+			font-size: 20px;
+		}
+	}
+	/* 100vh, not 100%: the home-screen app under a black-translucent status bar makes 100% (and anything fixed) short
+	   of the screen's bottom by the bar's height. So the document never scrolls, and what covers the page (the narrow
+	   sidebar, the issue over the list) is absolute to the body, not fixed */
 	html,
 	body {
-		height: 100%;
+		height: calc(100vh + var(--page-bleed));
+		overflow: hidden;
 		/* only vertical: the horizontal overscroll is Chrome's two-finger swipe Back/Forward */
 		overscroll-behavior-y: none;
 	}
+	/* a modal's dimming: fixed, so as short as the rest; as tall as the page instead */
+	::backdrop {
+		bottom: auto;
+		height: 100vh;
+	}
 	body {
-		@apply safe-inset bg-surface font-sans text-[13px] text-text antialiased;
+		@apply relative safe-inset bg-surface font-sans text-[0.8125rem] text-text antialiased;
 		font-feature-settings: 'cv01', 'ss03';
 		font-optical-sizing: auto;
 	}

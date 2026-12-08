@@ -51,7 +51,7 @@
 
 {#if tip}
 	<div
-		class="pointer-events-none fixed z-[100] max-w-60 -translate-x-1/2 rounded-md border bg-card px-2 py-1 text-[12px] break-words text-text shadow-lg {tip.above ? '-translate-y-full' : ''}"
+		class="pointer-events-none fixed z-[100] max-w-60 -translate-x-1/2 rounded-md border bg-card px-2 py-1 text-[0.75rem] break-words text-text shadow-lg {tip.above ? '-translate-y-full' : ''}"
 		style:left="{tip.x}px"
 		style:top="{tip.y}px"
 		role="tooltip"

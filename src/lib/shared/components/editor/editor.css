@@ -1,16 +1,10 @@
 /* The description editor after Linear's issue description: borderless, 14px Inter, the app's tokens; headings never outrank the 18px task title. */
 .tiptap {
   outline: none;
-  font-size: 14px;
+  font-size: 0.875rem;
   line-height: 1.6;
   color: var(--text);
   overflow-wrap: break-word;
-}
-/* iOS zooms into a field under 16px on focus */
-@media (max-width: 767px) {
-  .tiptap {
-    font-size: 16px;
-  }
 }
 .tiptap > * + * {
   margin-top: 0.6em;
@@ -23,15 +17,15 @@
   letter-spacing: -0.01em;
 }
 .tiptap h1 {
-  font-size: 18px;
+  font-size: 1.125rem;
   margin-top: 1.1em;
 }
 .tiptap h2 {
-  font-size: 16px;
+  font-size: 1rem;
   margin-top: 1em;
 }
 .tiptap h3 {
-  font-size: 14px;
+  font-size: 0.875rem;
   margin-top: 0.9em;
 }
 .tiptap > :first-child {
@@ -85,7 +79,7 @@
 }
 .tiptap pre {
   font-family: ui-monospace, monospace;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   line-height: 1.55;
   padding: 0.75em 1em;
   border-radius: 6px;
@@ -109,7 +103,7 @@
 
 /* a comment reads at the app's 13px, under the description */
 .tiptap.comment {
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .tiptap .mention {
@@ -175,7 +169,7 @@
   cursor: default;
 }
 .tiptap .adf-status {
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 590;
   text-transform: uppercase;
   border-radius: 4px;

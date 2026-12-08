@@ -80,6 +80,7 @@ async function fetchIssue(key: string) {
 				comments: now.comments?.map((c) => ({ ...c, body: nameMedia(c.body as Adf, shown.get(c.id), files) as Rich }))
 			}),
 			history: full.history,
+			detailed: now.updated,
 			transitions: full.transitions,
 			...(subtasks && { subtasks })
 		});
@@ -164,10 +165,12 @@ export function editable(issue: Issue): Promise<Record<string, Editable>> {
  * People for an `@` mention: the ones the cached issues know first (at once), then Jira's user search. Cloud only:
  * mentions are an ADF node.
  */
-export async function findPeople(query: string): Promise<User[]> {
+export async function findPeople(query: string, early?: (cached: User[]) => void): Promise<User[]> {
 	const q = query.toLowerCase();
 	const found = new Map<string, User>();
 	for (const i of Object.values(issues.get())) for (const u of [i.assignee, i.reporter]) if (u?.name.toLowerCase().includes(q)) found.set(u.id, u);
+	// the cached ones at once (`early`), Jira's added when it answers
+	early?.([...found.values()].slice(0, 8));
 	if (q.length >= 2) {
 		try {
 			// people who left have no active account but still turn up

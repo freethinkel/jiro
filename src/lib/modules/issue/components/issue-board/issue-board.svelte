@@ -59,41 +59,42 @@
 					<button class="-mr-1.5 ml-auto grid size-7 place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text" aria-label="New issue in {c.name}" title="New issue in {c.name}" onclick={() => oncreate(c)}><Plus class="size-4" /></button>
 				{/if}
 			</div>
-			<div class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
+			<div class="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto px-2 pb-2">
 				{#each c.issues as i (i.key)}
 					<button
-						class="flex flex-col gap-3 rounded-lg border border-transparent bg-raised px-3.5 pt-3 pb-3.5 text-left shadow-[0_0_0_1px_var(--raised-edge),0_1px_3px_rgb(0_0_0/0.08)] [contain-intrinsic-size:auto_6rem] [content-visibility:auto] {selected === i.key ? 'border-accent' : 'mouse-hover:bg-raised-hover'} {drag?.key === i.key ? 'opacity-40' : ''}"
+						class="flex flex-col gap-2 rounded-lg border border-transparent bg-raised px-3 py-2.5 text-left shadow-[0_0_0_1px_var(--raised-edge),0_1px_3px_rgb(0_0_0/0.08)] [contain-intrinsic-size:auto_5rem] [content-visibility:auto] {selected === i.key ? 'border-accent' : 'mouse-hover:bg-raised-hover'} {drag?.key === i.key ? 'opacity-40' : ''}"
 						data-key={i.key}
 						draggable="true"
 						ondragstart={(e) => dragstart(e, i)}
 						ondragend={() => (drag = over = null)}
 						onclick={() => onselect(i.key)}
 					>
-						<!-- Linear's card: the key and who on top, the status and title, then the properties, then when -->
+						<!-- Linear's card: the key, when and who; the title; the properties only if there are any -->
 						<span class="flex min-w-0 flex-col gap-1">
-							{#if show.includes('key') || show.includes('assignee') || unread(i)}
+							{#if show.includes('key') || show.includes('assignee') || show.includes('updated') || unread(i)}
 								<span class="flex h-5 min-w-0 items-center gap-1.5">
-									{#if show.includes('key')}<span class="text-[12px] text-text-muted tabular-nums">{i.key}</span>{/if}
+									{#if show.includes('key')}<span class="text-[0.75rem] text-text-muted tabular-nums">{i.key}</span>{/if}
 									{#if unread(i)}<span class="size-1.5 shrink-0 rounded-full bg-accent" title="Updated since you looked"></span>{/if}
+									{#if show.includes('updated')}<span class="text-[0.75rem] text-text-faint" title="Updated {new Date(i.updated).toLocaleString()}">{show.includes('key') ? '· ' : ''}{day(i.updated)}</span>{/if}
 									{#if show.includes('assignee')}<span class="ml-auto"><Avatar user={i.assignee} /></span>{/if}
 								</span>
 							{/if}
 							<span class="flex min-w-0 items-start gap-2">
-								<span class="grid h-5 shrink-0 place-items-center"><StatusIcon cat={i.status.cat} name={i.status.name} /></span>
-								<span class="line-clamp-3 text-[13.5px] leading-5 font-medium break-words text-text">{i.summary}</span>
+								<!-- the column names a one-status column's status; a card says its own only where a column holds several -->
+								{#if c.statuses.length > 1}<span class="grid h-5 shrink-0 place-items-center"><StatusIcon cat={i.status.cat} name={i.status.name} /></span>{/if}
+								<span class="line-clamp-3 text-[0.84375rem] leading-5 font-medium break-words text-text">{i.summary}</span>
 							</span>
 						</span>
 						<!-- a chip only around an icon Jira has: a priority without one would be an empty frame -->
 						{#if (show.includes('priority') && i.priorityIcon) || (show.includes('type') && i.typeIcon) || (show.includes('labels') && i.labels.length)}
-							<span class="flex min-w-0 flex-wrap items-center gap-1.5">
-								{#if show.includes('priority') && i.priorityIcon}<span class="grid size-6 place-items-center rounded-full border"><JiraIcon url={i.priorityIcon} title={i.priority ?? ''} /></span>{/if}
-								{#if show.includes('type') && i.typeIcon}<span class="grid size-6 place-items-center rounded-full border"><JiraIcon url={i.typeIcon} title={i.type} /></span>{/if}
+							<span class="flex min-w-0 items-center gap-1">
+								{#if show.includes('priority') && i.priorityIcon}<span class="grid size-5 shrink-0 place-items-center rounded-full border"><JiraIcon url={i.priorityIcon} title={i.priority ?? ''} /></span>{/if}
+								{#if show.includes('type') && i.typeIcon}<span class="grid size-5 shrink-0 place-items-center rounded-full border"><JiraIcon url={i.typeIcon} title={i.type} /></span>{/if}
 								{#if show.includes('labels')}
-									{#each i.labels.slice(0, 3) as l (l)}<span class="flex h-6 max-w-32 items-center gap-1.5 rounded-full border px-2.5 text-[12px] text-text-muted"><span class="size-2 shrink-0 rounded-full" style:background={color(l)}></span><span class="truncate">{l}</span></span>{/each}
+									{#each i.labels.slice(0, 2) as l (l)}<span class="flex h-5 max-w-28 min-w-0 items-center gap-1.5 rounded-full border px-2 text-[0.6875rem] text-text-muted"><span class="size-1.5 shrink-0 rounded-full" style:background={color(l)}></span><span class="truncate">{l}</span></span>{/each}
 								{/if}
 							</span>
 						{/if}
-						{#if show.includes('updated')}<span class="text-[12px] text-text-muted" title={new Date(i.updated).toLocaleString()}>Updated {day(i.updated)}</span>{/if}
 					</button>
 				{/each}
 			</div>

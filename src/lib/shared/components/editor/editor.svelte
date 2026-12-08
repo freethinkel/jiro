@@ -33,7 +33,7 @@
 		content: Pm;
 		doc?: Pm;
 		placeholder?: string;
-		people?: (query: string) => Promise<User[]>;
+		people?: (query: string, early?: (cached: User[]) => void) => Promise<User[]>;
 		/** Attaches pasted or dropped files and answers the nodes that show them, put in at the cursor. */
 		upload?: (files: File[]) => Promise<Pm[]>;
 		onsave?: (doc: Pm) => void;
@@ -51,6 +51,8 @@
 	let menu = $state.raw<SuggestionProps<Person, Person> | null>(null);
 	let found = $state.raw<User[]>([]);
 	let index = $state(0);
+	// the `@` query asked last: answers to the ones before it come too late
+	let asked = 0;
 	const pick = (u: User | undefined) => u && menu?.command({ id: u.id, label: u.name });
 
 	function save() {
@@ -81,11 +83,21 @@
 				placeholder,
 				people && {
 					// the users come as `found`: Tiptap's items are the mention's attrs, a User carries the avatar too
-					items: async ({ query }) => ((found = await people(query)), (index = 0), []),
+					// the cached people as the query is typed, Jira's added when they come; an answer to an older query is dropped
+					items: ({ query }) => {
+						const n = ++asked;
+						const show = (u: User[], first = false) => {
+							if (n !== asked) return;
+							found = u;
+							index = first ? 0 : Math.min(index, Math.max(0, u.length - 1));
+						};
+						people(query, (u) => show(u, true)).then((u) => show(u));
+						return [];
+					},
 					render: () => ({
 						onStart: (p) => (menu = p),
 						onUpdate: (p) => (menu = p),
-						onExit: () => ((menu = null), (found = [])),
+						onExit: () => ((menu = null), (found = []), asked++),
 						onKeyDown: ({ event }) => {
 							if (!found.length) return false;
 							if (event.key === 'ArrowDown' || event.key === 'ArrowUp') index = (index + (event.key === 'ArrowDown' ? 1 : found.length - 1)) % found.length;

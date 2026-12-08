@@ -107,3 +107,19 @@ test('quiet: changes of internal or one-value custom fields', () => {
 	expect(quiet('status', meta)).toBe(false);
 	expect(quiet('customfield_9')).toBe(false); // no meta yet
 });
+
+test('arrange: a pinned field shows whatever the stats; an empty one Jiro cannot edit, or a nameless twin, does not', () => {
+	const meta = {
+		at: 0,
+		n: 20,
+		fields: {
+			due: { name: 'Due date', schema: { type: 'date' }, fill: 0.1, distinct: 2 },
+			epic: { name: 'Epic Link', schema: { type: 'any' }, fill: 0.8, distinct: 5 },
+			cf: { name: 'Labels', schema: { type: 'array', items: 'string' }, fill: 0.6, distinct: 5 }
+		}
+	};
+	const a = arrange({}, meta, { Labels: 'a' });
+	expect(a.shown).toEqual([]);
+	expect(a.more.map((r) => r.id)).toEqual(['due', 'epic']); // the empty Labels twin is gone; Epic Link can't be set here
+	expect(arrange({}, meta, { Labels: 'a' }, undefined, ['due', 'epic']).shown.map((r) => r.id)).toEqual(['epic', 'due']);
+});

@@ -9,6 +9,7 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import X from '@lucide/svelte/icons/x';
 	import Inbox from '@lucide/svelte/icons/inbox';
+	import Bell from '@lucide/svelte/icons/bell';
 	import PenLine from '@lucide/svelte/icons/pen-line';
 	import Clock from '@lucide/svelte/icons/clock';
 	import Filter from '@lucide/svelte/icons/filter';
@@ -19,7 +20,7 @@
 	import Search from '@lucide/svelte/icons/search';
 	import Triangle from '@lucide/svelte/icons/triangle';
 	import type { View } from '#lib/shared/jira/api.ts';
-	import { boards, BUILTIN, custom, filters, listed, lists, projects, saveViews, searchFor } from '#lib/modules/views/model/index.ts';
+	import { boards, BUILTIN, custom, filters, INBOX, listed, lists, projects, saveViews, searchFor, unreadInbox } from '#lib/modules/views/model/index.ts';
 	import { issues, seen, unread } from '#lib/modules/issue/model/index.ts';
 	import { accounts, error, me, offline } from '#lib/modules/session/model/index.ts';
 	import { switchTo } from '#lib/modules/app/model/index.ts';
@@ -29,7 +30,8 @@
 	let { current, onpick, onsearch, onsignout }: { current: string; onpick: (id: string) => void; onsearch: () => void; onsignout: () => void } = $props();
 
 	// how many of a view's issues changed since the user last looked at them
-	const fresh = (id: string) => listed($issues, $lists, id).filter((i) => unread($seen, i)).length;
+	// Inbox counts its unread events; a view, its issues updated since looked at
+	const fresh = (id: string) => (id === INBOX.id ? $unreadInbox.length : listed($issues, $lists, id).filter((i) => unread($seen, i)).length);
 	const ICONS: Record<string, typeof Inbox> = { mine: Inbox, reported: PenLine, recent: Clock };
 	// the views a shade quieter than the page, the current one full strength: the sidebar doesn't compete with the list
 	const item = (on: boolean) => `group flex h-7 w-full items-center gap-2 rounded-md px-2 text-left ${on ? 'bg-selected text-text' : 'text-text-muted hover:bg-hover hover:text-text'}`;
@@ -48,7 +50,7 @@
 	<div class={item(current === v.id)} role="button" tabindex="0" onclick={() => onpick(v.id)} onkeydown={(e) => e.key === 'Enter' && onpick(v.id)}>
 		{#if Icon}<Icon class="size-4 shrink-0 text-text-muted" />{:else if v.id.startsWith('p-')}<ProjectIcon name={v.name} avatar={v.avatar} />{:else if v.board}<Kanban class="size-4 shrink-0 text-text-muted" />{:else}<Filter class="size-4 shrink-0 text-text-muted" />{/if}
 		<span class="flex-1 truncate">{v.name}</span>
-		{#if fresh(v.id)}<span class="text-[11px] font-medium text-accent tabular-nums" title="Updated since you looked">{fresh(v.id)}</span>{/if}
+		{#if fresh(v.id)}<span class="text-[0.6875rem] font-medium text-accent tabular-nums" title={v.id === INBOX.id ? 'Unread' : 'Updated since you looked'}>{fresh(v.id)}</span>{/if}
 		{#if v.custom}
 			<button class="hidden size-4 place-items-center rounded text-text-faint group-hover:grid hover:text-text" aria-label="Remove view" onclick={(e) => (e.stopPropagation(), saveViews($custom.filter((c) => c.id !== v.id)))}><X class="size-3" /></button>
 		{/if}
@@ -57,7 +59,7 @@
 
 <!-- a section's heading folds it, Linear's way: the name and a small triangle -->
 {#snippet section(name: string, views: readonly View[], add?: () => void)}
-	<div class="group/s mt-4 mb-0.5 flex h-6 items-center px-2 text-[12px] font-medium text-text-faint">
+	<div class="group/s mt-4 mb-0.5 flex h-6 items-center px-2 text-[0.75rem] font-medium text-text-faint">
 		<button class="flex items-center gap-1.5 rounded hover:text-text-muted" aria-expanded={!$closed[name]} onclick={() => toggle(name)}>
 			{name}<Triangle class="size-1.5 fill-current transition-transform {$closed[name] ? 'rotate-90' : 'rotate-180'}" />
 		</button>
@@ -71,7 +73,7 @@
 <nav class="flex h-full w-full flex-col gap-px overflow-y-auto bg-sidebar px-2 pb-2">
 	<div class="flex h-12 shrink-0 items-center gap-1">
 		<button class="flex h-8 min-w-0 items-center gap-2 rounded-md px-2 hover:bg-hover" popovertarget="workspace" title={$offline ? `Offline, showing the cache: ${$error}` : $error ? `Jira refused: ${$error}` : $me?.site}>
-			<span class="relative grid size-5 shrink-0 place-items-center rounded-md bg-accent text-[11px] font-semibold text-on-accent uppercase">
+			<span class="relative grid size-5 shrink-0 place-items-center rounded-md bg-accent text-[0.6875rem] font-semibold text-on-accent uppercase">
 				{workspace[0]}
 				<!-- red: no Jira, the cache only; amber: Jira answered with an error -->
 				<span data-status class="absolute -right-1 -bottom-1 size-2.5 rounded-full border-2 border-sidebar {$offline ? 'bg-danger' : $error ? 'bg-warning' : 'bg-success'}"></span>
@@ -91,7 +93,7 @@
 			<div class="my-1 border-t"></div>
 			{#each $accounts as a (a.site)}
 				<button class="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-hover" aria-current={a.site === $me.site} title={a.site} onclick={() => a.site !== $me.site && switchTo(a.site)}>
-					<span class="grid size-4 shrink-0 place-items-center rounded bg-accent text-[10px] font-semibold text-on-accent uppercase" aria-hidden="true">{host(a.site)[0]}</span>
+					<span class="grid size-4 shrink-0 place-items-center rounded bg-accent text-[0.625rem] font-semibold text-on-accent uppercase" aria-hidden="true">{host(a.site)[0]}</span>
 					<span class="min-w-0 flex-1 truncate">{host(a.site)}</span>
 					{#if a.site === $me.site}<Check class="size-3.5 text-text-muted" />{/if}
 				</button>
@@ -102,6 +104,7 @@
 		</div>
 	{/if}
 
+	{@render entry(INBOX, Bell)}
 	{#each BUILTIN as v (v.id)}{@render entry(v, ICONS[v.id])}{/each}
 	{@render entry({ id: 'search', name: 'Search', jql: '' }, Search)}
 

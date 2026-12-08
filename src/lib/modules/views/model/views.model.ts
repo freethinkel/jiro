@@ -4,8 +4,9 @@ import { atom, computed } from 'nanostores';
 import * as db from '#lib/shared/db/db.ts';
 import { and, api, FIELDS, JiraError, normalize, search, stale, status, user, type Issue, type Status, type View } from '#lib/shared/jira/api.ts';
 import { kept } from '#lib/shared/helpers/ui.ts';
-import { fail, me, recover, unreachable } from '#lib/modules/session/model/session.model.ts';
-import { issues } from '#lib/modules/issue/model/issue.model.ts';
+import { fail, me, offline, recover, unreachable } from '#lib/modules/session/model/session.model.ts';
+import { issues, open, seen } from '#lib/modules/issue/model/issue.model.ts';
+import { eventsOf, type Event } from '#lib/modules/issue/model/events.ts';
 import { flush } from '#lib/modules/issue/model/queue.model.ts';
 
 export const BUILTIN: View[] = [
@@ -17,6 +18,9 @@ export const BUILTIN: View[] = [
 		jql: '(assignee = currentUser() OR reporter = currentUser() OR watcher = currentUser()) AND updated >= -14d ORDER BY updated DESC'
 	}
 ];
+
+/** Inbox: what others did on the issues I'm on (assignee, reporter, watcher), last two weeks. Its own list, synced warm. */
+export const INBOX: View = { id: 'inbox', name: 'Inbox', jql: BUILTIN[2].jql };
 
 const projectView = (key: string, name = key, avatar?: string): View => ({
 	id: `p-${key}`,
@@ -41,7 +45,7 @@ export const boards = atom<View[]>([]);
 export const syncing = atom<string[]>([]);
 
 // the views kept warm first: built-in, custom and favourite filters
-export const views = computed([custom, filters], (c, f) => [...BUILTIN, ...c, ...f]);
+export const views = computed([custom, filters], (c, f) => [...BUILTIN, INBOX, ...c, ...f]);
 export const projects = computed(issues, (all) => {
 	const seen = new Map<string, Issue['project']>();
 	for (const i of Object.values(all)) seen.set(i.project.key, i.project);
@@ -107,6 +111,32 @@ export const loadCatalog = () =>
 			cataloging = undefined;
 			console.warn('Search’s fields have only the cached values:', e);
 		}));
+
+/** Inbox's events, newest first: others' comments and changes on its issues, as far as they were fetched. */
+export const inbox = computed([issues, lists, me], (all, l, m) => {
+	if (!m) return [];
+	const since = new Date(Date.now() - 14 * 86400_000).toISOString();
+	return listed(all, l, INBOX.id)
+		.flatMap((i) => eventsOf(i, m.user))
+		.filter((e) => e.at >= since)
+		.sort((a, b) => b.at.localeCompare(a.at));
+});
+/** Not read: after the last time its issue was looked at (an issue never opened: all of it). */
+export const fresh = (s: Record<string, string>, e: Event) => !s[e.key] || Date.parse(e.at) > Date.parse(s[e.key]);
+/** Inbox's unread events. */
+export const unreadInbox = computed([inbox, seen], (events, s) => events.filter((e) => fresh(s, e)));
+
+/**
+ * Fetches the comments and changes of Inbox's issues updated since they were last fetched, one at a time.
+ * ponytail: 20 a run, two requests each; the rest on the next warm run. A changes-only endpoint if Inbox's lag matters.
+ */
+export async function fillInbox() {
+	const behind = listed(issues.get(), lists.get(), INBOX.id).filter((i) => i.detailed !== i.updated);
+	for (const i of behind.slice(0, 20)) {
+		if (!me.get() || offline.get()) return;
+		await open(i.key);
+	}
+}
 
 /** The view with that id among `lists` (a component passes `$views`, `$projects`, `$boards` to follow them). */
 export const viewFor = (id: string, ...lists: Array<readonly View[]>): View =>
@@ -188,6 +218,7 @@ export const warm = (): Promise<void> => (warming ??= warmAll().finally(() => (w
 
 async function warmAll() {
 	for (const v of views.get()) await sync(v);
+	await fillInbox();
 	await discover();
 	for (const b of boards.get()) if (me.get()) await sync(b, false, BOARD_FRESH, true);
 }

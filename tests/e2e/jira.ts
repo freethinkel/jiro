@@ -31,10 +31,11 @@ const issue = (n: number, summary: string, status: keyof typeof STATUS, assignee
 		reporter: ANN,
 		project: { key: 'DEMO', name: 'Demo project' },
 		labels: n === 1 ? ['frontend'] : [],
-		created: '2026-12-01T10:00:00.000+0000',
+		// as in Jira: updated is the latest of everything below
+		created: '2026-11-30T10:00:00.000+0000',
 		updated: `2026-12-0${n}T10:00:00.000+0000`,
 		description: doc(`Steps to reproduce ${summary}`),
-		comment: { comments: n === 1 ? [{ id: 'c1', author: ANN, body: doc('Looks good to me'), created: '2026-12-02T10:00:00.000+0000' }] : [] },
+		comment: { comments: n === 1 ? [{ id: 'c1', author: ANN, body: doc('Looks good to me'), created: '2026-12-01T09:00:00.000+0000' }] : [] },
 		attachment: [],
 		subtasks: [],
 		issuelinks: [],
@@ -147,7 +148,7 @@ export async function fakeJira(page: Page) {
 				...(expand.includes('names') && { names: NAMES, schema: SCHEMA }),
 				...(expand.includes('transitions') && { transitions: Object.values(STATUS).map((s) => ({ id: s.id, name: s.name, to: s })) }),
 				...(expand.includes('changelog') && {
-					changelog: { histories: [{ id: 'h1', author: ANN, created: '2026-12-01T11:00:00.000+0000', items: [{ field: 'status', fieldId: 'status', fromString: 'Backlog', toString: 'Open' }] }] }
+					changelog: { histories: [{ id: 'h1', author: ANN, created: '2026-11-30T11:00:00.000+0000', items: [{ field: 'status', fieldId: 'status', fromString: 'Backlog', toString: 'Open' }] }] }
 				})
 			});
 		}
