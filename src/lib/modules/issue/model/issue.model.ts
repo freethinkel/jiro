@@ -2,7 +2,7 @@
 // Components read the stores as `$issues`, `$seen`…; every change replaces the object.
 import { atom } from 'nanostores';
 import * as db from '#lib/shared/db/db.ts';
-import { nameMedia, type Adf } from '#lib/shared/jira/adf.ts';
+import { keepNames, nameMedia, type Adf } from '#lib/shared/jira/adf.ts';
 import { api, DETAIL, FIELDS, normalize, OWN, rest, search, user, type Issue, type Rich, type User } from '#lib/shared/jira/api.ts';
 import { pinsOf, stats, type Meta, type Opt } from '#lib/shared/jira/fields.ts';
 import { fail, me } from '#lib/modules/session/model/session.model.ts';
@@ -57,6 +57,13 @@ async function fetchIssue(key: string) {
 		// until the rest arrives: the last known changes, and transitions while the status is the same
 		issue.history = cached?.history;
 		if (cached?.status.id === issue.status.id) issue.transitions = cached.transitions;
+		// the files the text and comments showed, by the names Jira's rendering gave them last time: without them they'd
+		// show as missing till it comes again, and a video would load anew
+		if (cached) {
+			const before = [cached.description, ...(cached.comments ?? []).map((c) => c.body)];
+			issue.description = keepNames(issue.description, before) as Rich;
+			issue.comments = issue.comments?.map((c) => ({ ...c, body: keepNames(c.body, before) as Rich }));
+		}
 		// an epic's issues come from a search below: the last ones meanwhile
 		if (raw.fields.issuetype?.hierarchyLevel > 0) issue.subtasks = cached?.subtasks;
 		put(issue);
@@ -74,7 +81,6 @@ async function fetchIssue(key: string) {
 		const shown = new Map<string, string>((late.renderedFields?.comment?.comments ?? []).map((c: any) => [c.id, c.body]));
 		put({
 			...now,
-			// ponytail: the files of a comment without names show as missing until this answer; keep the last names if that flashes
 			...(cloud && {
 				description: nameMedia(now.description as Adf, late.renderedFields?.description, files),
 				comments: now.comments?.map((c) => ({ ...c, body: nameMedia(c.body as Adf, shown.get(c.id), files) as Rich }))

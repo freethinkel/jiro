@@ -85,3 +85,14 @@ test("a comment's unnamed media take their names from Jira's rendering of it, in
 	const two = doc(media(), media());
 	expect(nameMedia(two, html, files)).toBe(two);
 });
+
+test('a refetched document keeps the names its media had last time, by media id', async () => {
+	const { keepNames } = await import('#lib/shared/jira/adf.ts');
+	const media = (id: string, alt?: string): Adf => ({ type: 'mediaSingle', content: [{ type: 'media', attrs: { type: 'file', id, collection: '', ...(alt && { alt }) } }] });
+	const before = [doc(media('a', 'clip.mp4')), doc(p(t('a comment')), media('b', 'shot.png'))];
+	const kept = keepNames(doc(media('b'), media('a'), media('new')), before) as Adf;
+	expect(kept.content!.map((n) => n.content?.[0].attrs?.alt)).toEqual(['shot.png', 'clip.mp4', undefined]);
+	// nothing named before: the document as it is
+	const plain = doc(media('a'));
+	expect(keepNames(plain, [null, 'wiki'])).toBe(plain);
+});

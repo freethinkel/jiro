@@ -77,6 +77,21 @@ export function nameMedia(adf: Adf | null | undefined, html: string | undefined,
 	return name(adf);
 }
 
+/**
+ * Puts the names the `before` documents (this issue's, named by `nameMedia` last time) gave their media on `adf`'s
+ * nameless ones, by media id: a refetch shows its files at once instead of as missing until Jira's rendering comes.
+ */
+export function keepNames(adf: unknown, before: unknown[]): unknown {
+	const names = new Map<string, string>();
+	const media = (n: Adf): boolean => n.type === 'media' || n.type === 'mediaInline';
+	const find = (n: Adf) => (media(n) ? n.attrs?.id && n.attrs.alt && names.set(n.attrs.id, n.attrs.alt) : n.content?.forEach(find));
+	for (const d of before) if (d && typeof d === 'object') find(d as Adf);
+	if (!names.size || !adf || typeof adf !== 'object') return adf;
+	const name = (n: Adf): Adf =>
+		media(n) ? (n.attrs?.alt || !names.has(n.attrs?.id) ? n : { ...n, attrs: { ...n.attrs, alt: names.get(n.attrs!.id) } }) : n.content ? { ...n, content: n.content.map(name) } : n;
+	return name(adf as Adf);
+}
+
 /** ADF to Tiptap JSON; `files` are the issue's attachments, which the document's media are shown from. */
 export function toPm(adf: Adf | null | undefined, files: File[] = []): Pm {
 	const media = (n: Adf): File[] => (n.type === 'media' || n.type === 'mediaInline' ? files.filter((f) => f.name === n.attrs?.alt).slice(0, 1) : (n.content ?? []).flatMap(media));
