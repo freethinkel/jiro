@@ -8,6 +8,7 @@ import { fail, me, offline, recover, unreachable } from '#lib/modules/session/mo
 import { issues, open, seen } from '#lib/modules/issue/model/issue.model.ts';
 import { eventsOf, type Event } from '#lib/modules/issue/model/events.ts';
 import { flush } from '#lib/modules/issue/model/queue.model.ts';
+import { linked, mrFields, mrsIn, pipelineEvents } from '#lib/modules/issue/model/mr.model.ts';
 
 export const BUILTIN: View[] = [
 	{ id: 'mine', name: 'My issues', jql: 'assignee = currentUser() AND resolution = Unresolved ORDER BY updated DESC' },
@@ -114,18 +115,43 @@ export const loadCatalog = () =>
 		}));
 
 /** Inbox's events, newest first: others' comments and changes on its issues, as far as they were fetched. */
-export const inbox = computed([issues, lists, me], (all, l, m) => {
+export const inbox = computed([issues, lists, me, pipelineEvents], (all, l, m, pipelines) => {
 	if (!m) return [];
 	const since = new Date(Date.now() - 14 * 86400_000).toISOString();
-	return listed(all, l, INBOX.id)
-		.flatMap((i) => eventsOf(i, m.user))
+	return [...listed(all, l, INBOX.id).flatMap((i) => eventsOf(i, m.user)), ...pipelines]
 		.filter((e) => e.at >= since)
 		.sort((a, b) => b.at.localeCompare(a.at));
 });
-/** Not read: after the last time its issue was looked at (an issue never opened: all of it). */
-export const fresh = (s: Record<string, string>, e: Event) => !s[e.key] || Date.parse(e.at) > Date.parse(s[e.key]);
+/** When Inbox first ran on this site (ms): what came before is read, so it doesn't open on a hundred old lines. */
+export const inboxSince = atom(0);
+/** Not read: after Inbox's start and the last time its issue was looked at. */
+export const fresh = (s: Record<string, string>, e: Event) => Date.parse(e.at) > Math.max(inboxSince.get(), s[e.key] ? Date.parse(s[e.key]) : 0);
 /** Inbox's unread events. */
-export const unreadInbox = computed([inbox, seen], (events, s) => events.filter((e) => fresh(s, e)));
+export const unreadInbox = computed([inbox, seen, inboxSince], (events, s) => events.filter((e) => fresh(s, e)));
+
+/**
+ * A system notification of each new mention or failed pipeline while Jiro's tab is in the background, once the user
+ * allowed them; `onclick`: its issue, on a click. Returns the unsubscribe.
+ */
+export function notifyInbox(onclick: (key: string) => void) {
+	const start = Date.now();
+	const told = new Set<string>();
+	return unreadInbox.subscribe((events) => {
+		for (const e of events) {
+			const id = `${e.key}/${e.id}`;
+			if (told.has(id)) continue;
+			told.add(id);
+			const worth = (e.kind === 'mention' || e.kind === 'failed') && Date.parse(e.at) >= start;
+			if (!worth || !document.hidden || typeof Notification === 'undefined' || Notification.permission !== 'granted') continue;
+			const n = new Notification(`${e.key} ${issues.get()[e.key]?.summary ?? ''}`, { body: e.kind === 'mention' ? `${e.who?.name ?? 'Someone'}: ${e.text}` : e.text, tag: id });
+			n.onclick = () => {
+				focus();
+				onclick(e.key);
+				n.close();
+			};
+		}
+	});
+}
 
 /**
  * Fetches the comments and changes of Inbox's issues updated since they were last fetched, one at a time.
@@ -183,7 +209,9 @@ async function run(view: View, quiet: boolean) {
 		// a board's filter and columns change in Jira now and then: read again hourly
 		if (view.board && (!view.jql || Date.now() - (view.board.resolved ?? 0) > 3600_000)) view = await resolveBoard(view);
 		// ponytail: a view stops at 1000 issues; page it in when a view needs more
-		const light = await search(kind, view.jql, ['updated'], 1000);
+		// the fields MR links were seen in: the rows show their pipelines without being opened
+		const mr = mrFields(issues.get());
+		const light = await search(kind, view.jql, ['updated', ...mr], 1000);
 		const keys = stale(issues.get(), light.map((r) => ({ key: r.key, updated: r.fields.updated })));
 		const fresh: Record<string, Issue> = {};
 		for (let i = 0; i < keys.length; i += 100) {
@@ -195,6 +223,7 @@ async function run(view: View, quiet: boolean) {
 		const list = { keys: light.map((r) => r.key), at: Date.now() };
 		issues.set({ ...issues.get(), ...fresh });
 		lists.set({ ...lists.get(), [view.id]: list });
+		if (mr.length) linked.set({ ...linked.get(), ...Object.fromEntries(light.map((r) => [r.key, mr.flatMap((f) => mrsIn(r.fields[f]))])) });
 		recover();
 		if (keys.length) db.putIssues(Object.values(fresh));
 		db.putList(view.id, list);

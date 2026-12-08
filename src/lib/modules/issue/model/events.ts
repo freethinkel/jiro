@@ -8,8 +8,8 @@ export type Event = {
 	id: string;
 	at: string;
 	who: User | null;
-	/** `mention`: a comment that names me; `assigned`: given to me. */
-	kind: 'mention' | 'comment' | 'assigned' | 'status' | 'change';
+	/** `mention`: a comment that names me; `assigned`: given to me; `failed`, `passed`: an MR's pipeline ended so. */
+	kind: 'mention' | 'comment' | 'assigned' | 'status' | 'change' | 'failed' | 'passed';
 	text: string;
 };
 

@@ -7,7 +7,7 @@
 	import { JiraIcon } from '#lib/shared/components/jira-icon/index.ts';
 	import { StatusIcon } from '#lib/modules/issue/components/status-icon/index.ts';
 	import { MrStatus } from '#lib/modules/issue/components/mr-status/index.ts';
-	import { loadMr, mrLinks } from '#lib/modules/issue/model/index.ts';
+	import { linked, loadMr, mrsOf } from '#lib/modules/issue/model/index.ts';
 
 	let {
 		groups,
@@ -25,7 +25,7 @@
 
 	// the pipelines of the MRs the open issues link to (known once an issue was opened: its fields hold the link)
 	$effect(() => {
-		for (const g of groups) for (const i of g.issues) if (i.status.cat !== 'done') for (const u of mrLinks(i)) loadMr(u);
+		for (const g of groups) for (const i of g.issues) if (i.status.cat !== 'done') for (const u of mrsOf(i, $linked)) loadMr(u, i.key);
 	});
 
 	function click(e: MouseEvent, issue: Issue) {
@@ -63,7 +63,7 @@
 							{#if has('type')}<JiraIcon url={i.typeIcon} title={i.type} />{/if}
 							<span class="min-w-0 flex-1 truncate text-text {unread(i) ? 'font-medium' : ''}">{i.summary}</span>
 							{#if unread(i)}<span class="size-1.5 shrink-0 rounded-full bg-accent" title="Updated since you looked"></span>{/if}
-							{#each mrLinks(i) as u (u)}<MrStatus url={u} compact />{/each}
+							{#each mrsOf(i, $linked) as u (u)}<MrStatus url={u} compact />{/each}
 							{#if has('labels')}
 								{#each i.labels.slice(0, 2) as l (l)}
 									<span class="flex h-5 max-w-32 shrink-0 items-center gap-1.5 rounded-full border px-2 text-[0.6875rem] text-text-muted @max-3xl:hidden"><span class="size-1.5 shrink-0 rounded-full" style:background={color(l)}></span><span class="truncate">{l}</span></span>

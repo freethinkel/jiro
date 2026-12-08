@@ -20,7 +20,7 @@
 	import Search from '@lucide/svelte/icons/search';
 	import Triangle from '@lucide/svelte/icons/triangle';
 	import type { View } from '#lib/shared/jira/api.ts';
-	import { boards, BUILTIN, custom, fillInbox, filters, INBOX, listed, lists, projects, saveViews, searchFor, sync, unreadInbox } from '#lib/modules/views/model/index.ts';
+	import { boards, BUILTIN, custom, fillInbox, filters, INBOX, listed, lists, notifyInbox, projects, saveViews, searchFor, sync, unreadInbox } from '#lib/modules/views/model/index.ts';
 	import { InboxList } from '#lib/modules/views/components/inbox-list/index.ts';
 	import { issues, seen, unread } from '#lib/modules/issue/model/index.ts';
 	import { accounts, error, me, offline } from '#lib/modules/session/model/index.ts';
@@ -46,6 +46,8 @@
 		if (phone.current) inboxSheet = true;
 		sync(INBOX, true).then(fillInbox);
 	}
+	// mentions and failed pipelines as system notifications while the tab is in the background
+	$effect(() => notifyInbox((k) => onissue(k)));
 
 	// how many of a view's issues changed since the user last looked at them
 	// Inbox counts its unread events; a view, its issues updated since looked at

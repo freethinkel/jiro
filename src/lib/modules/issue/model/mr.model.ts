@@ -2,15 +2,26 @@
 // read_api token, one per GitLab host.
 import { atom } from 'nanostores';
 import type { Issue } from '#lib/shared/jira/api.ts';
+import type { Event } from './events.ts';
 
-/** `pipeline`: GitLab's status of the head pipeline (success, failed, running, pending, canceled…), null with none. */
-export type Mr = { state: 'opened' | 'merged' | 'closed' | 'locked'; title: string; pipeline: string | null; pipelineUrl?: string };
+/**
+ * `pipeline`: GitLab's status of the head pipeline (success, failed, running, pending, canceled…), null with none.
+ * `job`: the first failed job of a failed pipeline.
+ */
+export type Mr = { state: 'opened' | 'merged' | 'closed' | 'locked'; title: string; pipeline: string | null; pipelineUrl?: string; job?: { name: string; url: string } };
 /** By the MR's URL: the MR, `token` while that GitLab has no token here, or Jira's/GitLab's error. */
 export type MrState = Mr | { token: string } | { error: string };
 
 export const mrs = atom<Record<string, MrState>>({});
 
+/** Pipelines that ended while Jiro was open, as Inbox's lines. ponytail: this session's only; into SQLite if a reload losing them matters. */
+export const pipelineEvents = atom<Event[]>([]);
+
+/** The MRs list rows link to, by issue key: what each sync read from the fields an MR link was seen in. */
+export const linked = atom<Record<string, string[]>>({});
+
 const MR = /^https:\/\/([^/]+)\/(.+?)\/-\/merge_requests\/(\d+)/;
+const ANY_MR = /https:\/\/[^\s"\\]+?\/-\/merge_requests\/\d+/g;
 
 /** The MR a link is to, as `mrs` keys it (no /diffs, no #note); undefined for any other link. */
 export const mrUrl = (href: string | undefined) => href?.match(MR)?.[0];
@@ -24,17 +35,45 @@ export const mrLinks = (i: Issue): string[] => [
 	)
 ];
 
+/** The issue's MRs: from its opened fields, and from what the last sync of its list read (`l`: `linked`). */
+export const mrsOf = (i: Issue, l: Record<string, string[]>) => [...new Set([...mrLinks(i), ...(l[i.key] ?? [])])];
+
+/** The fields an MR link was seen in, in the opened issues: a list's sync asks for these too. */
+export const mrFields = (all: Record<string, Issue>) => [
+	...new Set(Object.values(all).flatMap((i) => Object.entries(i.props ?? {}).flatMap(([id, p]) => (p.items.some((it) => mrUrl(it.href)) ? [id] : []))))
+];
+
+/** The MRs in a field's raw value, whatever its type (a URL, text, a document). */
+export const mrsIn = (v: unknown) => [...new Set((JSON.stringify(v ?? null).match(ANY_MR) ?? []).map((u) => mrUrl(u)!))];
+
 // asked this recently: not again (a pipeline runs for minutes)
 const FRESH = 60_000;
+// a pipeline still going: asked again this often, till it ends
+const POLL = 30_000;
+const GOING = new Set(['created', 'pending', 'preparing', 'waiting_for_resource', 'scheduled', 'waiting_for_callback', 'running']);
 const asked = new Map<string, number>();
+const polling = new Map<string, ReturnType<typeof setTimeout>>();
+// the issue each MR was asked for: whose Inbox line its pipeline's end is
+const issueOf = new Map<string, string>();
 // one at a time: a list of issues mustn't fire fifty at GitLab
 let line: Promise<unknown> = Promise.resolve();
 
 const set = (url: string, s: MrState) => mrs.set({ ...mrs.get(), [url]: s });
 
-/** Asks GitLab for the MR and its pipeline, unless it was asked lately (`force`: anyway). */
-export function loadMr(url: string, force = false) {
+async function failedJob(host: string, project: number, pipeline: number): Promise<Mr['job']> {
+	// ponytail: the pipeline's own jobs; a failure in a child pipeline shows only as the bridge job that started it
+	const res = await fetch(`/api/gitlab/${host}/api/v4/projects/${project}/pipelines/${pipeline}/jobs?scope[]=failed`).catch(() => null);
+	const jobs: any[] = res?.ok ? await res.json() : [];
+	return jobs[0] && { name: jobs[0].name, url: jobs[0].web_url };
+}
+
+/**
+ * Asks GitLab for the MR and its pipeline, unless it was asked lately (`force`: anyway); a pipeline still going is
+ * asked again until it ends, and its end is a line in Inbox. `key`: the issue it is for.
+ */
+export function loadMr(url: string, key?: string, force = false) {
 	const m = url.match(MR);
+	if (key) issueOf.set(url, key);
 	if (!m || (!force && Date.now() - (asked.get(url) ?? 0) < FRESH)) return line;
 	asked.set(url, Date.now());
 	const [, host, project, iid] = m;
@@ -44,7 +83,22 @@ export function loadMr(url: string, force = false) {
 			const d: any = await res.json().catch(() => ({}));
 			if (d.token === false) return set(url, { token: host });
 			if (!res.ok) return set(url, { error: d.error ?? d.message ?? `GitLab answered ${res.status}` });
-			set(url, { state: d.state, title: d.title, pipeline: d.head_pipeline?.status ?? null, pipelineUrl: d.head_pipeline?.web_url });
+			const p = d.head_pipeline;
+			const pipeline: string | null = p?.status ?? null;
+			const job = pipeline === 'failed' ? await failedJob(host, p.project_id, p.id) : undefined;
+			const was = mrs.get()[url];
+			set(url, { state: d.state, title: d.title, pipeline, pipelineUrl: p?.web_url, job });
+			if (pipeline && GOING.has(pipeline)) {
+				clearTimeout(polling.get(url));
+				polling.set(url, setTimeout(() => loadMr(url, undefined, true), POLL));
+			}
+			const issue = issueOf.get(url);
+			const ended = pipeline === 'failed' || pipeline === 'success';
+			if (issue && ended && was && 'pipeline' in was && was.pipeline && GOING.has(was.pipeline)) {
+				const text = pipeline === 'failed' ? `Pipeline failed${job ? `: ${job.name}` : ''}` : 'Pipeline passed';
+				const e: Event = { key: issue, id: `p${p.id}`, at: new Date().toISOString(), who: null, kind: pipeline === 'failed' ? 'failed' : 'passed', text };
+				pipelineEvents.set([e, ...pipelineEvents.get()]);
+			}
 		} catch {
 			// offline: what was known stays
 			asked.delete(url);
@@ -57,5 +111,5 @@ export async function connectGitlab(url: string, token: string) {
 	const res = await fetch('/api/gitlab/token', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url, token }) });
 	if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error ?? `${res.status}`);
 	const host = new URL(url).host;
-	for (const u of Object.keys(mrs.get())) if (new URL(u).host === host) loadMr(u, true);
+	for (const u of Object.keys(mrs.get())) if (new URL(u).host === host) loadMr(u, undefined, true);
 }

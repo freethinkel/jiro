@@ -1,5 +1,7 @@
 <script lang="ts">
 	import AtSign from '@lucide/svelte/icons/at-sign';
+	import CircleCheck from '@lucide/svelte/icons/circle-check';
+	import CircleX from '@lucide/svelte/icons/circle-x';
 	import type { Event } from '#lib/modules/issue/model/index.ts';
 	import { issues, look, seen } from '#lib/modules/issue/model/index.ts';
 	import { fresh, inbox } from '#lib/modules/views/model/index.ts';
@@ -17,13 +19,21 @@
 	});
 	const anyUnread = $derived(rows.some((r) => r.unread));
 
-	const VERB: Record<Event['kind'], string> = { mention: 'mentioned you', comment: 'commented', assigned: '', status: 'moved it', change: '' };
+	const VERB: Record<Event['kind'], string> = { mention: 'mentioned you', comment: 'commented', assigned: '', status: 'moved it', change: '', failed: '', passed: '' };
+	const PIPELINE = new Set<Event['kind']>(['failed', 'passed']);
+
+	// system notifications: asked once, on a click (browsers allow the ask only then)
+	let asking = $state(typeof Notification !== 'undefined' && Notification.permission === 'default');
+	const allow = () => Notification.requestPermission().finally(() => (asking = Notification.permission === 'default'));
 </script>
 
 <div class="flex items-center px-3 pt-2 pb-1">
-	<h2 class="font-medium">Inbox</h2>
+	<h2 class="mr-auto font-medium">Inbox</h2>
+	{#if asking}
+		<button class="rounded-md px-2 py-1 text-[0.75rem] text-text-faint hover:bg-hover hover:text-text" title="Mentions and failed pipelines, while Jiro is in the background" onclick={allow}>Notify me</button>
+	{/if}
 	{#if anyUnread}
-		<button class="ml-auto rounded-md px-2 py-1 text-[0.75rem] text-text-faint hover:bg-hover hover:text-text" onclick={() => rows.forEach((r) => r.unread && $issues[r.last.key] && look($issues[r.last.key]))}>Mark all read</button>
+		<button class="rounded-md px-2 py-1 text-[0.75rem] text-text-faint hover:bg-hover hover:text-text" onclick={() => rows.forEach((r) => r.unread && $issues[r.last.key] && look($issues[r.last.key]))}>Mark all read</button>
 	{/if}
 </div>
 {#if !rows.length}
@@ -33,7 +43,9 @@
 		{#each rows as { last, unread, mention } (last.key)}
 			{@const i = $issues[last.key]}
 			<button class="flex w-full items-start gap-3 rounded-md px-3 py-2 text-left {selected === last.key ? 'bg-accent-tint' : 'mouse-hover:bg-hover'}" data-key={last.key} onclick={() => onselect(last.key)}>
-				<Avatar user={last.who} class="mt-0.5 size-5 text-[0.5625rem]" />
+				{#if last.kind === 'failed'}<CircleX class="mt-0.5 size-5 shrink-0 text-danger" />
+				{:else if last.kind === 'passed'}<CircleCheck class="mt-0.5 size-5 shrink-0 text-success" />
+				{:else}<Avatar user={last.who} class="mt-0.5 size-5 text-[0.5625rem]" />{/if}
 				<span class="flex min-w-0 flex-1 flex-col gap-0.5">
 					<span class="flex min-w-0 items-center gap-2">
 						{#if i}<StatusIcon cat={i.status.cat} name={i.status.name} />{/if}
@@ -41,7 +53,7 @@
 						<span class="min-w-0 truncate text-text {unread ? 'font-medium' : ''}">{i?.summary ?? ''}</span>
 					</span>
 					<span class="truncate text-[0.75rem] text-text-muted">
-						<span class="text-text">{last.who?.name ?? 'Someone'}</span>
+						{#if !PIPELINE.has(last.kind)}<span class="text-text">{last.who?.name ?? 'Someone'}</span>{/if}
 						{VERB[last.kind]}{last.kind === 'comment' || last.kind === 'mention' ? ':' : ''}
 						{last.text}
 					</span>

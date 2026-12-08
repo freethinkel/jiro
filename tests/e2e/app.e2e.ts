@@ -445,21 +445,89 @@ test('an MR’s pipeline: connect GitLab once, then the issue and its row show i
 	await expect(row(page, 'DEMO-1').locator('[data-pipeline="failed"]')).toBeVisible();
 });
 
-test('Inbox: a popover by Search with others’ comments and changes on my issues, unread until the issue is opened', async ({ page }) => {
-	await fakeJira(page);
+/** Ann comments on the issue now, as Jira would have it: `text`, or a mention of me first. */
+function annComments(jira: Awaited<ReturnType<typeof fakeJira>>, key: string, text: string, mention = false) {
+	const i = jira.issues.find((x) => x.key === key)!;
+	const now = new Date().toISOString();
+	const content = [...(mention ? [{ type: 'mention', attrs: { id: 'me', text: '@Egor Tester' } }] : []), { type: 'text', text }];
+	i.fields.comment.comments.push({ id: `c${Date.now()}`, author: { accountId: 'ann', displayName: 'Ann Lee' }, body: { type: 'doc', version: 1, content: [{ type: 'paragraph', content }] } as never, created: now });
+	i.fields.updated = now;
+}
+
+test('an MR’s running pipeline is asked again till it ends; a failure shows its job and is a line in Inbox', async ({ page }) => {
+	const jira = await fakeJira(page);
+	jira.pipeline = 'running';
+	await page.clock.install();
+	await signIn(page);
+	await row(page, 'DEMO-1').click();
+	await detail(page).getByRole('button', { name: 'Show pipeline: connect GitLab', exact: true }).click();
+	await detail(page).getByLabel('GitLab token').fill('glpat-x');
+	await detail(page).getByRole('button', { name: 'Save', exact: true }).click();
+	await expect(detail(page).locator('[data-pipeline="running"]')).toBeVisible();
+	jira.pipeline = 'failed';
+	await page.clock.fastForward(31_000);
+	await expect(detail(page).locator('[data-pipeline="failed"]')).toBeVisible();
+	await expect(detail(page).getByRole('link', { name: 'unit tests' })).toHaveAttribute('href', /jobs\/9$/);
+	await page.locator('nav').getByRole('button', { name: 'Inbox' }).click();
+	await expect(page.locator('#inbox [data-key="DEMO-1"]')).toContainText('Pipeline failed: unit tests');
+});
+
+test('rows show the pipelines of MRs in a field an opened issue had one in, without being opened', async ({ page }) => {
+	const jira = await fakeJira(page);
+	jira.gitlab = true;
+	await signIn(page);
+	await row(page, 'DEMO-1').click();
+	await expect(detail(page).locator('[data-pipeline="failed"]')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(row(page, 'DEMO-3').locator('[data-pipeline]')).toHaveCount(0);
+	await page.getByRole('button', { name: 'Sync', exact: true }).click();
+	await expect(row(page, 'DEMO-3').locator('[data-pipeline="failed"]')).toBeVisible();
+});
+
+test('Inbox: a popover by Search; what came before its first run is read, what others do after is unread until the issue is opened', async ({ page }) => {
+	const jira = await fakeJira(page);
 	await signIn(page);
 	const bell = page.locator('nav').getByRole('button', { name: 'Inbox' });
 	await bell.click();
-	const line = page.locator('#inbox [data-key="DEMO-1"]');
-	await expect(line).toContainText(/Ann Lee commented:\s+Looks good to me/);
-	await expect(line.locator('[title$="unread"]')).toBeVisible();
+	const old = page.locator('#inbox [data-key="DEMO-1"]');
+	await expect(old).toContainText(/Ann Lee commented:\s+Looks good to me/);
 	await expect(page.locator('#inbox [data-key="DEMO-3"]')).toContainText(/Ann Lee moved it\s+Backlog → Open/);
+	await expect(page.locator('#inbox [title$="unread"]')).toHaveCount(0);
+	await page.keyboard.press('Escape');
 
+	annComments(jira, 'DEMO-2', 'Ship it');
+	await bell.click();
+	const line = page.locator('#inbox [data-key="DEMO-2"]');
+	await expect(line).toContainText(/Ann Lee commented:\s+Ship it/);
+	await expect(line.locator('[title$="unread"]')).toBeVisible();
 	await line.click();
 	await expect(page.locator('#inbox')).toBeHidden();
-	await expect(detail(page)).toContainText('Login button does nothing');
+	await expect(detail(page)).toContainText('Export report as CSV');
 	await bell.click();
 	await expect(line.locator('[title$="unread"]')).toHaveCount(0);
+});
+
+test('a mention while the tab is in the background is a system notification', async ({ page }) => {
+	await page.addInitScript(() => {
+		Object.defineProperty(document, 'hidden', { get: () => true });
+		const w = window as unknown as { notes: string[]; Notification: unknown };
+		w.notes = [];
+		w.Notification = class {
+			static permission = 'granted';
+			onclick = null;
+			constructor(title: string, o: NotificationOptions) {
+				w.notes.push(`${title} | ${o.body}`);
+			}
+			close() {}
+		};
+	});
+	const jira = await fakeJira(page);
+	await signIn(page);
+	annComments(jira, 'DEMO-2', 'Ship it');
+	annComments(jira, 'DEMO-4', 'can you look?', true);
+	await page.locator('nav').getByRole('button', { name: 'Inbox' }).click();
+	await expect(page.locator('#inbox [data-key="DEMO-4"]')).toBeVisible();
+	await expect.poll(() => page.evaluate(() => (window as unknown as { notes: string[] }).notes)).toEqual(['DEMO-4 Upgrade the build | Ann Lee: @Egor Tester can you look?']);
 });
 
 test('@ in a comment: the people the cache knows at once, while Jira’s search is still out', async ({ page }) => {

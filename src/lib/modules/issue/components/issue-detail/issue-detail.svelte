@@ -240,7 +240,7 @@
 		<span class="flex min-w-0 flex-col items-start gap-0.5">
 			<a class="line-clamp-2 break-all text-link hover:underline" href={i.href} target="_blank" rel="noreferrer" title={i.href} onclick={(e) => e.stopPropagation()}>{i.href.replace(/^https?:\/\/(www\.)?/, '')}</a>
 			<!-- a GitLab merge request: its pipeline, asked of GitLab -->
-			{#if mr}<MrStatus url={mr} />{/if}
+			{#if mr}<MrStatus url={mr} issue={issue.key} />{/if}
 		</span>
 	{:else if many}
 		<span class="max-w-full rounded-xl border px-2 text-[0.6875rem] leading-5 break-words text-text-muted">{i.text}</span>
@@ -362,9 +362,10 @@
 		{/if}
 	</div>
 
-	<!-- a grid: the text, then the activity under it, with the properties beside both (wide) or between them (narrow) -->
-	<div class="grid min-h-0 flex-1 content-start overflow-y-auto pb-(--page-bottom) @min-[48rem]:grid-cols-[minmax(0,1fr)_var(--props)] @min-[48rem]:grid-rows-[auto_1fr]" style:--props="{$propsWidth}px">
-		<!-- the text in a readable column, centred in what the properties leave -->
+	<!-- a grid: the text, then the activity under it, with the properties beside both (wide) or between them (narrow).
+	     Wide, as Linear's: the text column stops at a readable width and the pair is centred in the panel -->
+	<div class="grid min-h-0 flex-1 content-start overflow-y-auto pb-(--page-bottom) @min-[48rem]:grid-cols-[minmax(0,51rem)_var(--props)] @min-[48rem]:grid-rows-[auto_1fr] @min-[48rem]:justify-center" style:--props="{$propsWidth}px">
+		<!-- the text in a readable column: 46rem and its padding -->
 		<div class="flex min-w-0 flex-col gap-6 p-5 pt-4 @min-[48rem]:px-10 @min-[48rem]:pt-8 @min-[48rem]:[grid-area:1/1]">
 			<div class="mx-auto flex w-full max-w-[46rem] flex-col gap-2">
 				<!-- a one-line title that wraps: Enter saves instead of breaking the line -->
@@ -433,7 +434,7 @@
 
 		<!-- properties: Jiro's own, then the fields the project actually uses; the rest folded under More. Beside the text when
 		     there is room, else between the text and the comments, never above the title -->
-		<div class="relative px-5 @min-[48rem]:border-l @min-[48rem]:pt-6 @min-[48rem]:pb-3 @min-[48rem]:[grid-area:1/2/3/3]">
+		<div class="relative px-5 @min-[48rem]:pt-6 @min-[48rem]:pb-3 @min-[48rem]:[grid-area:1/2/3/3]">
 			<!-- the column's edge drags only where it is a column -->
 			<Resizer bind:width={$propsWidth} min={220} max={480} initial={PROPS} edge="left" label="Resize properties" class="@max-[48rem]:hidden" />
 			<dl class="mx-auto grid w-full max-w-[46rem] grid-cols-[6.5rem_minmax(0,1fr)] gap-x-2 border-t pt-3 @min-[48rem]:sticky @min-[48rem]:top-0 @min-[48rem]:border-t-0 @min-[48rem]:pt-0">

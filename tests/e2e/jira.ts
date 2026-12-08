@@ -44,7 +44,7 @@ const issue = (n: number, summary: string, status: keyof typeof STATUS, assignee
 		subtasks: [],
 		issuelinks: [],
 		customfield_1: n === 1 ? TEAMS[0] : null,
-		customfield_2: n === 1 ? 'https://gitlab.example.com/acme/app/-/merge_requests/7' : null,
+		customfield_2: n === 1 ? 'https://gitlab.example.com/acme/app/-/merge_requests/7' : n === 3 ? 'https://gitlab.example.com/acme/app/-/merge_requests/8' : null,
 		...extra
 	}
 });
@@ -80,8 +80,9 @@ export async function fakeJira(page: Page) {
 		refuse: null as { status: number; body: unknown } | null,
 		/** No Jira: writes fail as the network does. */
 		offline: false,
-		/** The GitLab token is given: its MR answers, with this pipeline status. */
-		gitlab: null as string | null,
+		/** The GitLab token is given: its MRs answer, their pipeline `pipeline`; a failed one's job is "unit tests". */
+		gitlab: false,
+		pipeline: 'failed',
 		/** The fields pinned in Jira's issue view, per project key: its preference, a JSON list as text. */
 		pinned: {} as Record<string, string[]>
 	};
@@ -94,9 +95,10 @@ export async function fakeJira(page: Page) {
 	// GitLab through Jiro's proxy: no token until one is given, then DEMO-1's MR with its pipeline
 	await page.route('**/api/gitlab/**', (route) => {
 		const req = route.request();
-		if (req.url().endsWith('/api/gitlab/token')) return (jira.gitlab = 'failed'), json(route, {});
+		if (req.url().endsWith('/api/gitlab/token')) return (jira.gitlab = true), json(route, {});
 		if (!jira.gitlab) return json(route, { error: 'No GitLab token for gitlab.example.com', token: false }, 401);
-		return json(route, { state: 'opened', title: 'Fix login', head_pipeline: { status: jira.gitlab, web_url: 'https://gitlab.example.com/acme/app/-/pipelines/1' } });
+		if (req.url().includes('/jobs')) return json(route, [{ name: 'unit tests', web_url: 'https://gitlab.example.com/acme/app/-/jobs/9' }]);
+		return json(route, { state: 'opened', title: 'Fix login', head_pipeline: { id: 1, project_id: 3, status: jira.pipeline, web_url: 'https://gitlab.example.com/acme/app/-/pipelines/1' } });
 	});
 
 	await page.route('**/api/jira/**', async (route) => {

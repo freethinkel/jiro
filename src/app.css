@@ -28,6 +28,8 @@
 	--warning: light-dark(#d9822b, #f2994a);
 	--success: #4cb782;
 	--danger: #eb5757;
+	/* a merged MR: violet, as GitLab and GitHub have it */
+	--merged: light-dark(#7c3aed, rgb(196 181 253 / 0.9));
 	--hover: light-dark(#eff0f3, #1c1d1f);
 	--selected: light-dark(#e7e8ee, #232427);
 	--border: light-dark(#e4e5e9, #23252a);
@@ -94,6 +96,7 @@
 	--color-warning: var(--warning);
 	--color-success: var(--success);
 	--color-danger: var(--danger);
+	--color-merged: var(--merged);
 	--color-hover: var(--hover);
 	--color-selected: var(--selected);
 	--color-border: var(--border);

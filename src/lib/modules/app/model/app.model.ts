@@ -6,7 +6,7 @@ import { kept } from '#lib/shared/helpers/ui.ts';
 import { accounts, me } from '#lib/modules/session/model/session.model.ts';
 import { fieldMeta, issues, restoreEditable, seen } from '#lib/modules/issue/model/issue.model.ts';
 import { queue } from '#lib/modules/issue/model/queue.model.ts';
-import { boards, custom, filters, lists, type List } from '#lib/modules/views/model/views.model.ts';
+import { boards, custom, filters, inboxSince, lists, type List } from '#lib/modules/views/model/views.model.ts';
 
 /** The cache is read: the page can render. */
 export const ready = atom(false);
@@ -39,6 +39,9 @@ export async function load() {
 	fieldMeta.set((current && kv.fields) || {});
 	restoreEditable((current && kv.editmeta) || {});
 	seen.set(kv.seen ?? {});
+	// Inbox's first run here: what came before it is read
+	inboxSince.set(kv.inboxSince ?? Date.now());
+	if (shown && !kv.inboxSince) db.set('inboxSince', inboxSince.get());
 	queue.set(kv.queue ?? []);
 	lists.set(current ? l : {});
 	// an issue in no list, never looked at and with nothing to send (moved out of every view, deleted) is let go
