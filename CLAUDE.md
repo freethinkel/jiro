@@ -64,6 +64,10 @@ tests/e2e/        # Playwright against the fake Jira in tests/e2e/jira.ts
 
 - Text and control sizes are tokens in `src/app.css` that grow to iOS sizes on a phone: `text-ui|small|tiny|control`,
   `h-|size-|min-h-control|row|chip`. Use them instead of `text-[…rem]` or a `max-md:` size of a component's own.
+- All sizes in `rem`, never `px`: `:root { font-size: 16px }` in `app.css` is the one knob that scales the whole UI
+  (8px → `0.5rem`). Panel widths too (`Resizer` works in rem; `rem()` in `shared/helpers/ui.ts` gives 1rem in px).
+  Stay in `px`: hairline borders and outlines (`1px`, `2px`), breakpoints, what measures the screen or a device
+  (safe areas, Safari's toolbar, the 16px under which iOS zooms into a field) and coordinates from the DOM.
 
 ## Checks
 

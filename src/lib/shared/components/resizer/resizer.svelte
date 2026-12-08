@@ -1,4 +1,7 @@
 <script lang="ts">
+	import { rem } from '#lib/shared/helpers/ui.ts';
+
+	/** Widths in rem, so a panel scales with the root font-size like the rest; the pointer moves in px. */
 	let {
 		width = $bindable(),
 		min,
@@ -19,24 +22,24 @@
 		class?: string;
 	} = $props();
 
-	let from = $state<{ x: number; w: number } | null>(null);
-	const clamp = (w: number) => Math.round(Math.min(max, Math.max(min, w)));
+	let from = $state<{ x: number; w: number; px: number } | null>(null);
+	const clamp = (w: number) => Math.round(Math.min(max, Math.max(min, w)) * 16) / 16;
 	const set = (w: number) => (width = clamp(w));
 
 	function down(e: PointerEvent) {
 		if (e.button) return;
 		e.preventDefault(); // no text selection while dragging
 		(e.currentTarget as Element).setPointerCapture(e.pointerId);
-		from = { x: e.clientX, w: width };
+		from = { x: e.clientX, w: width, px: rem() };
 	}
 	function move(e: PointerEvent) {
 		if (!from) return;
-		const d = e.clientX - from.x;
+		const d = (e.clientX - from.x) / from.px;
 		width = clamp(from.w + (edge === 'right' ? d : -d));
 	}
 	const up = () => (from = null);
 	function key(e: KeyboardEvent) {
-		const by = e.key === 'ArrowRight' ? 16 : e.key === 'ArrowLeft' ? -16 : 0;
+		const by = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
 		if (!by) return;
 		e.preventDefault();
 		set(width + (edge === 'right' ? by : -by));

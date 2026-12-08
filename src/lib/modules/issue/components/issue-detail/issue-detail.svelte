@@ -2,9 +2,9 @@
 	import UsersRound from '@lucide/svelte/icons/users-round';
 	import { kept } from '#lib/shared/helpers/ui.ts';
 
-	const PROPS = 288;
-	/** The properties column's width, dragged by its edge. */
-	const propsWidth = kept('width.props', PROPS);
+	const PROPS = 18;
+	/** The properties column's width in rem, dragged by its edge. */
+	const propsWidth = kept('rem.props', PROPS);
 	/** Comments alone, or Activity: the changes among them. */
 	const feed = kept<'comments' | 'activity'>('feed', 'comments');
 	/** Fields kept among the shown ones whatever the project's stats say, by field id (Jira's are the same in every project). */
@@ -403,7 +403,7 @@
 
 	<!-- a grid: the text, then the activity under it, with the properties beside both (wide) or between them (narrow).
 	     Wide, as Linear's: the text column stops at a readable width and the pair is centred in the panel -->
-	<div class="grid min-h-0 flex-1 content-start overflow-y-auto pb-(--page-bottom) @min-[48rem]:grid-cols-[minmax(0,51rem)_var(--props)] @min-[48rem]:grid-rows-[auto_1fr] @min-[48rem]:justify-center" style:--props="{$propsWidth}px">
+	<div class="grid min-h-0 flex-1 content-start overflow-y-auto pb-(--page-bottom) @min-[48rem]:grid-cols-[minmax(0,51rem)_var(--props)] @min-[48rem]:grid-rows-[auto_1fr] @min-[48rem]:justify-center" style:--props="{$propsWidth}rem">
 		<!-- the text in a readable column: 46rem and its padding -->
 		<div class="flex min-w-0 flex-col gap-6 p-5 pt-4 @min-[48rem]:px-10 @min-[48rem]:pt-8 @min-[48rem]:[grid-area:1/1]">
 			<div class="mx-auto flex w-full max-w-[46rem] flex-col gap-2">
@@ -475,7 +475,7 @@
 		     there is room, else between the text and the comments, never above the title -->
 		<div class="relative px-5 @min-[48rem]:pt-6 @min-[48rem]:pb-3 @min-[48rem]:[grid-area:1/2/3/3]">
 			<!-- the column's edge drags only where it is a column -->
-			<Resizer bind:width={$propsWidth} min={220} max={480} initial={PROPS} edge="left" label="Resize properties" class="@max-[48rem]:hidden" />
+			<Resizer bind:width={$propsWidth} min={13.75} max={30} initial={PROPS} edge="left" label="Resize properties" class="@max-[48rem]:hidden" />
 			<dl class="mx-auto grid w-full max-w-[46rem] grid-cols-[6.5rem_minmax(0,1fr)] gap-x-2 border-t pt-3 @min-[48rem]:sticky @min-[48rem]:top-0 @min-[48rem]:border-t-0 @min-[48rem]:pt-0">
 				{@render prop('Status')}
 				<dd class="flex h-row min-w-0 items-center">
@@ -570,10 +570,10 @@
 									</div>
 								</form>
 							{:else if typeof c.body === 'string' || !c.body}
-								<div class="tiptap comment">{@html wiki(text(c.body))}</div>
+								<div class="tiptap">{@html wiki(text(c.body))}</div>
 							{:else}
 								<!-- generateHTML escapes text, and adf.ts keeps only http(s) and mailto links -->
-								<div class="tiptap comment">{@html html(c.body, issue.attachments)}</div>
+								<div class="tiptap">{@html html(c.body, issue.attachments)}</div>
 							{/if}
 						</article>
 					{:else if e.change}

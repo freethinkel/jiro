@@ -87,7 +87,7 @@
 <!-- a modal <dialog>: Esc and the page's own keys stay out while it is open -->
 <dialog
 	bind:this={dialog}
-	class="m-auto mt-[12vh] max-h-[min(32rem,76vh)] w-[640px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-xl border bg-card p-0 open:flex text-text shadow-2xl backdrop:bg-black/30"
+	class="m-auto mt-[12vh] max-h-[min(32rem,76vh)] w-160 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-xl border bg-card p-0 open:flex text-text shadow-2xl backdrop:bg-black/30"
 	onclose={onclose}
 	onclick={(e) => e.target === dialog && dialog?.close()}
 >

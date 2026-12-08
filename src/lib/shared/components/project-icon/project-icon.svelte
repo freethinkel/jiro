@@ -9,7 +9,7 @@
 </script>
 
 {#if src && !broken}
-	<img class="size-4 shrink-0 rounded-[3px]" {src} alt="" loading="lazy" onerror={() => (broken = true)} />
+	<img class="size-4 shrink-0 rounded-[0.1875rem]" {src} alt="" loading="lazy" onerror={() => (broken = true)} />
 {:else}
-	<span class="mx-[3px] size-2.5 shrink-0 rounded-sm" style:background-color={color(name)}></span>
+	<span class="mx-[0.1875rem] size-2.5 shrink-0 rounded-sm" style:background-color={color(name)}></span>
 {/if}

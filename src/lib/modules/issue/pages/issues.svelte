@@ -1,11 +1,11 @@
 <script lang="ts" module>
-	import { kept } from '#lib/shared/helpers/ui.ts';
+	import { kept, rem } from '#lib/shared/helpers/ui.ts';
 
-	// the panels' widths, dragged by their edges
-	const SIDEBAR = 224;
-	const PEEK = 460;
-	const sideWidth = kept('width.sidebar', SIDEBAR);
-	const peekWidth = kept('width.peek', PEEK);
+	// the panels' widths in rem, dragged by their edges
+	const SIDEBAR = 14;
+	const PEEK = 28.75;
+	const sideWidth = kept('rem.sidebar', SIDEBAR);
+	const peekWidth = kept('rem.peek', PEEK);
 </script>
 
 <script lang="ts">
@@ -95,7 +95,8 @@
 
 	// the list keeps at least 360 px beside a quick look
 	let vw = $state(innerWidth);
-	const peekMax = $derived(Math.max(360, vw - $sideWidth - 8 - 360));
+	// the list keeps 22.5rem beside the panel
+	const peekMax = $derived(Math.max(22.5, vw / rem() - $sideWidth - 0.5 - 22.5));
 
 	let notice = $state<{ text: string; ok?: boolean } | null>(null);
 	let noticeTimer: ReturnType<typeof setTimeout>;
@@ -335,9 +336,9 @@
 		{#if !narrow || drawer}
 			<!-- narrow screens: the sidebar slides over the page -->
 			{#if narrow}<button class="absolute inset-0 z-20 bg-black/40" aria-label="Close menu" onclick={() => (drawer = false)}></button>{/if}
-			<div class="shrink-0 {narrow ? 'absolute inset-y-0 left-0 z-30 w-[min(18rem,85vw)] bg-sidebar shadow-2xl safe-top' : 'relative'}" style:width={narrow ? undefined : `${$sideWidth}px`}>
+			<div class="shrink-0 {narrow ? 'absolute inset-y-0 left-0 z-30 w-[min(18rem,85vw)] bg-sidebar shadow-2xl safe-top' : 'relative'}" style:width={narrow ? undefined : `${$sideWidth}rem`}>
 				<Sidebar current={view.id} onpick={(id) => ((drawer = false), (peek = null), go(id, null))} onissue={(k) => ((drawer = false), openIssue(k))} onsearch={() => ((drawer = false), (palette = true))} onnew={() => ((drawer = false), (creating = true))} onsignout={signOut} />
-				{#if !narrow}<Resizer bind:width={$sideWidth} min={180} max={400} initial={SIDEBAR} edge="right" label="Resize sidebar" />{/if}
+				{#if !narrow}<Resizer bind:width={$sideWidth} min={11.25} max={25} initial={SIDEBAR} edge="right" label="Resize sidebar" />{/if}
 			</div>
 		{/if}
 
@@ -457,8 +458,8 @@
 
 			{#if peeked}
 				<!-- Space: a quick look beside the list -->
-				<div class="flex {narrow ? 'absolute inset-0 z-10 w-full bg-surface safe-top' : 'relative shrink-0 border-l'}" style:width={narrow ? undefined : `${Math.min($peekWidth, peekMax)}px`}>
-					{#if !narrow}<Resizer bind:width={$peekWidth} min={360} max={peekMax} initial={PEEK} edge="left" label="Resize issue panel" />{/if}
+				<div class="flex {narrow ? 'absolute inset-0 z-10 w-full bg-surface safe-top' : 'relative shrink-0 border-l'}" style:width={narrow ? undefined : `${Math.min($peekWidth, peekMax)}rem`}>
+					{#if !narrow}<Resizer bind:width={$peekWidth} min={22.5} max={peekMax} initial={PEEK} edge="left" label="Resize issue panel" />{/if}
 					{#key peeked.key}
 						{#await import('#lib/modules/issue/components/issue-detail/issue-detail.svelte') then { default: IssueDetail }}
 							<IssueDetail issue={peeked} onclose={() => (peek = null)} onopen={openIssue} onstatus={pickStatus} onerror={report} />

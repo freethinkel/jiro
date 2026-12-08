@@ -28,6 +28,9 @@ try {
 /** A viewer's UI choice, kept in this browser as JSON under `jiro.<key>` and the same in every tab of it. */
 export const kept = <T>(key: string, initial: T) => persistentJSON<T>(`jiro.${key}`, initial);
 
+/** 1rem in px: the root font-size, the UI's scale (app.css). */
+export const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+
 /** A Jira URL under the site's /rest/ as the proxy's path, for an <img>; null for anything else (Server's /secure/ avatars). */
 export const proxied = (url: string | undefined, site: string | undefined) =>
 	url && site && url.startsWith(`${site}/rest/`) ? rest(url.slice(site.length + 6)) : null;

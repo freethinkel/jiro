@@ -103,7 +103,7 @@
 		{#snippet icon(v: Look)}
 			{#if v.project}<ProjectIcon name={v.project.name} avatar={v.project.avatar} />
 			{:else if v.cat}<StatusIcon cat={v.cat} />
-			{:else if 'user' in v}<Avatar user={v.user ?? null} class="size-4 text-[7px]" />
+			{:else if 'user' in v}<Avatar user={v.user ?? null} class="size-4 text-[0.4375rem]" />
 			{:else if v.label}<span class="grid size-4 shrink-0 place-items-center"><span class="size-2 rounded-full" style:background={color(v.label)}></span></span>
 			{:else if v.icon}<JiraIcon url={v.icon} title="" />{/if}
 		{/snippet}

@@ -387,7 +387,7 @@ test('the sidebar drags wider, no narrower than its least, is kept on reload and
 	await fakeJira(other);
 	await other.goto('/');
 	const otherEdge = other.getByRole('separator', { name: 'Resize sidebar' });
-	await expect(otherEdge).toHaveAttribute('aria-valuenow', '224');
+	await expect(otherEdge).toHaveAttribute('aria-valuenow', '14');
 	const drag = async (by: number) => {
 		const b = (await edge.boundingBox())!;
 		await page.mouse.move(b.x + b.width / 2, b.y + 200);
@@ -395,16 +395,16 @@ test('the sidebar drags wider, no narrower than its least, is kept on reload and
 		await page.mouse.move(b.x + b.width / 2 + by, b.y + 200, { steps: 5 });
 		await page.mouse.up();
 	};
-	await expect(edge).toHaveAttribute('aria-valuenow', '224');
+	await expect(edge).toHaveAttribute('aria-valuenow', '14');
 	await drag(60);
-	await expect(edge).toHaveAttribute('aria-valuenow', '284');
-	await expect(otherEdge).toHaveAttribute('aria-valuenow', '284');
+	await expect(edge).toHaveAttribute('aria-valuenow', '17.75');
+	await expect(otherEdge).toHaveAttribute('aria-valuenow', '17.75');
 	await page.reload();
-	await expect(edge).toHaveAttribute('aria-valuenow', '284');
+	await expect(edge).toHaveAttribute('aria-valuenow', '17.75');
 	await drag(-300);
-	await expect(edge).toHaveAttribute('aria-valuenow', '180');
+	await expect(edge).toHaveAttribute('aria-valuenow', '11.25');
 	await edge.dblclick();
-	await expect(edge).toHaveAttribute('aria-valuenow', '224');
+	await expect(edge).toHaveAttribute('aria-valuenow', '14');
 });
 
 test('Search: words or JQL, then saved as a view', async ({ page }) => {
