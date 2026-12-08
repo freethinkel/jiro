@@ -56,7 +56,7 @@
 	const fresh = (id: string) => listed($issues, $lists, id).filter((i) => unread($seen, i)).length;
 	const ICONS: Record<string, typeof Inbox> = { mine: Inbox, reported: PenLine, recent: Clock };
 	// the views a shade quieter than the page, the current one full strength: the sidebar doesn't compete with the list
-	const item = (on: boolean) => `group flex h-control w-full items-center gap-2 rounded-md px-2 text-left max-md:gap-3 ${on ? 'bg-selected text-text' : 'text-text-muted hover:bg-hover hover:text-text'}`;
+	const item = (on: boolean) => `group flex h-control w-full items-center gap-2 rounded-md px-2 text-left max-md:gap-3 max-md:px-3 ${on ? "bg-selected text-text" : "text-text-muted max-md:text-text hover:bg-hover hover:text-text"}`;
 	// the site's first label names the workspace, as Atlassian does: acme.atlassian.net is "acme"
 	const host = (site: string) => new URL(site).hostname.split('.')[0];
 	const workspace = $derived($me ? host($me.site) : '');
@@ -70,7 +70,7 @@
 {#snippet entry(v: View, Icon?: typeof Inbox)}
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 	<div class={item(current === v.id)} role="button" tabindex="0" onclick={() => onpick(v.id)} onkeydown={(e) => e.key === 'Enter' && onpick(v.id)}>
-		{#if Icon}<Icon class="size-icon shrink-0 text-text-muted" />{:else if v.id.startsWith('p-')}<ProjectIcon name={v.name} avatar={v.avatar} />{:else if v.board}<Kanban class="size-icon shrink-0 text-text-muted" />{:else}<Filter class="size-icon shrink-0 text-text-muted" />{/if}
+		{#if Icon}<Icon class="size-icon shrink-0 text-text-muted" />{:else if v.id.startsWith('p-')}<span class="grid size-icon shrink-0 place-items-center"><ProjectIcon name={v.name} avatar={v.avatar} /></span>{:else if v.board}<Kanban class="size-icon shrink-0 text-text-muted" />{:else}<Filter class="size-icon shrink-0 text-text-muted" />{/if}
 		<span class="flex-1 truncate">{v.name}</span>
 		{#if fresh(v.id)}<span class="text-tiny font-medium text-accent tabular-nums" title="Updated since you looked">{fresh(v.id)}</span>{/if}
 		{#if v.custom}
@@ -81,7 +81,7 @@
 
 <!-- a section's heading folds it, Linear's way: the name and a small triangle -->
 {#snippet section(name: string, views: readonly View[], add?: () => void)}
-	<div class="group/s mt-4 mb-0.5 flex h-6 items-center px-2 text-small font-medium text-text-faint max-md:h-8">
+	<div class="group/s mt-4 mb-0.5 flex h-6 items-center px-2 max-md:px-3 text-small font-medium text-text-faint max-md:h-8">
 		<button class="flex items-center gap-1.5 rounded hover:text-text-muted" aria-expanded={!$closed[name]} onclick={() => toggle(name)}>
 			{name}<Triangle class="size-1.5 fill-current transition-transform {$closed[name] ? 'rotate-90' : 'rotate-180'}" />
 		</button>
@@ -97,7 +97,7 @@
 	<!-- the head stays while the views scroll under it -->
 	<div class="sticky top-0 z-10 flex h-12 shrink-0 items-center gap-1 bg-sidebar [anchor-name:--sidebar-head]">
 		<button class="flex h-8 min-w-0 items-center gap-2 rounded-md px-2 hover:bg-hover [anchor-name:--workspace]" popovertarget="workspace" title={$offline ? `Offline, showing the cache: ${$error}` : $error ? `Jira refused: ${$error}` : $me?.site}>
-			<span class="relative grid size-5 shrink-0 place-items-center rounded-md bg-accent text-tiny font-semibold text-on-accent uppercase">
+			<span class="relative grid size-5 shrink-0 place-items-center rounded-md bg-accent max-md:rounded-sm text-tiny font-semibold text-on-accent uppercase">
 				{workspace[0]}
 				<!-- red: no Jira, the cache only; amber: Jira answered with an error -->
 				<span data-status class="absolute -right-1 -bottom-1 size-2.5 rounded-full border-2 border-sidebar {$offline ? 'bg-danger' : $error ? 'bg-warning' : 'bg-success'}"></span>
@@ -148,7 +148,7 @@
 
 	{@render section('Views', $custom, newView)}
 	{#if !$custom.length && !$closed.Views}
-		<button class="flex h-control items-center gap-2 rounded-md px-2 text-text-faint hover:bg-hover hover:text-text" onclick={newView}><Plus class="size-icon" />New view</button>
+		<button class="flex h-control items-center gap-2 rounded-md px-2 text-text-faint hover:bg-hover hover:text-text max-md:gap-3 max-md:px-3" onclick={newView}><Plus class="size-icon" />New view</button>
 	{/if}
 	{#if $filters.length}{@render section('Filters', $filters)}{/if}
 	{#if $boards.length}{@render section('Boards', $boards)}{/if}

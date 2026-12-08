@@ -28,6 +28,7 @@
 	import { FilterPicker } from '#lib/modules/views/components/filter-picker/index.ts';
 	import { SearchFields } from '#lib/modules/views/components/search-fields/index.ts';
 	import { Sidebar } from '#lib/modules/views/components/sidebar/index.ts';
+	import { TabBar } from '#lib/modules/views/components/tab-bar/index.ts';
 	import { StatusIcon } from '#lib/modules/issue/components/status-icon/index.ts';
 	import { columns, group } from '#lib/modules/issue/model/grouping.ts';
 	import { people, UNASSIGNED } from '#lib/shared/helpers/people.ts';
@@ -370,9 +371,11 @@
 						</div>
 					{/if}
 				{:else}
-					<header class="flex h-11 shrink-0 items-center gap-1 px-3">
-						{#if narrow}<button class="grid size-8 place-items-center max-md:size-control rounded-md text-text-faint hover:bg-hover hover:text-text" aria-label="Menu" onclick={() => (drawer = true)}><Menu class="size-icon" /></button>{/if}
+					<!-- a phone's is Linear's iOS one: round glass buttons on top, the name large under them -->
+					<header class="flex h-11 shrink-0 items-center gap-1 px-3 max-md:h-auto max-md:flex-wrap max-md:gap-y-3 max-md:px-5 max-md:pt-1 max-md:pb-2">
+						{#if narrow}<button class="grid size-8 place-items-center max-md:size-control rounded-md text-text-faint hover:bg-hover hover:text-text max-md:glass max-md:rounded-full max-md:text-text" aria-label="Menu" onclick={() => (drawer = true)}><Menu class="size-icon" /></button>{/if}
 						<!-- the name gets the width; everything right of it stays small -->
+						<div class="flex min-w-0 flex-1 items-center gap-1 max-md:order-last max-md:basis-full">
 						{#if view.id === 'search'}
 							<!-- Search: text or JQL, asked of Jira on Enter -->
 							<form class="flex h-control min-w-0 flex-1 items-center gap-1.5 rounded-md border bg-card px-2 ring-within" onsubmit={(e) => (e.preventDefault(), searchFor(new FormData(e.currentTarget).get('q') as string))}>
@@ -391,10 +394,10 @@
 								{/if}
 							{/if}
 						{:else}
-							<h1 class="min-w-0 truncate font-medium text-text">{view.name}</h1>
+							<h1 class="min-w-0 truncate text-title font-medium text-text max-md:font-bold">{view.name}</h1>
 						{/if}
 						<!-- Search: what it found, said so; nothing before it was asked -->
-						{#if view.id !== 'search' || view.jql}<span class="shrink-0 text-small text-text-faint tabular-nums">{shown.length}{view.id === 'search' ? ' found' : ''}</span>{/if}
+						{#if view.id !== 'search' || view.jql}<span class="shrink-0 text-small text-text-faint tabular-nums max-md:text-title">{shown.length}{view.id === 'search' ? ' found' : ''}</span>{/if}
 						<button
 							class="grid size-6 shrink-0 max-md:size-control place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text"
 							aria-label="Sync"
@@ -402,7 +405,7 @@
 							onclick={() => sync(view, true)}
 						>
 							<!-- Jira's state is the dot by the workspace, top left -->
-							<RefreshCw class="size-3 {busy ? 'animate-spin' : ''}" />
+							<RefreshCw class="size-3 max-md:size-icon-sm {busy ? 'animate-spin' : ''}" />
 						</button>
 						{#if $queue.length}
 							<!-- changes made with no Jira to tell: sent when it answers -->
@@ -410,9 +413,11 @@
 								{$queue.length} unsent
 							</button>
 						{/if}
+						</div>
+						<!-- one glass pill on a phone, as Linear's + and ⋯ -->
+						<div class="flex shrink-0 items-center gap-1 max-md:ml-auto max-md:glass max-md:gap-0 max-md:rounded-full max-md:*:rounded-full max-md:*:text-text">
 						<!-- Search filters in Jira, with its fields below: no filtering of its own here -->
 						{#if view.id !== 'search'}
-						<span class="flex-1"></span>
 						<!-- the search folds to an icon until it is used -->
 						<label class="group flex h-control w-7 shrink-0 max-md:min-w-control max-md:px-3 items-center gap-1.5 rounded-md px-2 text-text-faint transition-[width] focus-within:w-44 focus-within:border focus-within:bg-card ring-within has-[input:not(:placeholder-shown)]:w-44 has-[input:not(:placeholder-shown)]:border hover:bg-hover max-md:focus-within:w-36" title="Search (/)">
 							<Search class="size-icon-sm shrink-0" />
@@ -436,6 +441,7 @@
 						<button class="grid size-control shrink-0 place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text" aria-label="Display" title="Display" onclick={(e) => (displayMenu = toggleFrom(displayMenu, e))}>
 							<SlidersHorizontal class="size-icon" />
 						</button>
+						</div>
 					</header>
 					{#if view.id === 'search'}<SearchFields jql={view.jql} />{/if}
 					{#if !view.jql && !view.board}
@@ -455,6 +461,7 @@
 					{/if}
 				{/if}
 			</main>
+			{#if narrow && !key && !peeked && !drawer}<TabBar current={view.id} onpick={(id) => go(id, null)} onissue={openIssue} onnew={() => (creating = true)} />{/if}
 
 			{#if peeked}
 				<!-- Space: a quick look beside the list -->

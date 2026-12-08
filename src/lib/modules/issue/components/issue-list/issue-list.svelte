@@ -39,14 +39,14 @@
 <!-- a container: with the issue panel open the rows drop their labels and status names before the title gives way -->
 <!-- one surface, as in Linear: a tinted band heads each group, the rows are told apart by air, not lines -->
 <div class="@container flex min-h-0 flex-1 flex-col">
-	<div class="flex flex-1 flex-col overflow-y-auto px-1.5 pb-[calc(0.75rem+var(--page-bottom))]">
+	<div class="flex flex-1 flex-col overflow-y-auto px-1.5 pb-[calc(0.75rem+var(--page-bottom)+var(--tab-bar))]">
 		{#each groups as g (g.id)}
 			<!-- overflow-clip, not hidden: the heading stays sticky against the scroller -->
 			<section class="shrink-0 overflow-clip">
 				<!-- the band is opaque (hover over surface), so rows scroll under it unseen -->
 				<!-- the chevron always shows, open or folded: a touch screen has no hover to reveal it -->
-				<button class="group sticky top-0 z-[1] mt-1.5 flex h-9 w-full items-center gap-2 rounded-md bg-[color-mix(in_srgb,var(--hover)_80%,var(--surface))] pl-2.5 text-left text-text" aria-expanded={!collapsed[g.id]} onclick={() => (collapsed[g.id] = !collapsed[g.id])}>
-					<ChevronRight class="size-3.5 text-text-faint transition {collapsed[g.id] ? '' : 'rotate-90'}" />
+				<button class="group sticky top-0 z-[1] mt-1.5 flex h-9 max-md:mt-3 max-md:px-3.5 max-md:text-small max-md:font-semibold w-full items-center gap-2 rounded-md bg-[color-mix(in_srgb,var(--hover)_80%,var(--surface))] pl-2.5 text-left text-text max-md:bg-surface max-md:text-text-muted" aria-expanded={!collapsed[g.id]} onclick={() => (collapsed[g.id] = !collapsed[g.id])}>
+					<ChevronRight class="size-3.5 text-text-faint transition max-md:order-last {collapsed[g.id] ? '' : 'rotate-90'}" />
 					{#if g.cat}<StatusIcon cat={g.cat} />{:else if g.issues[0]?.assignee && g.id === g.issues[0].assignee.id}<Avatar user={g.issues[0].assignee} />{/if}
 					<span class="font-medium">{g.label}</span>
 					<span class="text-text-faint tabular-nums">{g.issues.length}</span>
@@ -54,7 +54,7 @@
 				{#if !collapsed[g.id]}
 					{#each g.issues as i (i.key)}
 						<button
-							class="flex h-9 w-full items-center gap-3 rounded-md pr-3 pl-4 [contain-intrinsic-size:auto_2.25rem] [content-visibility:auto] text-left max-md:h-12 {selected === i.key ? 'bg-accent-tint' : 'mouse-hover:bg-hover'}"
+							class="flex h-9 w-full items-center gap-3 rounded-md pr-3 pl-4 max-md:px-3.5 [contain-intrinsic-size:auto_2.25rem] [content-visibility:auto] text-left max-md:h-12 {selected === i.key ? 'bg-accent-tint' : 'mouse-hover:bg-hover'}"
 							data-key={i.key}
 							onclick={(e) => click(e, i)}
 						>
