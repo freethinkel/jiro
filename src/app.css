@@ -1,0 +1,94 @@
+@import 'tailwindcss';
+
+/* makiba's look, after Linear's app: near-neutral greys, one indigo accent, thin borders. */
+:root {
+	color-scheme: light dark;
+	--surface: #fcfcfd;
+	--sidebar: #f4f5f8;
+	--card: #ffffff;
+	--text: #1b1c1f;
+	--text-muted: #6b6f76;
+	--text-faint: #9a9ea6;
+	--accent: #5e6ad2;
+	--accent-tint: rgb(94 106 210 / 0.1);
+	--warning: #d9822b;
+	--success: #4cb782;
+	--danger: #eb5757;
+	--hover: #eff0f3;
+	--selected: #e7e8ee;
+	--border: #e4e5e9;
+	--st-new: #9a9ea6;
+	--st-progress: #f2c94c;
+	--st-done: #5e6ad2;
+}
+
+@media (prefers-color-scheme: dark) {
+	:root {
+		--surface: #0f1011;
+		--sidebar: #090a0b;
+		--card: #161718;
+		--text: #f7f8f8;
+		--text-muted: #8a8f98;
+		--text-faint: #62666d;
+		--accent-tint: rgb(94 106 210 / 0.16);
+		--warning: #f2994a;
+		--hover: #1c1d1f;
+		--selected: #232427;
+		--border: #23252a;
+		--st-new: #8a8f98;
+	}
+}
+
+@theme inline {
+	--color-surface: var(--surface);
+	--color-sidebar: var(--sidebar);
+	--color-card: var(--card);
+	--color-text: var(--text);
+	--color-text-muted: var(--text-muted);
+	--color-text-faint: var(--text-faint);
+	--color-accent: var(--accent);
+	--color-accent-tint: var(--accent-tint);
+	--color-warning: var(--warning);
+	--color-success: var(--success);
+	--color-danger: var(--danger);
+	--color-hover: var(--hover);
+	--color-selected: var(--selected);
+	--color-border: var(--border);
+	--font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+	--font-weight-medium: 510;
+	--font-weight-semibold: 590;
+	--font-weight-bold: 680;
+}
+
+@layer base {
+	html,
+	body {
+		height: 100%;
+		overscroll-behavior: none;
+	}
+	body {
+		@apply bg-surface font-sans text-[13px] text-text antialiased;
+		font-feature-settings: 'cv01', 'ss03';
+		font-optical-sizing: auto;
+	}
+	* {
+		border-color: var(--border);
+	}
+	h1,
+	h2,
+	h3 {
+		letter-spacing: -0.01em;
+	}
+	/* iOS zooms into a field under 16px on focus */
+	@media (max-width: 767px) {
+		input,
+		textarea,
+		select {
+			font-size: 16px;
+		}
+	}
+	:focus-visible {
+		outline: 1px solid var(--accent);
+		outline-offset: -1px;
+	}
+}

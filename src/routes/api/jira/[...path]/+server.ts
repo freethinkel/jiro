@@ -1,0 +1,51 @@
+import { json } from '@sveltejs/kit';
+import { JIRO_READONLY } from '$app/env/private';
+import { authorization, read } from '#lib/server/session.ts';
+import type { RequestHandler } from './$types';
+
+// searching is a POST that only reads
+const SEARCH = /^api\/[23]\/search(\/jql)?$/;
+
+/**
+ * /api/jira/<path> → <site>/rest/<path> with the session's credentials. Browsers can't call Jira themselves (no CORS),
+ * so this is the whole backend; the site is the session's, never the caller's.
+ */
+const proxy: RequestHandler = async ({ params, url, request, cookies }) => {
+	const s = read(cookies);
+	if (!s) return json({ error: 'Not signed in' }, { status: 401 });
+	// JIRO_READONLY=1 (.env in development, against a real Jira): nothing but reads reaches it
+	if (JIRO_READONLY && request.method !== 'GET' && !SEARCH.test(params.path)) {
+		return json({ error: 'Read-only (JIRO_READONLY): nothing was sent to Jira' }, { status: 403 });
+	}
+	const body = request.method === 'GET' ? undefined : await request.text();
+	try {
+		const res = await fetch(`${s.site}/rest/${params.path}${url.search}`, {
+			method: request.method,
+			headers: {
+				Authorization: authorization(s),
+				Accept: request.headers.get('Accept') ?? 'application/json',
+				// a video seeks by ranges
+				...(request.headers.has('Range') ? { Range: request.headers.get('Range')! } : {}),
+				...(body ? { 'Content-Type': 'application/json' } : {}),
+				// Jira's XSRF check refuses API writes without it
+				'X-Atlassian-Token': 'no-check'
+			},
+			body
+		});
+		const type = res.headers.get('Content-Type') ?? 'application/json';
+		const headers = new Headers({
+			'Content-Type': type,
+			// data is IndexedDB's to keep; files (attachments, avatars, icons) never change under their URL: kept a day
+			'Cache-Control': res.ok && !type.includes('json') ? 'private, max-age=86400' : 'no-store'
+		});
+		for (const h of ['Content-Length', 'Content-Range', 'Accept-Ranges']) if (res.headers.has(h)) headers.set(h, res.headers.get(h)!);
+		return new Response(res.body, { status: res.status, headers });
+	} catch {
+		return json({ error: `Can’t reach ${s.site}` }, { status: 502 });
+	}
+};
+
+export const GET = proxy;
+export const POST = proxy;
+export const PUT = proxy;
+export const DELETE = proxy;

@@ -1,0 +1,128 @@
+<script lang="ts" module>
+	import { Editor, generateHTML } from '@tiptap/core';
+	import type { SuggestionProps } from '@tiptap/suggestion';
+	import { toPm, type Adf, type File, type Pm } from '#lib/adf.ts';
+	import { extensions, type Person } from './schema.ts';
+	import './editor.css';
+
+	const SCHEMA = extensions();
+
+	/** A comment to show, not edit; `files`: the issue's attachments its media show. */
+	export const html = (adf: Adf | null, files?: File[]) => generateHTML(toPm(adf, files), SCHEMA);
+</script>
+
+<script lang="ts">
+	import { onDestroy, onMount } from 'svelte';
+	import type { User } from '#lib/jira.ts';
+	import Avatar from '#lib/components/Avatar.svelte';
+
+	/**
+	 * Tiptap over a Tiptap JSON document. `onsave` gets it on blur and 800 ms into typing, only when it changed; `doc`
+	 * follows every keystroke (a composer binds it); ⌘↩ calls `onsubmit`; `people` finds whom `@` mentions.
+	 */
+	let {
+		content,
+		doc = $bindable(),
+		placeholder = '',
+		people,
+		onsave,
+		onsubmit,
+		class: cls = ''
+	}: {
+		content: Pm;
+		doc?: Pm;
+		placeholder?: string;
+		people?: (query: string) => Promise<User[]>;
+		onsave?: (doc: Pm) => void;
+		onsubmit?: () => void;
+		class?: string;
+	} = $props();
+
+	let host: HTMLDivElement;
+	let editor = $state.raw<Editor>();
+	// the document as Jira has it, as far as this editor knows: saved only when the editor's differs from it
+	let baseline = '';
+	let timer: ReturnType<typeof setTimeout> | undefined;
+
+	// the `@` menu: Tiptap's suggestion drives it, this renders it
+	let menu = $state.raw<SuggestionProps<Person, Person> | null>(null);
+	let found = $state.raw<User[]>([]);
+	let index = $state(0);
+	const pick = (u: User | undefined) => u && menu?.command({ id: u.id, label: u.name });
+
+	function save() {
+		clearTimeout(timer);
+		if (!editor || !onsave) return;
+		const json = JSON.stringify(editor.getJSON());
+		if (json === baseline) return;
+		baseline = json;
+		onsave(editor.getJSON());
+	}
+
+	onMount(() => {
+		editor = new Editor({
+			element: host,
+			extensions: extensions(
+				placeholder,
+				people && {
+					// the users come as `found`: Tiptap's items are the mention's attrs, a User carries the avatar too
+					items: async ({ query }) => ((found = await people(query)), (index = 0), []),
+					render: () => ({
+						onStart: (p) => (menu = p),
+						onUpdate: (p) => (menu = p),
+						onExit: () => ((menu = null), (found = [])),
+						onKeyDown: ({ event }) => {
+							if (!found.length) return false;
+							if (event.key === 'ArrowDown' || event.key === 'ArrowUp') index = (index + (event.key === 'ArrowDown' ? 1 : found.length - 1)) % found.length;
+							else if (event.key === 'Enter' || event.key === 'Tab') pick(found[index]);
+							else if (event.key === 'Escape') menu = null;
+							else return false;
+							return true;
+						}
+					})
+				}
+			),
+			content,
+			editorProps: {
+				handleKeyDown: (_v, e) => (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && onsubmit ? (save(), onsubmit(), true) : false)
+			},
+			onUpdate: ({ editor: e }) => {
+				doc = e.getJSON();
+				clearTimeout(timer);
+				timer = setTimeout(save, 800);
+			},
+			onBlur: save
+		});
+		baseline = JSON.stringify(editor.getJSON());
+		doc = editor.getJSON();
+	});
+
+	// Jira's copy changed (a sync, another tab): shown unless it is being edited here
+	$effect(() => {
+		const e = editor;
+		const next = content;
+		if (!e || e.isFocused) return;
+		e.commands.setContent(next, { emitUpdate: false });
+		baseline = JSON.stringify(e.getJSON());
+	});
+
+	onDestroy(() => {
+		save();
+		editor?.destroy();
+	});
+
+	const at = $derived(menu?.clientRect?.());
+</script>
+
+<div bind:this={host} class={cls}></div>
+
+{#if menu && at && found.length}
+	<div class="fixed z-50 w-60 rounded-lg border bg-card p-1 shadow-xl" style:left="{at.left}px" style:top="{at.bottom + 4}px" role="listbox">
+		{#each found as u, i (u.id)}
+			<!-- mousedown: a click would blur the editor first and end the suggestion -->
+			<button class="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-text {i === index ? 'bg-hover' : ''}" role="option" aria-selected={i === index} onmousedown={(e) => (e.preventDefault(), pick(u))} onmouseenter={() => (index = i)}>
+				<Avatar user={u} /><span class="truncate">{u.name}</span>
+			</button>
+		{/each}
+	</div>
+{/if}

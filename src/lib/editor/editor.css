@@ -1,0 +1,193 @@
+/* The description editor after Linear's issue description: borderless, 14px Inter, the app's tokens; headings never outrank the 18px task title. */
+.tiptap {
+  outline: none;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text);
+  overflow-wrap: break-word;
+}
+/* iOS zooms into a field under 16px on focus */
+@media (max-width: 767px) {
+  .tiptap {
+    font-size: 16px;
+  }
+}
+.tiptap > * + * {
+  margin-top: 0.6em;
+}
+.tiptap h1,
+.tiptap h2,
+.tiptap h3 {
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+.tiptap h1 {
+  font-size: 18px;
+  margin-top: 1.1em;
+}
+.tiptap h2 {
+  font-size: 16px;
+  margin-top: 1em;
+}
+.tiptap h3 {
+  font-size: 14px;
+  margin-top: 0.9em;
+}
+.tiptap > :first-child {
+  margin-top: 0;
+}
+.tiptap ul,
+.tiptap ol {
+  padding-left: 1.4em;
+}
+.tiptap ul {
+  list-style: disc;
+}
+.tiptap ol {
+  list-style: decimal;
+}
+.tiptap li > p + *,
+.tiptap li + li {
+  margin-top: 0.2em;
+}
+.tiptap li::marker {
+  color: var(--text-muted);
+}
+.tiptap a {
+  color: var(--accent);
+  text-decoration: none;
+  cursor: pointer;
+}
+.tiptap a:hover {
+  text-decoration: underline;
+}
+.tiptap blockquote {
+  border-left: 2px solid var(--border);
+  padding-left: 0.9em;
+  color: var(--text-muted);
+}
+.tiptap hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 1em 0;
+}
+.tiptap hr.ProseMirror-selectednode {
+  border-top-color: var(--accent);
+}
+.tiptap code {
+  font-family: ui-monospace, monospace;
+  font-size: 0.86em;
+  padding: 0.1em 0.3em;
+  border-radius: 4px;
+  background: var(--hover);
+  border: 1px solid var(--border);
+}
+.tiptap pre {
+  font-family: ui-monospace, monospace;
+  font-size: 12.5px;
+  line-height: 1.55;
+  padding: 0.75em 1em;
+  border-radius: 6px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  overflow-x: auto;
+}
+.tiptap pre code {
+  font-size: inherit;
+  padding: 0;
+  background: none;
+  border: none;
+}
+.tiptap p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  color: var(--text-faint);
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
+
+/* a comment reads at the app's 13px, under the description */
+.tiptap.comment {
+  font-size: 13px;
+}
+
+.tiptap .mention {
+  color: var(--accent);
+  background: var(--accent-tint);
+  border-radius: 4px;
+  padding: 0 2px;
+}
+.tiptap .tableWrapper {
+  overflow-x: auto;
+}
+.tiptap table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.tiptap th,
+.tiptap td {
+  border: 1px solid var(--border);
+  padding: 4px 8px;
+  vertical-align: top;
+  position: relative;
+  min-width: 4em;
+}
+.tiptap th {
+  background: var(--hover);
+  font-weight: 590;
+  text-align: left;
+}
+.tiptap .selectedCell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--accent-tint);
+  pointer-events: none;
+}
+
+/* what Tiptap has no node for, kept as Jira had it: files show, the rest reads as text */
+.tiptap .adf-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tiptap .adf-image img,
+.tiptap .adf-video {
+  display: block;
+  max-width: 100%;
+  max-height: 420px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card);
+}
+.tiptap .adf-file {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 2px 8px;
+}
+.tiptap div.adf-opaque {
+  white-space: pre-wrap;
+  border-left: 2px solid var(--accent);
+  background: var(--accent-tint);
+  border-radius: 0 6px 6px 0;
+  padding: 0.5em 0.9em;
+  cursor: default;
+}
+.tiptap .adf-status {
+  font-size: 11px;
+  font-weight: 590;
+  text-transform: uppercase;
+  border-radius: 4px;
+  padding: 1px 5px;
+  background: var(--hover);
+  color: var(--text-muted);
+}
+.tiptap .adf-missing {
+  color: var(--text-faint);
+  font-style: italic;
+}
+.tiptap .ProseMirror-selectednode {
+  outline: 2px solid var(--accent);
+  border-radius: 6px;
+}
