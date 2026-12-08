@@ -1,7 +1,7 @@
 // bun test: Jira Cloud's ADF through Tiptap and back
 import { expect, test } from 'bun:test';
 import { getSchema } from '@tiptap/core';
-import { toAdf, toPm, type Adf, type File } from './adf.ts';
+import { mediaNode, toAdf, toPm, type Adf, type File } from './adf.ts';
 import { extensions } from './editor/schema.ts';
 
 const doc = (...content: Adf[]): Adf => ({ type: 'doc', version: 1, content });
@@ -57,4 +57,14 @@ test('unsafe links are never links; code keeps only a link; empty is null', () =
 	expect(toAdf({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'c', marks: [{ type: 'bold' }, { type: 'code' }] }] }] })).toEqual(doc(p(t('c', 'code'))));
 	expect(toAdf({ type: 'doc', content: [{ type: 'paragraph' }] })).toBeNull();
 	expect(toPm(null)).toEqual({ type: 'doc', content: [{ type: 'paragraph' }] });
+});
+
+test('mediaNode: an attached file goes to Jira as a media node by its media id, and shows from the file', () => {
+	const png = { id: '7', name: 'a.png', mime: 'image/png' };
+	const doc = { type: 'doc', content: [mediaNode(png, 'uuid-1'), mediaNode({ id: '8', name: 'log.txt', mime: 'text/plain' }, 'uuid-2')] };
+	expect(doc.content[0].attrs?.view).toEqual({ files: [png] });
+	expect(toAdf(doc)?.content).toEqual([
+		{ type: 'mediaSingle', attrs: { layout: 'center' }, content: [{ type: 'media', attrs: { type: 'file', id: 'uuid-1', collection: '', alt: 'a.png' } }] },
+		{ type: 'mediaGroup', content: [{ type: 'media', attrs: { type: 'file', id: 'uuid-2', collection: '', alt: 'log.txt' } }] }
+	]);
 });
