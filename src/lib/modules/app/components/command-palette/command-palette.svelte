@@ -94,12 +94,12 @@
 	<label class="flex h-12 shrink-0 items-center gap-2.5 border-b px-4">
 		<Search class="size-4 shrink-0 text-text-faint" />
 		<!-- svelte-ignore a11y_autofocus -->
-		<input class="h-full min-w-0 flex-1 bg-transparent text-[0.875rem] outline-none max-md:text-base placeholder:text-text-faint" placeholder="Search issues, views, actions…" autofocus bind:value={query} oninput={() => (active = 0)} onkeydown={keydown} />
+		<input class="h-full min-w-0 flex-1 bg-transparent text-[0.875rem] outline-none placeholder:text-text-faint" placeholder="Search issues, views, actions…" autofocus bind:value={query} oninput={() => (active = 0)} onkeydown={keydown} />
 	</label>
 	<div class="flex min-h-0 flex-col overflow-y-auto p-1.5" role="listbox">
 		{#each entries as e, n (e.id)}
 			{#if n === 0 || entries[n - 1].section !== e.section}
-				<div class="px-2 pt-2 pb-1 text-[0.6875rem] font-medium text-text-faint">{e.section}</div>
+				<div class="px-2 pt-2 pb-1 text-tiny font-medium text-text-faint">{e.section}</div>
 			{/if}
 			<button
 				class="flex h-9 shrink-0 items-center gap-2.5 rounded-md px-2 text-left max-md:h-11 {n === active ? 'bg-hover' : ''}"
@@ -116,7 +116,7 @@
 					<JiraIcon url={e.issue.typeIcon} title={e.issue.type} />
 				{/if}
 				<span class="min-w-0 flex-1 truncate">{e.label}</span>
-				{#if e.hint}<kbd class="rounded border px-1.5 font-sans text-[0.6875rem] text-text-faint">{e.hint}</kbd>{/if}
+				{#if e.hint}<kbd class="rounded border px-1.5 font-sans text-tiny text-text-faint">{e.hint}</kbd>{/if}
 			</button>
 		{:else}
 			<p class="px-2 py-3 text-text-faint">{query.trim().length >= 2 && remote.q !== query.trim() ? 'Searching Jira…' : 'No results'}</p>

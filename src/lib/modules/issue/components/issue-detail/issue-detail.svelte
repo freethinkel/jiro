@@ -155,6 +155,7 @@
 	}
 	const text = (r: Rich) => (typeof r === 'string' ? r : '');
 
+
 	// what Jira's edit screen lets change on this issue: nothing until it answers (offline: the issue is read-only)
 	let can = $state<Record<string, Editable>>({});
 	$effect(() => {
@@ -244,7 +245,7 @@
 </script>
 
 {#snippet prop(label: string)}
-	<dt class="flex min-h-8 max-md:min-h-10 items-center truncate text-[0.75rem] text-text-muted" title={label}>{label}</dt>
+	<dt class="flex min-h-row items-center truncate text-small text-text-muted" title={label}>{label}</dt>
 {/snippet}
 
 <!-- one value of any field, by what it is -->
@@ -263,7 +264,7 @@
 			{#if mr}<MrStatus url={mr} issue={issue.key} />{/if}
 		</span>
 	{:else if many}
-		<span class="flex max-w-full items-center gap-1 rounded-xl border px-2 text-[0.6875rem] leading-5 break-words text-text-muted">{#if i.icon}<JiraIcon url={i.icon} title="" />{/if}{i.text}</span>
+		<span class="flex max-w-full items-center gap-1 rounded-xl border px-2 text-tiny leading-5 break-words text-text-muted">{#if i.icon}<JiraIcon url={i.icon} title="" />{/if}{i.text}</span>
 	{:else if i.icon}
 		<span class="flex min-w-0 items-center gap-1.5"><JiraIcon url={i.icon} title="" /><span class="line-clamp-3 break-words" title={i.text}>{i.text}</span></span>
 	{:else}
@@ -276,7 +277,7 @@
 	{#if what && can[what.id]}
 		<!-- a div: its content may hold links of its own -->
 		<div
-			class="-ml-2 flex min-h-7 min-w-0 flex-1 cursor-pointer max-md:min-h-9 flex-wrap items-center gap-x-2 gap-y-1 rounded-md px-2 py-0.5 text-text hover:bg-hover"
+			class="-ml-2 flex min-h-control min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-x-2 gap-y-1 rounded-md px-2 py-0.5 text-text hover:bg-hover"
 			role="button"
 			tabindex="0"
 			data-edit={what.id}
@@ -294,7 +295,7 @@
 {#snippet field(r: Row)}
 	{@const kind = editor(r.schema)}
 	{@const on = $pinned.includes(r.id)}
-	<dt class="group/pin flex min-h-8 max-md:min-h-10 min-w-0 items-center gap-1 text-[0.75rem] text-text-muted">
+	<dt class="group/pin flex min-h-row min-w-0 items-center gap-1 text-small text-text-muted">
 		<span class="truncate" title={r.name}>{r.name}</span>
 		{#if !on && meta?.pinned?.includes(r.id)}
 			<!-- pinned in Jira's issue view: unpinned there, not here -->
@@ -308,11 +309,11 @@
 			>
 		{/if}
 	</dt>
-	<dd class="flex min-h-8 max-md:min-h-10 min-w-0 items-center">
+	<dd class="flex min-h-row min-w-0 items-center">
 		{#if typing === r.id && (kind === 'date' || kind === 'number' || kind === 'text')}
 			<!-- svelte-ignore a11y_autofocus -->
 			<input
-				class="-ml-2 h-7 w-full min-w-0 rounded-md border border-accent bg-card px-2 text-text outline-none"
+				class="-ml-2 h-control w-full min-w-0 rounded-md border border-accent bg-card px-2 text-text outline-none"
 				type={kind}
 				step="any"
 				aria-label={r.name}
@@ -330,7 +331,7 @@
 
 <!-- another issue, a row to open it -->
 {#snippet ref(r: Ref)}
-	<button class="flex h-8 w-full min-w-0 items-center gap-2 rounded-md px-2 text-left hover:bg-hover max-md:h-10" onclick={() => onopen(r.key)}>
+	<button class="flex h-row w-full min-w-0 items-center gap-2 rounded-md px-2 text-left hover:bg-hover" onclick={() => onopen(r.key)}>
 		<StatusIcon cat={r.status.cat} name={r.status.name} />
 		<JiraIcon url={r.typeIcon} title={r.type} />
 		<span class="shrink-0 text-text-muted tabular-nums">{r.key}</span>
@@ -347,7 +348,7 @@
 <aside class="@container flex min-h-0 w-full flex-1 flex-col bg-surface" onclickcapture={look} {ontouchstart} {ontouchend}>
 	<div class="flex h-11 shrink-0 items-center gap-1.5 px-3 text-text-muted">
 		{#if full}
-			<button class="grid size-7 place-items-center rounded-md max-md:size-10 hover:bg-hover hover:text-text" aria-label="Back to list" title="Back to list (Esc)" onclick={onclose}><ArrowLeft class="size-4" /></button>
+			<button class="grid size-control place-items-center rounded-md hover:bg-hover hover:text-text" aria-label="Back to list" title="Back to list (Esc)" onclick={onclose}><ArrowLeft class="size-4" /></button>
 		{/if}
 		<ProjectIcon name={issue.project.name} avatar={issue.project.avatar} />
 		<span class="truncate max-sm:hidden">{issue.project.name}</span>
@@ -371,16 +372,16 @@
 		</span>
 		<span class="ml-auto"></span>
 		{#if nav}
-			<span class="text-[0.75rem] text-text-faint tabular-nums max-sm:hidden">{nav.index + 1} / {nav.total}</span>
-			<button class="grid size-7 place-items-center rounded-md max-md:size-10 hover:bg-hover hover:text-text disabled:opacity-40" aria-label="Previous issue" title="Previous (K)" disabled={!nav.prev} onclick={nav.prev}><ChevronUp class="size-4" /></button>
-			<button class="grid size-7 place-items-center rounded-md max-md:size-10 hover:bg-hover hover:text-text disabled:opacity-40" aria-label="Next issue" title="Next (J)" disabled={!nav.next} onclick={nav.next}><ChevronDown class="size-4" /></button>
+			<span class="text-small text-text-faint tabular-nums max-sm:hidden">{nav.index + 1} / {nav.total}</span>
+			<button class="grid size-control place-items-center rounded-md hover:bg-hover hover:text-text disabled:opacity-40" aria-label="Previous issue" title="Previous (K)" disabled={!nav.prev} onclick={nav.prev}><ChevronUp class="size-4" /></button>
+			<button class="grid size-control place-items-center rounded-md hover:bg-hover hover:text-text disabled:opacity-40" aria-label="Next issue" title="Next (J)" disabled={!nav.next} onclick={nav.next}><ChevronDown class="size-4" /></button>
 		{/if}
 		{#if !full}
-			<button class="grid size-7 place-items-center rounded-md max-md:size-10 text-text-faint hover:bg-hover hover:text-text" aria-label="Open full" title="Open (Enter)" onclick={() => onopen(issue.key)}><Maximize2 class="size-3.5" /></button>
+			<button class="grid size-control place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text" aria-label="Open full" title="Open (Enter)" onclick={() => onopen(issue.key)}><Maximize2 class="size-3.5" /></button>
 		{/if}
-		<a class="grid size-7 place-items-center rounded-md max-md:size-10 text-text-faint hover:bg-hover hover:text-text" href="{site}/browse/{issue.key}" target="_blank" rel="noreferrer" aria-label="Open in Jira" title="Open in Jira (O)"><ExternalLink class="size-4" /></a>
+		<a class="grid size-control place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text" href="{site}/browse/{issue.key}" target="_blank" rel="noreferrer" aria-label="Open in Jira" title="Open in Jira (O)"><ExternalLink class="size-4" /></a>
 		{#if !full}
-			<button class="grid size-7 place-items-center rounded-md max-md:size-10 text-text-faint hover:bg-hover hover:text-text" aria-label="Close" title="Close (Space)" onclick={onclose}><X class="size-4" /></button>
+			<button class="grid size-control place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text" aria-label="Close" title="Close (Space)" onclick={onclose}><X class="size-4" /></button>
 		{/if}
 	</div>
 
@@ -423,7 +424,7 @@
 								{/if}
 								<span class="flex min-w-0 flex-col">
 									<span class="truncate text-text">{a.name}</span>
-									<span class="text-[0.75rem] text-text-faint">{size(a.size)} · {ago(a.created)}</span>
+									<span class="text-small text-text-faint">{size(a.size)} · {ago(a.created)}</span>
 								</span>
 							</a>
 						{/each}
@@ -435,7 +436,7 @@
 				<section class="mx-auto flex w-full max-w-[46rem] flex-col">
 					<h2 class="mb-1 flex items-center gap-2 font-medium text-text">
 						Sub-issues
-						<span class="text-[0.75rem] font-normal text-text-faint tabular-nums">{done}/{issue.subtasks.length}</span>
+						<span class="text-small font-normal text-text-faint tabular-nums">{done}/{issue.subtasks.length}</span>
 						<span class="h-1 w-16 overflow-hidden rounded-full bg-hover"><span class="block h-full bg-[var(--st-done)]" style:width="{(done / issue.subtasks.length) * 100}%"></span></span>
 					</h2>
 					<div class="-mx-2 flex flex-col">{#each issue.subtasks as s (s.key)}{@render ref(s)}{/each}</div>
@@ -446,7 +447,7 @@
 				<section class="mx-auto flex w-full max-w-[46rem] flex-col gap-2">
 					{#each links as [label, ls] (label)}
 						<div class="flex flex-col">
-							<h2 class="mb-1 text-[0.75rem] font-medium text-text-muted first-letter:uppercase">{label}</h2>
+							<h2 class="mb-1 text-small font-medium text-text-muted first-letter:uppercase">{label}</h2>
 							<div class="-mx-2 flex flex-col">{#each ls ?? [] as l (l.issue.key)}{@render ref(l.issue)}{/each}</div>
 						</div>
 					{/each}
@@ -461,44 +462,44 @@
 			<Resizer bind:width={$propsWidth} min={220} max={480} initial={PROPS} edge="left" label="Resize properties" class="@max-[48rem]:hidden" />
 			<dl class="mx-auto grid w-full max-w-[46rem] grid-cols-[6.5rem_minmax(0,1fr)] gap-x-2 border-t pt-3 @min-[48rem]:sticky @min-[48rem]:top-0 @min-[48rem]:border-t-0 @min-[48rem]:pt-0">
 				{@render prop('Status')}
-				<dd class="flex h-8 max-md:h-10 min-w-0 items-center">
-					<button class="-ml-2 flex h-7 items-center gap-2 rounded-md px-2 text-text hover:bg-hover" data-status-button title="Change status (S)" onclick={(e) => onstatus(e.currentTarget, issue)}>
+				<dd class="flex h-row min-w-0 items-center">
+					<button class="-ml-2 flex h-control items-center gap-2 rounded-md px-2 text-text hover:bg-hover" data-status-button title="Change status (S)" onclick={(e) => onstatus(e.currentTarget, issue)}>
 						<StatusIcon cat={issue.status.cat} name={issue.status.name} /><span class="truncate">{issue.status.name}</span>
 					</button>
 				</dd>
 				{#if issue.priority || can.priority}
 					{@render prop('Priority')}
-					<dd class="flex min-h-8 max-md:min-h-10 min-w-0 items-center">
+					<dd class="flex min-h-row min-w-0 items-center">
 						{#snippet priority()}{#if issue.priority}<JiraIcon url={issue.priorityIcon} title={issue.priority} /><span class="truncate">{issue.priority}</span>{:else}<span class="text-text-faint">Set priority</span>{/if}{/snippet}
 						{@render value({ id: 'priority', name: 'Priority', kind: 'option' }, priority)}
 					</dd>
 				{/if}
 				{@render prop('Assignee')}
-				<dd class="flex min-h-8 max-md:min-h-10 min-w-0 items-center">
+				<dd class="flex min-h-row min-w-0 items-center">
 					{#snippet assignee()}<Avatar user={issue.assignee} />{#if issue.assignee}<span class="truncate">{issue.assignee.name}</span>{:else}<span class="text-text-faint">{can.assignee ? 'Assign' : 'Unassigned'}</span>{/if}{/snippet}
 					{@render value({ id: 'assignee', name: 'Assignee', kind: 'user' }, assignee)}
 				</dd>
 				{@render prop('Type')}
-				<dd class="flex min-h-8 max-md:min-h-10 min-w-0 items-center">
+				<dd class="flex min-h-row min-w-0 items-center">
 					{#snippet type()}<JiraIcon url={issue.typeIcon} title={issue.type} /><span class="truncate">{issue.type}</span>{/snippet}
 					{@render value(can.issuetype?.options?.length ? { id: 'issuetype', name: 'Type', kind: 'option' } : null, type)}
 				</dd>
 				{#if issue.labels.length || can.labels}
 					{@render prop('Labels')}
-					<dd class="flex min-h-8 max-md:min-h-10 min-w-0 items-center">
-						{#snippet labels()}{#each issue.labels as l (l)}<span class="flex items-center gap-1.5 rounded-full border px-2 text-[0.6875rem] leading-5 text-text-muted"><span class="size-1.5 shrink-0 rounded-full" style:background={color(l)}></span>{l}</span>{:else}<span class="text-text-faint">Add label</span>{/each}{/snippet}
+					<dd class="flex min-h-row min-w-0 items-center">
+						{#snippet labels()}{#each issue.labels as l (l)}<span class="flex items-center gap-1.5 rounded-full border px-2 text-tiny leading-5 text-text-muted"><span class="size-1.5 shrink-0 rounded-full" style:background={color(l)}></span>{l}</span>{:else}<span class="text-text-faint">Add label</span>{/each}{/snippet}
 						{@render value({ id: 'labels', name: 'Labels', kind: 'labels' }, labels)}
 					</dd>
 				{/if}
 				{#each fields.shown as r (r.id)}{@render field(r)}{/each}
 				{@render prop('Reporter')}
-				<dd class="flex h-8 max-md:h-10 min-w-0 items-center gap-2 text-text"><Avatar user={issue.reporter} /><span class="truncate">{issue.reporter?.name ?? '—'}</span></dd>
+				<dd class="flex h-row min-w-0 items-center gap-2 text-text"><Avatar user={issue.reporter} /><span class="truncate">{issue.reporter?.name ?? '—'}</span></dd>
 				{@render prop('Created')}
-				<dd class="flex h-8 max-md:h-10 items-center text-text-muted" title={new Date(issue.created).toLocaleString()}>{ago(issue.created)}</dd>
+				<dd class="flex h-row items-center text-text-muted" title={new Date(issue.created).toLocaleString()}>{ago(issue.created)}</dd>
 				{@render prop('Updated')}
-				<dd class="flex h-8 max-md:h-10 items-center text-text-muted" title={new Date(issue.updated).toLocaleString()}>{ago(issue.updated)}</dd>
+				<dd class="flex h-row items-center text-text-muted" title={new Date(issue.updated).toLocaleString()}>{ago(issue.updated)}</dd>
 				{#if fields.more.length}
-					<button class="col-span-2 mt-2 flex h-7 items-center gap-1.5 justify-self-start rounded-md px-2 -ml-2 text-[0.75rem] text-text-muted hover:bg-hover hover:text-text" aria-expanded={showMore} onclick={() => (showMore = !showMore)}>
+					<button class="col-span-2 mt-2 flex h-control items-center gap-1.5 justify-self-start rounded-md px-2 -ml-2 text-control text-text-muted hover:bg-hover hover:text-text" aria-expanded={showMore} onclick={() => (showMore = !showMore)}>
 						<ChevronDown class="size-3.5 transition-transform {showMore ? 'rotate-180' : ''}" />
 						{showMore ? 'Less' : `More fields · ${fields.more.length}`}
 					</button>
@@ -510,7 +511,7 @@
 		<div class="flex min-w-0 flex-col px-5 pt-5 pb-5 @min-[48rem]:px-10 @min-[48rem]:pt-1 @min-[48rem]:[grid-area:2/1]">
 			<section class="mx-auto flex w-full max-w-[46rem] flex-col gap-3 border-t pt-5">
 				<h2 class="flex">
-					<select class="-ml-1.5 h-7 rounded-md max-md:h-10 bg-transparent px-1 font-medium text-text hover:bg-hover" aria-label="Show" bind:value={$feed}>
+					<select class="-ml-1.5 h-control rounded-md bg-transparent px-1 font-medium text-text hover:bg-hover" aria-label="Show" bind:value={$feed}>
 						<option value="comments">Comments</option>
 						<option value="activity">Activity</option>
 					</select>
@@ -518,7 +519,7 @@
 				{#if !loaded}
 					{@render skeleton(3)}
 				{:else if $feed === 'activity'}
-					<p class="flex items-center gap-2 text-[0.75rem] text-text-faint">
+					<p class="flex items-center gap-2 text-small text-text-faint">
 						<Avatar user={issue.reporter} class="size-4 text-[0.4375rem]" />
 						<span><span class="text-text-muted">{issue.reporter?.name ?? 'Someone'}</span> created the issue · {ago(issue.created)}</span>
 					</p>
@@ -530,7 +531,7 @@
 							<div class="flex items-center gap-2">
 								<Avatar user={c.author} class="size-5 text-[0.5625rem]" />
 								<span class="font-medium text-text">{c.author?.name ?? 'Someone'}</span>
-								<span class="text-[0.75rem] text-text-faint" title={new Date(c.created).toLocaleString()}>{c.pending ? 'sending…' : ago(c.created)}</span>
+								<span class="text-small text-text-faint" title={new Date(c.created).toLocaleString()}>{c.pending ? 'sending…' : ago(c.created)}</span>
 							</div>
 							{#if typeof c.body === 'string' || !c.body}
 								<div class="tiptap comment">{@html wiki(text(c.body))}</div>
@@ -543,7 +544,7 @@
 						{@const h = e.change}
 						<!-- a change is a quiet line between comments -->
 						{#each h.items.filter((i) => !quiet(i.id, meta)) as i, n (n)}
-							<p class="flex min-w-0 items-center gap-2 text-[0.75rem] text-text-faint" title={new Date(h.created).toLocaleString()}>
+							<p class="flex min-w-0 items-center gap-2 text-small text-text-faint" title={new Date(h.created).toLocaleString()}>
 								<Avatar user={h.author} class="size-4 text-[0.4375rem]" />
 								<span class="min-w-0 truncate">
 									<span class="text-text-muted">{h.author?.name ?? 'Someone'}</span>
@@ -574,7 +575,7 @@
 							onkeydown={(e) => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && (e.preventDefault(), send())}
 						></textarea>
 					{/if}
-					<button class="h-7 self-end rounded-md bg-accent px-3 text-on-accent hover:opacity-90 disabled:opacity-50" disabled={rich ? !(doc && toAdf(doc)) : !draft.trim()}>Comment</button>
+					<button class="h-control self-end rounded-md bg-accent px-3 text-on-accent hover:opacity-90 disabled:opacity-50" disabled={rich ? !(doc && toAdf(doc)) : !draft.trim()}>Comment</button>
 				</form>
 			</section>
 		</div>

@@ -54,7 +54,7 @@
 {#if compact}
 	{#if mr?.pipeline}<span class="grid shrink-0 place-items-center" title="Pipeline: {mr.pipeline}{mr.job ? ` in ${mr.job.name}` : ''}" data-pipeline={mr.pipeline}>{@render pipeline(mr.pipeline)}</span>{/if}
 {:else if mr}
-	<span class="inline-flex items-center gap-1.5 text-[0.75rem] text-text-muted">
+	<span class="inline-flex items-center gap-1.5 text-small text-text-muted">
 		{#if mr.pipeline}
 			<a class="inline-flex items-center gap-1 hover:text-text" href={mr.pipelineUrl} target="_blank" rel="noreferrer" title="Pipeline: {mr.pipeline}" data-pipeline={mr.pipeline} onclick={(e) => e.stopPropagation()}>
 				{@render pipeline(mr.pipeline)}{mr.pipeline}
@@ -69,20 +69,20 @@
 	{#if connecting}
 		<!-- inside the field's edit button: its clicks and keys stay here -->
 		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-		<form class="flex flex-col gap-1.5 text-[0.75rem]" onsubmit={connect} onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
+		<form class="flex flex-col gap-1.5 text-small" onsubmit={connect} onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
 			<span class="text-text-muted">
 				A GitLab token with <code>read_api</code> shows its pipelines:
 				<a class="text-link hover:underline" href="https://{s.token}/-/user_settings/personal_access_tokens?name=Jiro&scopes=read_api" target="_blank" rel="noreferrer">create one on {s.token}</a>.
 			</span>
 			<span class="flex gap-1.5">
-				<input class="h-7 min-w-0 flex-1 rounded-md border max-md:h-10 bg-card px-2 outline-none focus:border-accent" type="password" placeholder="GitLab token" aria-label="GitLab token" bind:value={token} required />
-				<button class="h-7 rounded-md border px-2 hover:bg-hover disabled:opacity-60" disabled={checking}>{checking ? 'Checking…' : 'Save'}</button>
+				<input class="h-control min-w-0 flex-1 rounded-md border bg-card px-2 outline-none focus:border-accent" type="password" placeholder="GitLab token" aria-label="GitLab token" bind:value={token} required />
+				<button class="h-control rounded-md border px-2 hover:bg-hover disabled:opacity-60" disabled={checking}>{checking ? 'Checking…' : 'Save'}</button>
 			</span>
 			{#if failure}<span class="text-danger">{failure}</span>{/if}
 		</form>
 	{:else}
-		<button class="text-[0.75rem] text-text-faint hover:text-text hover:underline" onclick={(e) => (e.stopPropagation(), (connecting = true))}>Show pipeline: connect GitLab</button>
+		<button class="text-small text-text-faint hover:text-text hover:underline" onclick={(e) => (e.stopPropagation(), (connecting = true))}>Show pipeline: connect GitLab</button>
 	{/if}
 {:else if s && 'error' in s}
-	<span class="text-[0.75rem] text-text-faint" title={s.error}>No pipeline: {s.error}</span>
+	<span class="text-small text-text-faint" title={s.error}>No pipeline: {s.error}</span>
 {/if}

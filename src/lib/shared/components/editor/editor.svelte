@@ -151,7 +151,7 @@
 	<Popup anchor={at} class="z-50 flex max-h-72 w-60 flex-col overflow-y-auto rounded-lg border bg-card p-1 shadow-xl" role="listbox">
 		{#each found as u, i (u.id)}
 			<!-- mousedown: a click would blur the editor first and end the suggestion -->
-			<button class="flex h-7 w-full shrink-0 items-center gap-2 rounded-md px-2 text-left text-text {i === index ? 'bg-hover' : ''}" role="option" aria-selected={i === index} onmousedown={(e) => (e.preventDefault(), pick(u))} onmouseenter={() => (index = i)}>
+			<button class="flex h-control w-full shrink-0 items-center gap-2 rounded-md px-2 text-left text-text {i === index ? 'bg-hover' : ''}" role="option" aria-selected={i === index} onmousedown={(e) => (e.preventDefault(), pick(u))} onmouseenter={() => (index = i)}>
 				<Avatar user={u} /><span class="truncate">{u.name}</span>
 			</button>
 		{/each}

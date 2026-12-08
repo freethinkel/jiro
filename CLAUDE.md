@@ -60,6 +60,11 @@ tests/e2e/        # Playwright against the fake Jira in tests/e2e/jira.ts
   before the first paint from `jiro.theme` (a `kept('theme', …)` store, so JSON). A new theme is a
   `:root[data-theme='<name>']` block with its `color-scheme` and the tokens it changes.
 
+## Sizes
+
+- Text and control sizes are tokens in `src/app.css` that grow to iOS sizes on a phone: `text-ui|small|tiny|control`,
+  `h-|size-|min-h-control|row|chip`. Use them instead of `text-[…rem]` or a `max-md:` size of a component's own.
+
 ## Checks
 
 - `bun run check` (types), `bun test` (unit), `bun run test:e2e` (Playwright).

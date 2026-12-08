@@ -370,22 +370,22 @@
 					{/if}
 				{:else}
 					<header class="flex h-11 shrink-0 items-center gap-1 px-3">
-						{#if narrow}<button class="grid size-8 place-items-center max-md:size-10 rounded-md text-text-faint hover:bg-hover hover:text-text" aria-label="Menu" onclick={() => (drawer = true)}><Menu class="size-4" /></button>{/if}
+						{#if narrow}<button class="grid size-8 place-items-center max-md:size-control rounded-md text-text-faint hover:bg-hover hover:text-text" aria-label="Menu" onclick={() => (drawer = true)}><Menu class="size-4" /></button>{/if}
 						<!-- the name gets the width; everything right of it stays small -->
 						{#if view.id === 'search'}
 							<!-- Search: text or JQL, asked of Jira on Enter -->
-							<form class="flex h-7 min-w-0 max-md:h-10 flex-1 items-center gap-1.5 rounded-md border bg-card px-2 focus-within:border-accent" onsubmit={(e) => (e.preventDefault(), searchFor(new FormData(e.currentTarget).get('q') as string))}>
+							<form class="flex h-control min-w-0 flex-1 items-center gap-1.5 rounded-md border bg-card px-2 focus-within:border-accent" onsubmit={(e) => (e.preventDefault(), searchFor(new FormData(e.currentTarget).get('q') as string))}>
 								<Search class="size-3.5 shrink-0 text-text-faint" />
 								<!-- svelte-ignore a11y_autofocus -->
 								<input class="h-full min-w-0 flex-1 bg-transparent text-text outline-none placeholder:text-text-faint" type="search" name="q" aria-label="Search Jira" placeholder="Search text, or JQL: project = ABC AND status = Open" value={$searched} autofocus={!$searched} />
 							</form>
 							{#if view.jql}
 								{#if naming === null}
-									<button class="h-7 shrink-0 rounded-md px-2 max-md:h-10 text-[0.75rem] text-text-muted hover:bg-hover hover:text-text" onclick={() => (naming = $searched.trim())}>Save as view</button>
+									<button class="h-control shrink-0 rounded-md px-2 text-control text-text-muted hover:bg-hover hover:text-text" onclick={() => (naming = $searched.trim())}>Save as view</button>
 								{:else}
 									<form class="shrink-0" onsubmit={(e) => (e.preventDefault(), naming?.trim() && saveAs(naming.trim()), (naming = null))}>
 										<!-- svelte-ignore a11y_autofocus -->
-										<input class="h-7 w-40 max-md:h-10 rounded-md border bg-card px-2 outline-none focus:border-accent" aria-label="View name" placeholder="Name" bind:value={naming} autofocus onkeydown={(e) => e.key === 'Escape' && (e.stopPropagation(), (naming = null))} onblur={() => (naming = null)} />
+										<input class="h-control w-40 rounded-md border bg-card px-2 outline-none focus:border-accent" aria-label="View name" placeholder="Name" bind:value={naming} autofocus onkeydown={(e) => e.key === 'Escape' && (e.stopPropagation(), (naming = null))} onblur={() => (naming = null)} />
 									</form>
 								{/if}
 							{/if}
@@ -393,9 +393,9 @@
 							<h1 class="min-w-0 truncate font-medium text-text">{view.name}</h1>
 						{/if}
 						<!-- Search: what it found, said so; nothing before it was asked -->
-						{#if view.id !== 'search' || view.jql}<span class="shrink-0 text-[0.75rem] text-text-faint tabular-nums">{shown.length}{view.id === 'search' ? ' found' : ''}</span>{/if}
+						{#if view.id !== 'search' || view.jql}<span class="shrink-0 text-small text-text-faint tabular-nums">{shown.length}{view.id === 'search' ? ' found' : ''}</span>{/if}
 						<button
-							class="grid size-6 shrink-0 max-md:size-10 place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text"
+							class="grid size-6 shrink-0 max-md:size-control place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text"
 							aria-label="Sync"
 							title={$lists[view.id] ? `Synced ${new Date($lists[view.id].at).toLocaleTimeString()}` : 'Sync'}
 							onclick={() => sync(view, true)}
@@ -405,7 +405,7 @@
 						</button>
 						{#if $queue.length}
 							<!-- changes made with no Jira to tell: sent when it answers -->
-							<button class="flex h-6 shrink-0 items-center gap-1.5 rounded-md px-1.5 text-[0.75rem] text-warning hover:bg-hover" title={`Not sent yet, will be when Jira answers:\n${$queue.map((w) => `${w.label} (${w.key})`).join('\n')}`} onclick={() => flush()}>
+							<button class="flex h-6 shrink-0 items-center gap-1.5 rounded-md px-1.5 text-small text-warning hover:bg-hover" title={`Not sent yet, will be when Jira answers:\n${$queue.map((w) => `${w.label} (${w.key})`).join('\n')}`} onclick={() => flush()}>
 								{$queue.length} unsent
 							</button>
 						{/if}
@@ -413,12 +413,12 @@
 						{#if view.id !== 'search'}
 						<span class="flex-1"></span>
 						<!-- the search folds to an icon until it is used -->
-						<label class="group flex h-7 w-7 shrink-0 max-md:h-10 max-md:min-w-10 max-md:px-3 items-center gap-1.5 rounded-md px-2 text-text-faint transition-[width] focus-within:w-44 focus-within:border focus-within:bg-card has-[input:not(:placeholder-shown)]:w-44 has-[input:not(:placeholder-shown)]:border hover:bg-hover max-md:focus-within:w-36" title="Search (/)">
+						<label class="group flex h-control w-7 shrink-0 max-md:min-w-control max-md:px-3 items-center gap-1.5 rounded-md px-2 text-text-faint transition-[width] focus-within:w-44 focus-within:border focus-within:bg-card has-[input:not(:placeholder-shown)]:w-44 has-[input:not(:placeholder-shown)]:border hover:bg-hover max-md:focus-within:w-36" title="Search (/)">
 							<Search class="size-3.5 shrink-0" />
 							<input class="h-full w-0 min-w-0 flex-1 bg-transparent text-text outline-none placeholder:text-text-faint" type="search" placeholder="Filter key, title…" bind:value={query} />
 						</label>
 						<button
-							class="flex h-7 shrink-0 items-center max-md:h-10 max-md:min-w-10 max-md:justify-center gap-1.5 rounded-md px-2 text-[0.75rem] {filterCount ? 'bg-accent-tint text-text' : 'text-text-faint hover:bg-hover hover:text-text'}"
+							class="flex h-control shrink-0 items-center max-md:min-w-control max-md:justify-center gap-1.5 rounded-md px-2 text-control {filterCount ? 'bg-accent-tint text-text' : 'text-text-faint hover:bg-hover hover:text-text'}"
 							aria-label="Filter"
 							title="Filter: people, status, type, labels"
 							onclick={(e) => (filterPicker = toggleFrom(filterPicker, e))}
@@ -432,7 +432,7 @@
 							{#if filterCount}<span class="max-sm:hidden">{chosen.length === 1 && chosen[0] === $me?.user.id && !facets.length ? 'Me' : `${filterCount} filter${filterCount > 1 ? 's' : ''}`}</span>{/if}
 						</button>
 						{/if}
-						<button class="grid size-7 shrink-0 place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text max-md:size-10" aria-label="Display" title="Display" onclick={(e) => (displayMenu = toggleFrom(displayMenu, e))}>
+						<button class="grid size-control shrink-0 place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text" aria-label="Display" title="Display" onclick={(e) => (displayMenu = toggleFrom(displayMenu, e))}>
 							<SlidersHorizontal class="size-4" />
 						</button>
 					</header>
@@ -444,8 +444,8 @@
 					{:else if !shown.length}
 						<div class="flex flex-col items-start gap-2 p-6 text-text-faint">
 							<p>{query ? 'No matches' : all.length ? `None of the ${all.length} issues match the filter` : 'No issues'}</p>
-							{#if filterCount && all.length}<button class="h-7 rounded-md border px-2 max-md:h-10 text-text-muted hover:bg-hover hover:text-text" onclick={clearFilter}>Clear filter</button>
-							{:else if !query && !all.length && view.id !== 'search'}<button class="h-7 rounded-md border px-2 max-md:h-10 text-text-muted hover:bg-hover hover:text-text" onclick={() => (creating = true)}>New issue</button>{/if}
+							{#if filterCount && all.length}<button class="h-control rounded-md border px-2 text-text-muted hover:bg-hover hover:text-text" onclick={clearFilter}>Clear filter</button>
+							{:else if !query && !all.length && view.id !== 'search'}<button class="h-control rounded-md border px-2 text-text-muted hover:bg-hover hover:text-text" onclick={() => (creating = true)}>New issue</button>{/if}
 						</div>
 					{:else if mode === 'board'}
 						<IssueBoard issues={shown} {show} unread={(i) => unread($seen, i)} config={view.board?.columns} selected={peek ?? cursor} onselect={openIssue} oncreate={(c) => (creating = c)} onerror={report} />
@@ -525,7 +525,7 @@
 	{/if}
 
 	{#if notice}
-		<div class="fixed bottom-[calc(1rem+var(--safe-area-bottom))] left-[calc(1rem+var(--safe-area-left))] z-50 flex max-w-[min(28rem,calc(100vw-2rem))] items-start gap-2 rounded-lg border bg-card px-3 py-2 text-[0.75rem] shadow-xl" role={notice.ok ? 'status' : 'alert'}>
+		<div class="fixed bottom-[calc(1rem+var(--safe-area-bottom))] left-[calc(1rem+var(--safe-area-left))] z-50 flex max-w-[min(28rem,calc(100vw-2rem))] items-start gap-2 rounded-lg border bg-card px-3 py-2 text-small shadow-xl" role={notice.ok ? 'status' : 'alert'}>
 			<span class="mt-1 size-1.5 shrink-0 rounded-full {notice.ok ? 'bg-success' : 'bg-danger'}"></span>
 			<span class="min-w-0 flex-1 break-words text-text select-text">{notice.text}</span>
 			<button class="grid size-5 place-items-center rounded text-text-faint hover:bg-hover hover:text-text" aria-label="Dismiss" onclick={() => (notice = null)}><X class="size-3.5" /></button>

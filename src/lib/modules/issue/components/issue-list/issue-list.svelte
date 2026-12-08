@@ -53,7 +53,7 @@
 				{#if !collapsed[g.id]}
 					{#each g.issues as i (i.key)}
 						<button
-							class="flex h-11 w-full items-center gap-3 rounded-md pr-3 pl-4 [contain-intrinsic-size:auto_2.75rem] [content-visibility:auto] text-left max-md:h-12 max-md:text-[0.875rem] {selected === i.key ? 'bg-accent-tint' : 'mouse-hover:bg-hover'}"
+							class="flex h-11 w-full items-center gap-3 rounded-md pr-3 pl-4 [contain-intrinsic-size:auto_2.75rem] [content-visibility:auto] text-left max-md:h-12 {selected === i.key ? 'bg-accent-tint' : 'mouse-hover:bg-hover'}"
 							data-key={i.key}
 							onclick={(e) => click(e, i)}
 						>
@@ -66,12 +66,12 @@
 							{#each mrsOf(i, $linked) as u (u)}<MrStatus url={u} compact />{/each}
 							{#if has('labels')}
 								{#each i.labels.slice(0, 2) as l (l)}
-									<span class="flex h-5 max-w-32 shrink-0 items-center gap-1.5 rounded-full border px-2 text-[0.6875rem] text-text-muted @max-3xl:hidden"><span class="size-1.5 shrink-0 rounded-full" style:background={color(l)}></span><span class="truncate">{l}</span></span>
+									<span class="flex h-5 max-w-32 shrink-0 items-center gap-1.5 rounded-full border px-2 text-tiny text-text-muted @max-3xl:hidden"><span class="size-1.5 shrink-0 rounded-full" style:background={color(l)}></span><span class="truncate">{l}</span></span>
 								{/each}
 							{/if}
-							{#if has('status')}<span class="shrink-0 truncate text-[0.75rem] text-text-faint @max-xl:hidden">{i.status.name}</span>{/if}
+							{#if has('status')}<span class="shrink-0 truncate text-small text-text-faint @max-xl:hidden">{i.status.name}</span>{/if}
 							{#if has('assignee')}<Avatar user={i.assignee} />{/if}
-							{#if has('updated')}<span class="w-12 shrink-0 text-right text-[0.75rem] text-text-faint @max-md:hidden">{day(i.updated)}</span>{/if}
+							{#if has('updated')}<span class="w-12 shrink-0 text-right text-small text-text-faint @max-md:hidden">{day(i.updated)}</span>{/if}
 						</button>
 					{/each}
 				{/if}

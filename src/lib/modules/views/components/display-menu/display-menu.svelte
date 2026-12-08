@@ -18,7 +18,7 @@
 
 	const display = $derived($displays[view] ?? {});
 	const show = $derived(shownProps(display));
-	const seg = 'flex h-7 flex-1 items-center justify-center gap-1.5 rounded-md text-[0.75rem]';
+	const seg = 'flex h-control flex-1 items-center justify-center gap-1.5 rounded-md text-control';
 	let name = $state('');
 
 	let el = $state<HTMLElement>();
@@ -34,7 +34,7 @@
 	{#if mode === 'list'}
 		<label class="flex items-center justify-between gap-2 text-text-muted">
 			Grouping
-			<select class="h-7 rounded-md max-md:h-10 border bg-card px-1.5 text-text" value={display.group ?? 'cat'} onchange={(e) => setDisplay(view, { group: e.currentTarget.value as Grouping })}>
+			<select class="h-control rounded-md border bg-card px-1.5 text-text" value={display.group ?? 'cat'} onchange={(e) => setDisplay(view, { group: e.currentTarget.value as Grouping })}>
 				<option value="cat">Status category</option>
 				<option value="status">Status</option>
 				<option value="assignee">Assignee</option>
@@ -46,7 +46,7 @@
 	{/if}
 	<label class="flex items-center justify-between gap-2 text-text-muted">
 		Ordering
-		<select class="h-7 rounded-md max-md:h-10 border bg-card px-1.5 text-text" value={display.order ?? 'jira'} onchange={(e) => setDisplay(view, { order: e.currentTarget.value as Ordering })}>
+		<select class="h-control rounded-md border bg-card px-1.5 text-text" value={display.order ?? 'jira'} onchange={(e) => setDisplay(view, { order: e.currentTarget.value as Ordering })}>
 			<option value="jira">As Jira orders</option>
 			<option value="updated">Last updated</option>
 			<option value="created">Last created</option>
@@ -59,11 +59,11 @@
 		</select>
 	</label>
 	<div class="flex flex-col gap-1.5 border-t pt-3">
-		<span class="text-[0.75rem] text-text-muted">Properties</span>
+		<span class="text-small text-text-muted">Properties</span>
 		<div class="flex flex-wrap gap-1">
 			{#each PROPS as p (p)}
 				<button
-					class="h-6 rounded-md border px-2 text-[0.75rem] capitalize {show.includes(p) ? 'border-accent/40 bg-accent-tint text-text' : 'text-text-muted hover:bg-hover'}"
+					class="h-chip rounded-md border px-2.5 text-control capitalize {show.includes(p) ? 'border-accent/40 bg-accent-tint text-text' : 'text-text-muted hover:bg-hover'}"
 					aria-pressed={show.includes(p)}
 					onclick={() => setDisplay(view, { show: show.includes(p) ? show.filter((x) => x !== p) : [...show, p] })}>{p}</button
 				>
@@ -72,7 +72,7 @@
 	</div>
 	<!-- this view with its filter and display, under a name of its own in the sidebar -->
 	<form class="flex gap-1.5 border-t pt-3" onsubmit={(e) => (e.preventDefault(), onsave(name.trim()))}>
-		<input class="h-7 min-w-0 flex-1 max-md:h-10 rounded-md border bg-card px-2 outline-none placeholder:text-text-faint focus:border-accent" placeholder="Save as view…" bind:value={name} />
-		<button class="h-7 rounded-md border px-2 text-[0.75rem] text-text-muted hover:bg-hover hover:text-text disabled:opacity-50" disabled={!name.trim()}>Save</button>
+		<input class="h-control min-w-0 flex-1 rounded-md border bg-card px-2 outline-none placeholder:text-text-faint focus:border-accent" placeholder="Save as view…" bind:value={name} />
+		<button class="h-control rounded-md border px-2 text-control text-text-muted hover:bg-hover hover:text-text disabled:opacity-50" disabled={!name.trim()}>Save</button>
 	</form>
 </Popup>

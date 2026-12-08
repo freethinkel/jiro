@@ -56,7 +56,7 @@
 				<span class="truncate font-medium">{c.name}</span>
 				<span class="text-text-faint tabular-nums">{c.issues.length}</span>
 				{#if oncreate}
-					<button class="-mr-1.5 ml-auto grid size-7 place-items-center max-md:size-10 rounded-md text-text-faint hover:bg-hover hover:text-text" aria-label="New issue in {c.name}" title="New issue in {c.name}" onclick={() => oncreate(c)}><Plus class="size-4" /></button>
+					<button class="-mr-1.5 ml-auto grid size-control place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text" aria-label="New issue in {c.name}" title="New issue in {c.name}" onclick={() => oncreate(c)}><Plus class="size-4" /></button>
 				{/if}
 			</div>
 			<div class="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto px-2 pb-[calc(0.5rem+var(--page-bottom))]">
@@ -73,9 +73,9 @@
 						<span class="flex min-w-0 flex-col gap-1">
 							{#if show.includes('key') || show.includes('assignee') || show.includes('updated') || unread(i)}
 								<span class="flex h-5 min-w-0 items-center gap-1.5">
-									{#if show.includes('key')}<span class="text-[0.75rem] text-text-muted tabular-nums">{i.key}</span>{/if}
+									{#if show.includes('key')}<span class="text-small text-text-muted tabular-nums">{i.key}</span>{/if}
 									{#if unread(i)}<span class="size-1.5 shrink-0 rounded-full bg-accent" title="Updated since you looked"></span>{/if}
-									{#if show.includes('updated')}<span class="text-[0.75rem] text-text-faint" title="Updated {new Date(i.updated).toLocaleString()}">{show.includes('key') ? '· ' : ''}{day(i.updated)}</span>{/if}
+									{#if show.includes('updated')}<span class="text-small text-text-faint" title="Updated {new Date(i.updated).toLocaleString()}">{show.includes('key') ? '· ' : ''}{day(i.updated)}</span>{/if}
 									{#if show.includes('assignee')}<span class="ml-auto"><Avatar user={i.assignee} /></span>{/if}
 								</span>
 							{/if}
@@ -91,7 +91,7 @@
 								{#if show.includes('priority') && i.priorityIcon}<span class="grid size-5 shrink-0 place-items-center rounded-full border"><JiraIcon url={i.priorityIcon} title={i.priority ?? ''} /></span>{/if}
 								{#if show.includes('type') && i.typeIcon}<span class="grid size-5 shrink-0 place-items-center rounded-full border"><JiraIcon url={i.typeIcon} title={i.type} /></span>{/if}
 								{#if show.includes('labels')}
-									{#each i.labels.slice(0, 2) as l (l)}<span class="flex h-5 max-w-28 min-w-0 items-center gap-1.5 rounded-full border px-2 text-[0.6875rem] text-text-muted"><span class="size-1.5 shrink-0 rounded-full" style:background={color(l)}></span><span class="truncate">{l}</span></span>{/each}
+									{#each i.labels.slice(0, 2) as l (l)}<span class="flex h-5 max-w-28 min-w-0 items-center gap-1.5 rounded-full border px-2 text-tiny text-text-muted"><span class="size-1.5 shrink-0 rounded-full" style:background={color(l)}></span><span class="truncate">{l}</span></span>{/each}
 								{/if}
 							</span>
 						{/if}

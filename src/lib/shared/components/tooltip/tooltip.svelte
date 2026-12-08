@@ -52,7 +52,7 @@
 <svelte:document onpointerover={over} onpointerdown={hide} onkeydown={hide} onscrollcapture={hide} />
 
 {#if tip}
-	<Popup anchor={tip.box} tip class="pointer-events-none z-[100] max-w-60 rounded-md border bg-card px-2 py-1 text-[0.75rem] break-words text-text shadow-lg" role="tooltip">
+	<Popup anchor={tip.box} tip class="pointer-events-none z-[100] max-w-60 rounded-md border bg-card px-2 py-1 text-small break-words text-text shadow-lg" role="tooltip">
 		{tip.text}
 	</Popup>
 {/if}

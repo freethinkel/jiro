@@ -38,12 +38,12 @@
 		<div class="mb-2 flex items-center gap-2">
 			<img class="size-6" src={favicon} alt="" />
 			<h1 class="text-[0.9375rem] font-medium">{adding ? 'Add a Jira site' : 'Sign in to Jira'}</h1>
-			{#if adding}<a class="ml-auto text-[0.75rem] text-text-muted hover:text-text" href="/">Cancel</a>{/if}
+			{#if adding}<a class="ml-auto text-small text-text-muted hover:text-text" href="/">Cancel</a>{/if}
 		</div>
 
 		<div class="flex gap-0.5 rounded-md border p-0.5">
 			{#each [['cloud', 'Cloud'], ['server', 'Server / Data Center']] as [k, label] (k)}
-				<button type="button" class="h-7 flex-1 rounded text-[0.75rem] {kind === k ? 'bg-selected text-text' : 'text-text-muted hover:text-text'}" aria-pressed={kind === k} onclick={() => (kind = k as Kind)}>{label}</button>
+				<button type="button" class="h-control flex-1 rounded text-control {kind === k ? 'bg-selected text-text' : 'text-text-muted hover:text-text'}" aria-pressed={kind === k} onclick={() => (kind = k as Kind)}>{label}</button>
 			{/each}
 		</div>
 
@@ -52,7 +52,7 @@
 			<input class={field} type="email" placeholder="Email" bind:value={email} required autocomplete="username" />
 		{/if}
 		<input class={field} type="password" placeholder={kind === 'cloud' ? 'API token' : 'Personal access token'} bind:value={token} required autocomplete="current-password" />
-		<p class="text-[0.75rem] text-text-faint">
+		<p class="text-small text-text-faint">
 			{#if kind === 'cloud'}
 				Create one at <a class="text-link hover:underline" href="https://id.atlassian.com/manage-profile/security/api-tokens" target="_blank" rel="noreferrer">id.atlassian.com</a>.
 			{:else}
@@ -61,7 +61,7 @@
 			Jiro keeps it in an httpOnly cookie and sends it only to Jira.
 		</p>
 
-		{#if error}<p class="text-[0.75rem] text-danger">{error}</p>{/if}
+		{#if error}<p class="text-small text-danger">{error}</p>{/if}
 		<button class="h-9 rounded-md bg-accent text-on-accent hover:opacity-90 disabled:opacity-60" disabled={busy}>{busy ? 'Checking…' : 'Sign in'}</button>
 	</form>
 </div>

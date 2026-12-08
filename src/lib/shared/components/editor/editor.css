@@ -109,7 +109,7 @@
 
 /* a comment reads at the app's 13px, under the description */
 .tiptap.comment {
-  font-size: 0.8125rem;
+  font-size: var(--fs-ui);
 }
 
 .tiptap .mention {

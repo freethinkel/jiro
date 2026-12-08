@@ -23,8 +23,13 @@ export const choose = (view: string, ids: string[]) => save(chosenPeople, view, 
 export const setFacets = (view: string, facets: string[]) => save(chosenFacets, view, facets);
 export const setDisplay = (view: string, d: Display) => save(displays, view, { ...displays.get()[view], ...d });
 
-/** The properties a display shows: its own choice, else all but the type and the status's name (its icon says it). */
-export const shownProps = (d: Display): string[] => d.show ?? PROPS.filter((p) => p !== 'type' && p !== 'status');
+/** The properties a display shows: its own choice, else all but the type and the status's name (its icon says it),
+ *  and on a phone the key too: the title needs the room. */
+// ponytail: the phone is checked when the display is read, not on a width change; a reactive media store if that matters
+export const shownProps = (d: Display): string[] => {
+	const phone = globalThis.matchMedia?.('(max-width: 767px)').matches;
+	return d.show ?? PROPS.filter((p) => p !== 'type' && p !== 'status' && !(phone && p === 'key'));
+};
 
 const facetsOf = (i: Issue) => [`s:${i.status.name}`, `t:${i.type}`, ...i.labels.map((l) => `l:${l}`)];
 

@@ -569,7 +569,7 @@ test('a phone’s sidebar on a short screen scrolls instead of squeezing its row
 	await row(page, 'DEMO-1').waitFor();
 	await page.getByRole('button', { name: 'Menu' }).click();
 	const nav = page.locator('nav');
-	expect((await nav.getByRole('button', { name: 'Reported by me' }).boundingBox())!.height).toBe(40);
+	expect((await nav.getByRole('button', { name: 'Reported by me' }).boundingBox())!.height).toBe(44);
 	expect(await nav.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
 	// scrolled to the end, the head (workspace, Inbox, Quick find) stays on top
 	const head = (await nav.getByRole('button', { name: 'Quick find' }).boundingBox())!.y;

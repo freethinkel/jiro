@@ -88,7 +88,7 @@
 	<div class="flex max-h-72 flex-col overflow-y-auto p-1" role="listbox">
 		{#each shown as o, i (o.id)}
 			<button
-				class="flex h-8 shrink-0 items-center gap-2.5 rounded-md px-2 text-left max-md:h-10 {i === active ? 'bg-hover' : ''}"
+				class="flex h-row shrink-0 items-center gap-2.5 rounded-md px-2 text-left {i === active ? 'bg-hover' : ''}"
 				role="option"
 				aria-selected={checked(o.id)}
 				tabindex="-1"
@@ -99,7 +99,7 @@
 				<span class="flex-1 truncate">{o.label}</span>
 				{#if checked(o.id)}<Check class="size-3.5 text-text-muted" />{/if}
 				{@render trail?.(o.value)}
-				{#if i < 9}<span class="w-3 text-right text-[0.75rem] text-text-faint tabular-nums">{i + 1}</span>{/if}
+				{#if i < 9}<span class="w-3 text-right text-small text-text-faint tabular-nums">{i + 1}</span>{/if}
 			</button>
 		{:else}
 			<p class="px-2 py-1.5 text-text-faint">No results</p>

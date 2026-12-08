@@ -79,7 +79,36 @@
    under a still pointer stays plain, so one row is lit, not two */
 @custom-variant mouse-hover (&:hover:where(:root:not([data-keys]) *));
 
+/* One scale for type and controls: dense for a mouse, iOS sizes on a phone (body 16 — also what keeps iOS from
+   zooming into a field —, subhead 14, caption 12; a 44px tap target). Components use text-ui/small/tiny/control and
+   h-/size-/min-h-control, row, chip, not a max-md: size of their own. */
+:root {
+	--fs-ui: 0.8125rem;
+	--fs-small: 0.75rem;
+	--fs-tiny: 0.6875rem;
+	--fs-control: 0.75rem;
+	--h-control: 1.75rem;
+	--h-row: 2rem;
+	--h-chip: 1.5rem;
+	@media (max-width: 767px) {
+		--fs-ui: 1rem;
+		--fs-small: 0.875rem;
+		--fs-tiny: 0.75rem;
+		--fs-control: 1rem;
+		--h-control: 2.75rem;
+		--h-row: 2.75rem;
+		--h-chip: 2.25rem;
+	}
+}
+
 @theme inline {
+	--text-ui: var(--fs-ui);
+	--text-small: var(--fs-small);
+	--text-tiny: var(--fs-tiny);
+	--text-control: var(--fs-control);
+	--spacing-control: var(--h-control);
+	--spacing-row: var(--h-row);
+	--spacing-chip: var(--h-chip);
 	--color-surface: var(--surface);
 	--color-sidebar: var(--sidebar);
 	--color-card: var(--card);
@@ -107,18 +136,6 @@
 }
 
 @layer base {
-	/* a phone: text a size up where nothing sets its own (13px is for a mouse); controls take their own max-md: sizes */
-	@media (max-width: 767px) {
-		body {
-			font-size: 0.9375rem;
-		}
-		/* 16px in what takes typing: iOS zooms the page into a smaller field on focus */
-		input,
-		select,
-		textarea {
-			font-size: 1rem;
-		}
-	}
 	/* 100vh, not 100%: the home-screen app under a black-translucent status bar makes 100% (and anything fixed) short
 	   of the screen's bottom by the bar's height. So the document never scrolls, and what covers the page (the narrow
 	   sidebar, the issue over the list) is absolute to the body, not fixed */
@@ -136,7 +153,7 @@
 	}
 	body {
 		padding-inline: var(--safe-area-left) var(--safe-area-right);
-		@apply relative bg-surface font-sans text-[0.8125rem] text-text antialiased;
+		@apply relative bg-surface font-sans text-ui text-text antialiased;
 		font-feature-settings: 'cv01', 'ss03';
 		font-optical-sizing: auto;
 	}

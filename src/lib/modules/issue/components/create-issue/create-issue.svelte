@@ -92,7 +92,7 @@
 		}
 	}
 
-	const control = 'h-7 max-md:h-10 rounded-md border bg-card px-2 text-text outline-none focus:border-accent';
+	const control = 'h-control rounded-md border bg-card px-2 text-text outline-none focus:border-accent';
 </script>
 
 <dialog
@@ -110,7 +110,7 @@
 			<select class={control} aria-label="Type" bind:value={type} disabled={!types.length}>
 				{#each types as t (t.id)}<option value={t.id}>{t.name}</option>{/each}
 			</select>
-			<span class="ml-auto truncate text-[0.75rem] text-text-faint">New issue{#if into}{' '}in <span class="text-text-muted">{into}</span>{/if}</span>
+			<span class="ml-auto truncate text-small text-text-faint">New issue{#if into}{' '}in <span class="text-text-muted">{into}</span>{/if}</span>
 		</div>
 		<div class="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-4 py-3">
 			<!-- svelte-ignore a11y_autofocus -->
@@ -131,7 +131,7 @@
 				<div class="mt-2 grid grid-cols-[8rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 border-t pt-3">
 					{#each required as [id, f] (id)}
 						{@const kind = editor(f.schema)}
-						<label class="truncate text-[0.75rem] text-text-muted" for="new-{id}" title={f.name}>{f.name}</label>
+						<label class="truncate text-small text-text-muted" for="new-{id}" title={f.name}>{f.name}</label>
 						{#if kind === 'option' || kind === 'options'}
 							<select id="new-{id}" class={control} bind:value={extra[id]} required>
 								<option value=""></option>
@@ -141,16 +141,16 @@
 							<input id="new-{id}" class={control} type={kind} step="any" bind:value={extra[id]} required />
 						{:else}
 							<!-- ponytail: people, labels and Jira's special fields aren't set here; Jira says so if it minds -->
-							<span id="new-{id}" class="text-[0.75rem] text-text-faint">Set it in Jira after creating</span>
+							<span id="new-{id}" class="text-small text-text-faint">Set it in Jira after creating</span>
 						{/if}
 					{/each}
 				</div>
 			{/if}
 		</div>
 		<div class="flex shrink-0 items-center gap-3 border-t px-4 py-2.5">
-			{#if error}<p class="min-w-0 flex-1 text-[0.75rem] break-words text-danger" role="alert">{error}</p>{:else}<span class="flex-1"></span>{/if}
-			<button type="button" class="h-7 rounded-md border px-3 hover:bg-hover max-md:h-10" onclick={() => dialog?.close()}>Cancel</button>
-			<button class="h-7 rounded-md bg-accent px-3 max-md:h-10 text-on-accent hover:opacity-90 disabled:opacity-50" disabled={busy || !summary.trim() || !type} title="⌘↩">{busy ? 'Creating…' : 'Create issue'}</button>
+			{#if error}<p class="min-w-0 flex-1 text-small break-words text-danger" role="alert">{error}</p>{:else}<span class="flex-1"></span>{/if}
+			<button type="button" class="h-control rounded-md border px-3 hover:bg-hover" onclick={() => dialog?.close()}>Cancel</button>
+			<button class="h-control rounded-md bg-accent px-3 text-on-accent hover:opacity-90 disabled:opacity-50" disabled={busy || !summary.trim() || !type} title="⌘↩">{busy ? 'Creating…' : 'Create issue'}</button>
 		</div>
 	</form>
 </dialog>
