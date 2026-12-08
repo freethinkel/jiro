@@ -11,6 +11,8 @@
 		multi = false,
 		placeholder,
 		icon,
+		create,
+		onquery,
 		onpick,
 		onclose
 	}: {
@@ -24,6 +26,10 @@
 		multi?: boolean;
 		placeholder: string;
 		icon?: Snippet<[T]>;
+		/** An option for what was typed when no option is called that: a new label. */
+		create?: (query: string) => { id: string; label: string; value: T };
+		/** Told what is typed: the owner may answer with other options (a search of people). */
+		onquery?: (query: string) => void;
 		onpick: (value: T) => void;
 		onclose: () => void;
 	} = $props();
@@ -32,7 +38,11 @@
 	let query = $state('');
 	let active = $state(0);
 	let at = $state({ x: -9999, y: 0 });
-	const shown = $derived(options.filter((o) => o.label.toLowerCase().includes(query.trim().toLowerCase())));
+	const shown = $derived.by(() => {
+		const q = query.trim().toLowerCase();
+		const found = options.filter((o) => o.label.toLowerCase().includes(q));
+		return q && create && !options.some((o) => o.label.toLowerCase() === q) ? [...found, create(query.trim())] : found;
+	});
 
 	$effect(() => {
 		if (!el) return;
@@ -64,7 +74,7 @@
 </script>
 
 <div bind:this={el} class="fixed z-40 flex w-60 flex-col rounded-lg border bg-card text-text shadow-xl" style:left="{at.x}px" style:top="{at.y}px" role="dialog">
-	<input class="h-9 border-b bg-transparent px-3 outline-none placeholder:text-text-faint max-md:h-11" {placeholder} bind:value={query} oninput={() => (active = 0)} onkeydown={keydown} aria-label={placeholder} />
+	<input class="h-9 border-b bg-transparent px-3 outline-none placeholder:text-text-faint max-md:h-11" {placeholder} bind:value={query} oninput={() => ((active = 0), onquery?.(query))} onkeydown={keydown} aria-label={placeholder} />
 	<div class="flex max-h-72 flex-col overflow-y-auto p-1" role="listbox">
 		{#each shown as o, i (o.id)}
 			<button

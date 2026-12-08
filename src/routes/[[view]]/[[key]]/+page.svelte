@@ -13,6 +13,7 @@
 	import { page } from '$app/state';
 	import Avatar from '#lib/components/Avatar.svelte';
 	import CommandPalette, { type Action } from '#lib/components/CommandPalette.svelte';
+	import CreateIssue from '#lib/components/CreateIssue.svelte';
 	import IssueBoard from '#lib/components/IssueBoard.svelte';
 	import IssueList from '#lib/components/IssueList.svelte';
 	import JiraIcon from '#lib/components/JiraIcon.svelte';
@@ -22,7 +23,7 @@
 	import { columns, group, type Grouping, type Ordering } from '#lib/board.ts';
 	import { people, UNASSIGNED } from '#lib/people.ts';
 	import type { Issue, Transition, User } from '#lib/jira.ts';
-	import { boards, BUILTIN, custom, error, issues, listed, lists, load, look, me, open, projects, ready, saveViews, seen, signOut as dropSession, sync, syncing, transition, unread, viewFor, views, warm } from '#lib/store.ts';
+	import { boards, BUILTIN, custom, error, flush, issues, listed, lists, load, look, me, notice as told, open, projects, queue, ready, saveViews, seen, signOut as dropSession, sync, syncing, transition, unread, viewFor, views, warm } from '#lib/store.ts';
 	import { dismissOn, place, recall, remember, type Box } from '#lib/ui.ts';
 
 	const view = $derived(viewFor(page.params.view ?? 'mine', $views, $projects, $boards));
@@ -113,6 +114,12 @@
 		noticeTimer = setTimeout(() => (notice = null), ok ? 2000 : 6000);
 	}
 	const report = (e: unknown) => say((e as Error).message);
+	// what the store has to say on its own: a queued change Jira refused once it was back
+	$effect(() => {
+		if (!$told) return;
+		say($told);
+		told.set('');
+	});
 
 	// the highlighted row (J/K in the list) and the quick look beside the list (Space)
 	let cursor = $state<string | null>(null);
@@ -150,6 +157,9 @@
 	const toggleFrom = (cur: { owner: Element } | null, e: MouseEvent) => (cur?.owner === e.currentTarget ? null : { anchor: (e.currentTarget as Element).getBoundingClientRect(), owner: e.currentTarget as Element });
 
 	let palette = $state(false);
+	let creating = $state(false);
+	/** A property's editor on the issue in front (open or looked at): its value there is the button. */
+	const editProp = (id: string) => document.querySelector<HTMLElement>(`[data-edit="${id}"]`)?.click();
 	const actions = $derived.by((): Action[] => {
 		const t = target;
 		const out: Action[] = [];
@@ -159,7 +169,14 @@
 				{ id: 'copy', label: `Copy link to ${t.key}`, hint: '⌘.', run: () => copyLink(t.key) },
 				{ id: 'jira', label: `Open ${t.key} in Jira`, hint: 'O', run: () => window.open(link(t.key), '_blank') }
 			);
+			if (key || peek)
+				out.push(
+					{ id: 'assign', label: `Assign ${t.key}…`, hint: 'A', run: () => setTimeout(() => editProp('assignee')) },
+					{ id: 'priority', label: `Change priority of ${t.key}…`, hint: 'P', run: () => setTimeout(() => editProp('priority')) },
+					{ id: 'labels', label: `Change labels of ${t.key}…`, hint: 'L', run: () => setTimeout(() => editProp('labels')) }
+				);
 		}
+		out.push({ id: 'new', label: 'New issue…', hint: 'C', run: () => (creating = true) });
 		out.push(
 			{ id: 'list', label: 'Show as list', hint: 'G L', run: () => setMode('list') },
 			{ id: 'board', label: 'Show as board', hint: 'G B', run: () => setMode('board') },
@@ -228,8 +245,8 @@
 	let gAt = 0;
 	/**
 	 * Linear's keys. ⌘K the palette, ⌘. copies the issue's link. In the list J/K (↓/↑) move the highlight, Enter opens,
-	 * Space looks; on an open issue J/K go to the next and previous, Esc back. S status, O Jira, G L / G B list or board,
-	 * 1/2 too, / the search.
+	 * Space looks; on an open issue J/K go to the next and previous, Esc back. S status, A assignee, P priority, L labels
+	 * (on the issue in front), O Jira, C a new issue, G L / G B list or board, 1/2 too, / the search.
 	 */
 	function keydown(e: KeyboardEvent) {
 		const t = e.target as HTMLElement;
@@ -263,6 +280,13 @@
 			e.preventDefault();
 			statusOf(target);
 		} else if (k === 'o' && target) window.open(link(target.key), '_blank');
+		else if (k === 'c') {
+			e.preventDefault();
+			creating = true;
+		} else if ((k === 'a' || k === 'p' || k === 'l') && (key || peek)) {
+			e.preventDefault();
+			editProp(k === 'a' ? 'assignee' : k === 'p' ? 'priority' : 'labels');
+		}
 		else if (e.key === 'Enter' && !key && (peek ?? cursor)) openIssue((peek ?? cursor)!);
 		else if (e.key === ' ' && !key && (peek ?? cursor)) {
 			e.preventDefault();
@@ -286,7 +310,7 @@
 	}
 </script>
 
-<svelte:window onkeydown={keydown} onfocus={() => sync(view)} />
+<svelte:window onkeydown={keydown} onfocus={() => sync(view)} ononline={() => flush().then(() => sync(view, true))} />
 
 {#snippet skeletonRows()}
 	<div class="flex flex-1 flex-col gap-3 bg-sidebar p-3" aria-label="Loading">
@@ -354,6 +378,12 @@
 						>
 							{#if busy}<RefreshCw class="size-3 animate-spin" />{:else}<span class="size-1.5 rounded-full {$error ? 'bg-warning' : 'bg-success/70'}"></span>{/if}
 						</button>
+						{#if $queue.length}
+							<!-- changes made with no Jira to tell: sent when it answers -->
+							<button class="flex h-6 shrink-0 items-center gap-1.5 rounded-md px-1.5 text-[12px] text-warning hover:bg-hover" title={`Not sent yet, will be when Jira answers:\n${$queue.map((w) => `${w.label} (${w.key})`).join('\n')}`} onclick={() => flush()}>
+								{$queue.length} unsent
+							</button>
+						{/if}
 						<span class="flex-1"></span>
 						<!-- the search folds to an icon until it is used -->
 						<label class="group flex h-7 w-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-text-faint transition-[width] focus-within:w-44 focus-within:border focus-within:bg-card has-[input:not(:placeholder-shown)]:w-44 has-[input:not(:placeholder-shown)]:border hover:bg-hover max-md:focus-within:w-36" title="Search (/)">
@@ -502,6 +532,17 @@
 				<button class="h-7 rounded-md border px-2 text-[12px] text-text-muted hover:bg-hover hover:text-text disabled:opacity-50" disabled={!newName.trim()}>Save</button>
 			</form>
 		</div>
+	{/if}
+
+	{#if creating}
+		<CreateIssue
+			project={view.id.startsWith('p-') ? view.id.slice(2) : target?.project.key}
+			onclose={() => (creating = false)}
+			oncreated={(k) => {
+				sync(view, true);
+				openIssue(k);
+			}}
+		/>
 	{/if}
 
 	{#if palette}

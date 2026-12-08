@@ -7,14 +7,15 @@
 	import Film from '@lucide/svelte/icons/film';
 	import Maximize2 from '@lucide/svelte/icons/maximize-2';
 	import X from '@lucide/svelte/icons/x';
-	import { toAdf, toPm, type Adf, type Pm } from '#lib/adf.ts';
+	import { mediaNode, toAdf, toPm, type Adf, type Pm } from '#lib/adf.ts';
 	import Editor, { html } from '#lib/editor/Editor.svelte';
 	import { fileUrl } from '#lib/editor/schema.ts';
-	import { arrange, quiet, sig, type Row } from '#lib/fields.ts';
+	import { arrange, change, editor, quiet, sig, type Editor as Kind, type Opt, type Row } from '#lib/fields.ts';
 	import { wiki } from '#lib/wiki.ts';
-	import type { Attachment, Change, Comment, Issue, Item, Ref, Rich } from '#lib/jira.ts';
-	import { comment, describe, fieldMeta, findPeople, me, metaKey, rename } from '#lib/store.ts';
-	import { ago, day } from '#lib/ui.ts';
+	import type { Attachment, Change, Comment, Issue, Item, Ref, Rich, User } from '#lib/jira.ts';
+	import { assign, attach, comment, describe, editable, fieldMeta, findPeople, issues, me, metaKey, prioritize, rename, setField, setLabels, type Editable } from '#lib/store.ts';
+	import { ago, day, type Box } from '#lib/ui.ts';
+	import Picker from './Picker.svelte';
 	import Avatar from './Avatar.svelte';
 	import JiraIcon from './JiraIcon.svelte';
 	import ProjectIcon from './ProjectIcon.svelte';
@@ -96,6 +97,86 @@
 		});
 	}
 	const text = (r: Rich) => (typeof r === 'string' ? r : '');
+
+	// what Jira's edit screen lets change on this issue: nothing until it answers (offline: the issue is read-only)
+	let can = $state<Record<string, Editable>>({});
+	$effect(() => {
+		editable(issue).then(
+			(e) => (can = e),
+			() => {}
+		);
+	});
+
+	// editing a property: a picker under its value (choices, people, labels), or typed in its place (a date, a number, text)
+	type What = { id: string; name: string; kind: Kind };
+	type Picked = { opt?: Opt; user?: User | null; label?: string };
+	let picking = $state<{ what: What; anchor: Box; owner: Element } | null>(null);
+	let typing = $state<string | null>(null);
+	let found = $state<User[]>([]);
+
+	function edit(el: Element, what: What) {
+		if (what.kind === 'date' || what.kind === 'number' || what.kind === 'text') return void (typing = what.id);
+		if (picking?.owner === el) return void (picking = null);
+		picking = { what, anchor: el.getBoundingClientRect(), owner: el };
+		if (what.kind === 'user') findPeople('').then((r) => (found = r));
+	}
+	const rowOf = (id: string) => [...fields.shown, ...fields.more].find((r) => r.id === id);
+	/** The field's values as text: label names, option names. */
+	const texts = (id: string) => (id === 'labels' ? issue.labels : (rowOf(id)?.items ?? []).map((i) => i.text ?? ''));
+
+	const picker = $derived.by(() => {
+		if (!picking) return null;
+		const { id, name, kind } = picking.what;
+		const now = texts(id);
+		const choices = can[id]?.options ?? [];
+		const none = { id: '-', label: id === 'assignee' ? 'No assignee' : 'Empty', value: {} as Picked };
+		if (kind === 'user') {
+			const who = id === 'assignee' ? issue.assignee : rowOf(id)?.items[0]?.user;
+			return { name, multi: false, current: [who?.id ?? '-'], options: [none, ...found.map((u) => ({ id: u.id, label: u.name, value: { user: u } as Picked }))] };
+		}
+		if (kind === 'labels') {
+			// the issue's and, for Jira's own labels, the ones other cached issues have
+			const known = [...new Set([...now, ...(id === 'labels' ? Object.values($issues).flatMap((i) => i.labels) : [])])].sort();
+			return { name, multi: true, current: now, options: known.map((l) => ({ id: l, label: l, value: { label: l } as Picked })) };
+		}
+		const options = choices.map((o) => ({ id: o.id, label: o.name, value: { opt: o } as Picked }));
+		// a priority can't be empty
+		return { name, multi: kind === 'options', current: choices.filter((o) => now.includes(o.name)).map((o) => o.id), options: kind === 'option' && id !== 'priority' ? [none, ...options] : options };
+	});
+
+	function pick(v: Picked) {
+		const { id, name, kind } = picking!.what;
+		const set = (c: ReturnType<typeof change.option>) => setField(issue.key, id, name, c);
+		const now = texts(id);
+		let done: Promise<unknown>;
+		if (kind === 'user') done = id === 'assignee' ? assign(issue.key, v.user ?? null) : set(change.user(v.user ?? null, rich));
+		else if (kind === 'labels') {
+			const next = now.includes(v.label!) ? now.filter((l) => l !== v.label) : [...now, v.label!];
+			done = id === 'labels' ? setLabels(issue.key, next) : set(change.labels(next));
+		} else if (kind === 'options') {
+			const had = (can[id]?.options ?? []).filter((o) => now.includes(o.name));
+			done = set(change.options(had.some((o) => o.id === v.opt!.id) ? had.filter((o) => o.id !== v.opt!.id) : [...had, v.opt!]));
+		} else done = id === 'priority' ? prioritize(issue.key, v.opt!) : set(change.option(v.opt ?? null));
+		done.catch(onerror);
+	}
+
+	/** A field typed in place: saved when it changed. */
+	function typed(r: Row, kind: 'date' | 'number' | 'text', value: string) {
+		if (typing !== r.id) return; // Esc left it
+		typing = null;
+		const c = change[kind](value);
+		if (sig(c.items) !== sig(r.items)) setField(issue.key, r.id, r.name, c).catch(onerror);
+	}
+
+	/** Pasted or dropped files: attached to the issue, each shown in the text where Jira gave it a media id. */
+	async function upload(files: File[]): Promise<Pm[]> {
+		try {
+			return (await attach(issue.key, files)).flatMap((a) => (a.mediaId ? [mediaNode(a.file, a.mediaId)] : []));
+		} catch (e) {
+			onerror(e);
+			return [];
+		}
+	}
 	// a date field's value is a day; a datetime's has a time too
 	const when = (at: string) => (at.length <= 10 ? new Date(`${at}T00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : day(at));
 </script>
@@ -109,11 +190,11 @@
 	{#if i.user}
 		<span class="flex min-w-0 items-center gap-1.5"><Avatar user={i.user} /><span class="truncate">{i.user.name}</span></span>
 	{:else if i.key}
-		<button class="truncate text-accent hover:underline" onclick={() => onopen(i.key!)}>{i.key}</button>
+		<button class="truncate text-accent hover:underline" onclick={(e) => (e.stopPropagation(), onopen(i.key!))}>{i.key}</button>
 	{:else if i.at}
 		<span title={new Date(i.at).toLocaleString()}>{when(i.at)}</span>
 	{:else if i.href}
-		<a class="line-clamp-2 break-all text-accent hover:underline" href={i.href} target="_blank" rel="noreferrer" title={i.href}>{i.href.replace(/^https?:\/\/(www\.)?/, '')}</a>
+		<a class="line-clamp-2 break-all text-accent hover:underline" href={i.href} target="_blank" rel="noreferrer" title={i.href} onclick={(e) => e.stopPropagation()}>{i.href.replace(/^https?:\/\/(www\.)?/, '')}</a>
 	{:else if many}
 		<span class="max-w-full rounded-xl border px-2 text-[11px] leading-5 break-words text-text-muted">{i.text}</span>
 	{:else}
@@ -121,10 +202,46 @@
 	{/if}
 {/snippet}
 
+<!-- a property's value as a button that edits it; plain where Jira's edit screen doesn't have the field -->
+{#snippet value(what: What | null, content: import('svelte').Snippet)}
+	{#if what && can[what.id]}
+		<!-- a div: its content may hold links of its own -->
+		<div
+			class="-ml-2 flex min-h-7 min-w-0 flex-1 cursor-pointer flex-wrap items-center gap-x-2 gap-y-1 rounded-md px-2 py-0.5 text-text hover:bg-hover"
+			role="button"
+			tabindex="0"
+			data-edit={what.id}
+			title="Change {what.name.toLowerCase()}"
+			onclick={(e) => edit(e.currentTarget, what)}
+			onkeydown={(e) => e.key === 'Enter' && e.target === e.currentTarget && edit(e.currentTarget, what)}
+		>
+			{@render content()}
+		</div>
+	{:else}
+		<div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 py-0.5 text-text">{@render content()}</div>
+	{/if}
+{/snippet}
+
 {#snippet field(r: Row)}
+	{@const kind = editor(r.schema)}
 	{@render prop(r.name)}
-	<dd class="flex min-h-8 min-w-0 flex-wrap items-center gap-1 py-1 text-text">
-		{#each r.items as i, n (n)}{@render item(i, r.items.length > 1)}{:else}<span class="text-text-faint">Empty</span>{/each}
+	<dd class="flex min-h-8 min-w-0 items-center">
+		{#if typing === r.id && (kind === 'date' || kind === 'number' || kind === 'text')}
+			<!-- svelte-ignore a11y_autofocus -->
+			<input
+				class="-ml-2 h-7 w-full min-w-0 rounded-md border border-accent bg-card px-2 text-text outline-none"
+				type={kind}
+				step="any"
+				aria-label={r.name}
+				autofocus
+				value={kind === 'date' ? (r.items[0]?.at?.slice(0, 10) ?? '') : (r.items[0]?.text ?? '')}
+				onblur={(e) => typed(r, kind, e.currentTarget.value)}
+				onkeydown={(e) => (e.key === 'Enter' ? e.currentTarget.blur() : e.key === 'Escape' && (typing = null))}
+			/>
+		{:else}
+			{#snippet items()}{#each r.items as i, n (n)}{@render item(i, r.items.length > 1)}{:else}<span class="text-text-faint">Empty</span>{/each}{/snippet}
+			{@render value(kind && { id: r.id, name: r.name, kind }, items)}
+		{/if}
 	</dd>
 {/snippet}
 
@@ -193,7 +310,7 @@
 				{#if !loaded}
 					{@render skeleton(4)}
 				{:else if description}
-					<Editor class="-mx-2 rounded-md px-2 py-1" content={description} placeholder="Add description…" people={findPeople} onsave={(d) => describe(issue.key, toAdf(d)).catch(onerror)} />
+					<Editor class="-mx-2 rounded-md px-2 py-1" content={description} placeholder="Add description…" people={findPeople} {upload} onsave={(d) => describe(issue.key, toAdf(d)).catch(onerror)} />
 				{:else if issue.description}
 					<!-- Server/DC's wiki markup; wiki.ts escapes it and links only http(s) -->
 					<div class="tiptap">{@html wiki(text(issue.description))}</div>
@@ -294,7 +411,7 @@
 				<form class="flex flex-col gap-2 rounded-lg border bg-card p-2 focus-within:border-accent" onsubmit={(e) => (e.preventDefault(), send())}>
 					{#if rich}
 						{#key sent}
-							<Editor class="min-h-12 px-1" content={back} bind:doc people={findPeople} placeholder="Leave a comment…" onsubmit={send} />
+							<Editor class="min-h-12 px-1" content={back} bind:doc people={findPeople} {upload} placeholder="Leave a comment…" onsubmit={send} />
 						{/key}
 					{:else}
 						<textarea
@@ -318,18 +435,25 @@
 						<StatusIcon cat={issue.status.cat} name={issue.status.name} /><span class="truncate">{issue.status.name}</span>
 					</button>
 				</dd>
-				{#if issue.priority}
+				{#if issue.priority || can.priority}
 					{@render prop('Priority')}
-					<dd class="flex h-8 min-w-0 items-center gap-2 text-text"><JiraIcon url={issue.priorityIcon} title={issue.priority} /><span class="truncate">{issue.priority}</span></dd>
+					<dd class="flex min-h-8 min-w-0 items-center">
+						{#snippet priority()}{#if issue.priority}<JiraIcon url={issue.priorityIcon} title={issue.priority} /><span class="truncate">{issue.priority}</span>{:else}<span class="text-text-faint">Empty</span>{/if}{/snippet}
+						{@render value({ id: 'priority', name: 'Priority', kind: 'option' }, priority)}
+					</dd>
 				{/if}
 				{@render prop('Assignee')}
-				<dd class="flex h-8 min-w-0 items-center gap-2 text-text"><Avatar user={issue.assignee} /><span class="truncate">{issue.assignee?.name ?? 'Unassigned'}</span></dd>
+				<dd class="flex min-h-8 min-w-0 items-center">
+					{#snippet assignee()}<Avatar user={issue.assignee} /><span class="truncate">{issue.assignee?.name ?? 'Unassigned'}</span>{/snippet}
+					{@render value({ id: 'assignee', name: 'Assignee', kind: 'user' }, assignee)}
+				</dd>
 				{@render prop('Type')}
 				<dd class="flex h-8 min-w-0 items-center gap-2 text-text"><JiraIcon url={issue.typeIcon} title={issue.type} /><span class="truncate">{issue.type}</span></dd>
-				{#if issue.labels.length}
+				{#if issue.labels.length || can.labels}
 					{@render prop('Labels')}
-					<dd class="flex min-h-8 min-w-0 flex-wrap items-center gap-1 py-1.5">
-						{#each issue.labels as l (l)}<span class="rounded-full border px-2 text-[11px] leading-5 text-text-muted">{l}</span>{/each}
+					<dd class="flex min-h-8 min-w-0 items-center">
+						{#snippet labels()}{#each issue.labels as l (l)}<span class="rounded-full border px-2 text-[11px] leading-5 text-text-muted">{l}</span>{:else}<span class="text-text-faint">Empty</span>{/each}{/snippet}
+						{@render value({ id: 'labels', name: 'Labels', kind: 'labels' }, labels)}
 					</dd>
 				{/if}
 				{#each fields.shown as r (r.id)}{@render field(r)}{/each}
@@ -350,3 +474,23 @@
 		</div>
 	</div>
 </aside>
+
+{#if picking && picker}
+	{@const kind = picking.what.kind}
+	<Picker
+		anchor={picking.anchor}
+		owner={picking.owner}
+		multi={picker.multi}
+		options={picker.options}
+		current={picker.current}
+		placeholder="{picker.name}…"
+		create={kind === 'labels' ? (q) => ({ id: q, label: `Add “${q.replace(/\s+/g, '-')}”`, value: { label: q.replace(/\s+/g, '-') } }) : undefined}
+		onquery={kind === 'user' ? (q) => findPeople(q).then((r) => (found = r)) : undefined}
+		onpick={pick}
+		onclose={() => (picking = null)}
+	>
+		{#snippet icon(v: Picked)}
+			{#if v.user}<Avatar user={v.user} />{:else if v.opt?.icon}<JiraIcon url={v.opt.icon} title="" />{/if}
+		{/snippet}
+	</Picker>
+{/if}

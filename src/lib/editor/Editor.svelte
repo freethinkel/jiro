@@ -1,14 +1,14 @@
 <script lang="ts" module>
 	import { Editor, generateHTML } from '@tiptap/core';
 	import type { SuggestionProps } from '@tiptap/suggestion';
-	import { toPm, type Adf, type File, type Pm } from '#lib/adf.ts';
+	import { toPm, type Adf, type File as Attached, type Pm } from '#lib/adf.ts';
 	import { extensions, type Person } from './schema.ts';
 	import './editor.css';
 
 	const SCHEMA = extensions();
 
 	/** A comment to show, not edit; `files`: the issue's attachments its media show. */
-	export const html = (adf: Adf | null, files?: File[]) => generateHTML(toPm(adf, files), SCHEMA);
+	export const html = (adf: Adf | null, files?: Attached[]) => generateHTML(toPm(adf, files), SCHEMA);
 </script>
 
 <script lang="ts">
@@ -25,6 +25,7 @@
 		doc = $bindable(),
 		placeholder = '',
 		people,
+		upload,
 		onsave,
 		onsubmit,
 		class: cls = ''
@@ -33,6 +34,8 @@
 		doc?: Pm;
 		placeholder?: string;
 		people?: (query: string) => Promise<User[]>;
+		/** Attaches pasted or dropped files and answers the nodes that show them, put in at the cursor. */
+		upload?: (files: File[]) => Promise<Pm[]>;
 		onsave?: (doc: Pm) => void;
 		onsubmit?: () => void;
 		class?: string;
@@ -57,6 +60,18 @@
 		if (json === baseline) return;
 		baseline = json;
 		onsave(editor.getJSON());
+	}
+
+	// pasted or dropped files are attached to the issue, then shown where the cursor is; text goes Tiptap's way
+	let uploading = $state(0);
+	function files(data: DataTransfer | null) {
+		const list = [...(data?.files ?? [])];
+		if (!upload || !list.length) return false;
+		uploading++;
+		upload(list)
+			.then((nodes) => nodes.length && editor?.chain().focus().insertContent(nodes).run())
+			.finally(() => uploading--);
+		return true;
 	}
 
 	onMount(() => {
@@ -84,7 +99,9 @@
 			),
 			content,
 			editorProps: {
-				handleKeyDown: (_v, e) => (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && onsubmit ? (save(), onsubmit(), true) : false)
+				handleKeyDown: (_v, e) => (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && onsubmit ? (save(), onsubmit(), true) : false),
+				handlePaste: (_v, e) => files(e.clipboardData),
+				handleDrop: (_v, e) => files(e.dataTransfer)
 			},
 			onUpdate: ({ editor: e }) => {
 				doc = e.getJSON();
@@ -114,7 +131,7 @@
 	const at = $derived(menu?.clientRect?.());
 </script>
 
-<div bind:this={host} class={cls}></div>
+<div bind:this={host} class="{cls} {uploading ? 'opacity-60' : ''}" aria-busy={uploading > 0}></div>
 
 {#if menu && at && found.length}
 	<div class="fixed z-50 w-60 rounded-lg border bg-card p-1 shadow-xl" style:left="{at.left}px" style:top="{at.bottom + 4}px" role="listbox">
