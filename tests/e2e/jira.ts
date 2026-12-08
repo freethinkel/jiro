@@ -2,6 +2,10 @@
 // and are kept in `writes`; `refuse` makes the next ones fail the way Jira (or the read-only proxy) does.
 import type { Page, Route } from '@playwright/test';
 
+// the types' icons, as Jira gives a URL of each: tiny squares, no server needed
+const TASK_ICON = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="3" fill="#4bade8"/></svg>')}`;
+const BUG_ICON = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="3" fill="#e5493a"/></svg>')}`;
+
 const ME = { accountId: 'me', displayName: 'Egor Tester' };
 const ANN = { accountId: 'ann', displayName: 'Ann Lee' };
 const STATUS = {
@@ -25,7 +29,7 @@ const issue = (n: number, summary: string, status: keyof typeof STATUS, assignee
 	fields: {
 		summary,
 		status: STATUS[status],
-		issuetype: { id: '100', name: n % 2 ? 'Task' : 'Bug', hierarchyLevel: 0 },
+		issuetype: { id: '100', name: n % 2 ? 'Task' : 'Bug', hierarchyLevel: 0, iconUrl: n % 2 ? TASK_ICON : BUG_ICON },
 		priority: PRIORITY[1],
 		assignee,
 		reporter: ANN,

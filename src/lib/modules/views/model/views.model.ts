@@ -92,7 +92,7 @@ export function searchFor(q = searched.get(), c = criteria.get()) {
 }
 
 /** What Search's fields offer: the site's projects, types and statuses, fetched once per page load. */
-export type Catalog = { projects: Issue['project'][]; types: string[]; statuses: Status[] };
+export type Catalog = { projects: Issue['project'][]; types: Array<{ name: string; icon?: string }>; statuses: Status[] };
 export const catalog = atom<Catalog | null>(null);
 let cataloging: Promise<void> | undefined;
 
@@ -103,7 +103,8 @@ export const loadCatalog = () =>
 		.then(([p, t, s]) =>
 			catalog.set({
 				projects: p.map((x) => ({ key: x.key, name: x.name, avatar: x.avatarUrls?.['32x32'] })),
-				types: [...new Set(t.map((x) => x.name as string))],
+				// one per name: a site has a type of each name per project, with the same icon or near it
+				types: [...new Map(t.map((x) => [x.name as string, { name: x.name as string, icon: x.iconUrl as string | undefined }])).values()],
 				statuses: [...new Map(s.map((x) => [x.name, status(x)])).values()]
 			})
 		)

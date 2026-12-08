@@ -1,8 +1,13 @@
 <script lang="ts">
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
-	import type { User } from '#lib/shared/jira/api.ts';
-	import type { Box } from '#lib/shared/helpers/ui.ts';
+	import type { Cat, User } from '#lib/shared/jira/api.ts';
+	import { color, type Box } from '#lib/shared/helpers/ui.ts';
 	import { Picker } from '#lib/shared/components/picker/index.ts';
+	import { Avatar } from '#lib/shared/components/avatar/index.ts';
+	import { JiraIcon } from '#lib/shared/components/jira-icon/index.ts';
+	import { ProjectIcon } from '#lib/shared/components/project-icon/index.ts';
+	import { StatusIcon } from '#lib/modules/issue/components/status-icon/index.ts';
+	import { me } from '#lib/modules/session/model/index.ts';
 	import { findPeople, issues } from '#lib/modules/issue/model/index.ts';
 	import { catalog, criteria, loadCatalog, searchFor, type Criteria } from '#lib/modules/views/model/index.ts';
 
@@ -24,15 +29,29 @@
 	let found = $state<User[]>([]);
 	const cached = $derived(Object.values($issues));
 
-	// the site's values, and the cached issues' (offline, or labels, which Jira lists on Cloud only)
-	const uniq = (o: Array<{ id: string; label: string; value: string }>) => [...new Map(o.map((x) => [x.id, x])).values()];
-	const people = $derived(uniq([...cached.flatMap((i) => [i.assignee, i.reporter]), ...found].filter((u): u is User => !!u).map((u) => ({ id: u.id, label: u.name, value: u.id }))));
-	const options = $derived<Record<Field, Array<{ id: string; label: string; value: string }>>>({
-		project: uniq([...($catalog?.projects ?? []), ...cached.map((i) => i.project)].map((p) => ({ id: p.key, label: `${p.name} (${p.key})`, value: p.key }))),
-		issuetype: uniq([...($catalog?.types ?? []), ...cached.map((i) => i.type)].map((t) => ({ id: t, label: t, value: t }))),
-		status: uniq([...($catalog?.statuses ?? []), ...cached.map((i) => i.status)].map((s) => ({ id: s.name, label: s.name, value: s.name }))),
-		assignee: [{ id: 'me', label: 'Me', value: 'me' }, { id: 'none', label: 'Unassigned', value: 'none' }, ...people],
-		labels: uniq(cached.flatMap((i) => i.labels).map((l) => ({ id: l, label: l, value: l })))
+	// an option, and what draws beside it as elsewhere in Jiro: a project's avatar, a type's icon, a status, a person, a
+	// label's dot
+	type Look = { id: string; icon?: string; project?: { name: string; avatar?: string }; cat?: Cat; user?: User | null; label?: string };
+	type Option = { id: string; label: string; value: Look };
+	const option = (id: string, label: string, look: Omit<Look, 'id'> = {}): Option => ({ id, label, value: { id, ...look } });
+	// the site's values, and the cached issues' (offline, or labels, which Jira lists on Cloud only): the first of each,
+	// with an icon a later one has if it has none
+	function uniq(o: Option[]) {
+		const by = new Map<string, Option>();
+		for (const x of o) {
+			const had = by.get(x.id);
+			if (!had) by.set(x.id, x);
+			else if (!had.value.icon && x.value.icon) by.set(x.id, { ...had, value: { ...had.value, icon: x.value.icon } });
+		}
+		return [...by.values()];
+	}
+	const people = $derived(uniq([...cached.flatMap((i) => [i.assignee, i.reporter]), ...found].filter((u): u is User => !!u).map((u) => option(u.id, u.name, { user: u }))));
+	const options = $derived<Record<Field, Option[]>>({
+		project: uniq([...($catalog?.projects ?? []), ...cached.map((i) => i.project)].map((p) => option(p.key, `${p.name} (${p.key})`, { project: p }))),
+		issuetype: uniq([...($catalog?.types ?? []), ...cached.map((i) => ({ name: i.type, icon: i.typeIcon }))].map((t) => option(t.name, t.name, { icon: t.icon }))),
+		status: uniq([...($catalog?.statuses ?? []), ...cached.map((i) => i.status)].map((s) => option(s.name, s.name, { cat: s.cat }))),
+		assignee: uniq([option('me', 'Me', { user: $me?.user ?? null }), option('none', 'Unassigned', { user: null }), ...people]),
+		labels: uniq(cached.flatMap((i) => i.labels).map((l) => option(l, l, { label: l })))
 	});
 
 	const named = (f: Field, v: string) => options[f].find((o) => o.id === v)?.label ?? v;
@@ -76,9 +95,17 @@
 		current={chosen(f)}
 		multi
 		placeholder="{FIELDS.find(([x]) => x === f)?.[1]}…"
-		create={f === 'labels' ? (q) => ({ id: q, label: q, value: q }) : undefined}
+		create={f === 'labels' ? (q) => option(q, q, { label: q }) : undefined}
 		onquery={f === 'assignee' ? (q) => findPeople(q).then((u) => (found = u)) : undefined}
-		onpick={(v: string) => toggle(f, v)}
+		onpick={(v: Look) => toggle(f, v.id)}
 		onclose={() => (open = null)}
-	/>
+	>
+		{#snippet icon(v: Look)}
+			{#if v.project}<ProjectIcon name={v.project.name} avatar={v.project.avatar} />
+			{:else if v.cat}<StatusIcon cat={v.cat} />
+			{:else if 'user' in v}<Avatar user={v.user ?? null} class="size-4 text-[7px]" />
+			{:else if v.label}<span class="grid size-4 shrink-0 place-items-center"><span class="size-2 rounded-full" style:background={color(v.label)}></span></span>
+			{:else if v.icon}<JiraIcon url={v.icon} title="" />{/if}
+		{/snippet}
+	</Picker>
 {/if}

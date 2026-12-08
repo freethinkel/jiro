@@ -410,6 +410,17 @@ test('Search’s fields make JQL, as Jira’s basic search does', async ({ page 
 	await expect(page.getByRole('button', { name: 'Status' })).toContainText('Status: In Development');
 });
 
+test('Search’s fields show what each value is: a type’s icon, a status, a person', async ({ page }) => {
+	await fakeJira(page);
+	await signIn(page);
+	await page.getByRole('button', { name: 'Search', exact: true }).click();
+	await page.getByRole('button', { name: 'Type', exact: true }).click();
+	await expect(page.getByRole('option', { name: 'Bug' }).locator('img')).toHaveAttribute('src', /^data:image\/svg/);
+	await page.keyboard.press('Escape');
+	await page.getByRole('button', { name: 'Assignee', exact: true }).click();
+	await expect(page.getByRole('option', { name: /Ann Lee/ })).toContainText('AL');
+});
+
 test('New view opens an empty Search', async ({ page }) => {
 	await fakeJira(page);
 	await signIn(page);
