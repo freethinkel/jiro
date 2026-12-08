@@ -7,11 +7,14 @@ import type { RequestHandler } from './$types';
 const SEARCH = /^api\/[23]\/search(\/jql)?$/;
 
 /**
- * /api/jira/<path> → <site>/rest/<path> with the session's credentials. Browsers can't call Jira themselves (no CORS),
- * so this is the whole backend; the site is the session's, never the caller's.
+ * /api/jira/<host>/<path> → <site>/rest/<path> with that site's credentials. Browsers can't call Jira themselves (no
+ * CORS), so this is the whole backend; the site is one signed in to, never any the caller names. The host is in the URL,
+ * not a header: an <img> sends no headers, and two sites' pictures under one URL would mix in the caches.
  */
-const proxy: RequestHandler = async ({ params, url, request, cookies }) => {
-	const s = read(cookies);
+const proxy: RequestHandler = async ({ params: p, url, request, cookies }) => {
+	const [host, ...rest] = p.path.split('/');
+	const params = { path: rest.join('/') };
+	const s = read(cookies, host);
 	if (!s) return json({ error: 'Not signed in' }, { status: 401 });
 	// JIRO_READONLY=1 (.env in development, against a real Jira): nothing but reads reaches it
 	if (JIRO_READONLY && request.method !== 'GET' && !SEARCH.test(params.path)) {

@@ -5,6 +5,13 @@
 		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 		<meta name="theme-color" content="#fcfcfd" media="(prefers-color-scheme: light)" />
 		<meta name="theme-color" content="#0f1011" media="(prefers-color-scheme: dark)" />
+		<link rel="apple-touch-icon" href="%sveltekit.assets%/icons/apple-touch-icon.png" />
+		<link rel="manifest" href="%sveltekit.assets%/manifest.webmanifest" />
+		<meta name="mobile-web-app-capable" content="yes" />
+		<meta name="apple-mobile-web-app-capable" content="yes" />
+		<!-- not black-translucent: the page has no safe-area padding, so it stays below the status bar (theme-color paints it) -->
+		<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+		<meta name="apple-mobile-web-app-title" content="Jiro" />
 		<title>Jiro</title>
 		%sveltekit.head%
 	</head>

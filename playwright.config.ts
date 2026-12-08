@@ -6,7 +6,7 @@ import { defineConfig, devices } from '@playwright/test';
 const port = process.env.E2E_PORT ?? '5198';
 
 export default defineConfig({
-	testDir: 'e2e',
+	testDir: 'tests/e2e',
 	testMatch: /\.e2e\.ts$/,
 	fullyParallel: true,
 	reporter: 'list',

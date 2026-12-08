@@ -1,21 +1,46 @@
-// The app's own files from the cache, so it opens offline and at once; Jira's data is IndexedDB's, never cached here.
+// The app's own files from the cache, so it opens offline and at once; and every picture shown (avatars, icons,
+// attachments), kept for good. Jira's data is SQLite's (db.ts), never cached here.
 import { self } from '$app/service-worker';
 import { version } from '$app/env';
 import { immutable, assets } from '$app/manifest';
 import { resolve } from '$app/paths';
 
 const CACHE = `jiro-${version}`;
+// not per version: a deploy keeps the pictures; signing out drops them (app.model.ts)
+const FILES = 'jiro-files';
 const ASSETS = [...immutable.map((a) => resolve(a.path)), ...assets.map((a) => resolve(a.path))];
 
-self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS))));
+// the page too (every route is the same shell, kept as '/'): else the first start offline, or the first after a deploy,
+// has none until a page loaded under this worker. Without it the install still goes on: the worker keeps it on navigating
+self.addEventListener('install', (e) =>
+	e.waitUntil(caches.open(CACHE).then((c) => Promise.all([c.addAll(ASSETS), c.add('/').catch(() => {})])))
+);
 
 self.addEventListener('activate', (e) =>
-	e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))))
+	e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== FILES).map((k) => caches.delete(k)))))
 );
+
+/**
+ * A picture never changes under its URL (an attachment's id, an avatar's): the kept one, else the network's, kept.
+ * Another site's (an avatar CDN) is kept only when it answers CORS: an opaque answer can't be checked for an error,
+ * and Chrome counts megabytes of quota for each.
+ * ponytail: kept with no limit; drop the oldest if the cache grows too big
+ */
+async function picture(req: Request) {
+	const cache = await caches.open(FILES);
+	const hit = await cache.match(req.url);
+	if (hit) return hit;
+	const own = new URL(req.url).origin === location.origin;
+	const res = (await fetch(own ? req : new Request(req.url, { mode: 'cors', credentials: 'omit' })).catch(() => null)) ?? (await fetch(req));
+	if (res.ok && res.type !== 'opaque') void cache.put(req.url, res.clone());
+	return res;
+}
 
 self.addEventListener('fetch', (e) => {
 	const url = new URL(e.request.url);
-	if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
+	if (e.request.method !== 'GET') return;
+	if (e.request.destination === 'image') return e.respondWith(picture(e.request));
+	if (url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
 	e.respondWith(
 		(async () => {
 			const cache = await caches.open(CACHE);

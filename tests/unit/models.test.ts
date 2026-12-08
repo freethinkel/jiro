@@ -1,0 +1,193 @@
+// bun test: a sync fetches in full only what changed; a refused transition rolls back. Jira is a fake fetch; there is no
+// database here (db.ts), so the cache writes do nothing.
+import { expect, test } from 'bun:test';
+import { change } from '#lib/shared/jira/fields.ts';
+import { useSite } from '#lib/shared/jira/api.ts';
+import { assign, attach, comment, create, flush, issues, notice, open, prioritize, queue, setField, setLabels, transition } from '#lib/modules/issue/model/index.ts';
+import { BUILTIN, lists, sync } from '#lib/modules/views/model/index.ts';
+import { error, me, offline } from '#lib/modules/session/model/index.ts';
+
+const raw = (key: string, updated: string) => ({
+	key,
+	fields: { summary: key, status: { id: '1', name: 'To Do', statusCategory: { key: 'new' } }, project: { key: 'A', name: 'A' }, updated }
+});
+
+useSite('https://demo.atlassian.net');
+
+let calls: string[] = [];
+let jira: Record<string, string> = {};
+
+// a test's own Jira for the requests it cares about; undefined falls through to the one below
+let jiraSays: ((method: string, url: string, body: any, init?: RequestInit) => Response | undefined) | undefined;
+
+globalThis.fetch = (async (url: string, init?: RequestInit) => {
+	const mine = jiraSays?.(init?.method ?? 'GET', url, typeof init?.body === 'string' ? JSON.parse(init.body) : init?.body, init);
+	if (mine) return mine;
+	const body = typeof init?.body === 'string' ? JSON.parse(init.body) : {};
+	calls.push(`${init?.method} ${url} ${body.jql ?? ''}`);
+	if (url.includes('/issue/A-5?')) {
+		// the slow half answers after the fast one: the issue shows before its transitions and changes
+		if (url.includes('changelog')) {
+			await Bun.sleep(20);
+			return new Response(JSON.stringify({ key: 'A-5', fields: {}, transitions: [{ id: '31', name: 'Done', to: { id: '9', name: 'Done', statusCategory: { key: 'done' } } }], changelog: { histories: [{ id: 'h', created: 't', items: [{ field: 'status', fromString: 'Open', toString: 'Done' }] }] } }));
+		}
+		return new Response(JSON.stringify({ ...raw('A-5', 't'), names: {}, schema: {} }));
+	}
+	if (url.endsWith('/transitions')) return new Response(JSON.stringify({ errorMessages: ['Needs a resolution'] }), { status: 400 });
+	const keys = body.jql.startsWith('key in') ? body.jql.slice(8, -1).split(',') : Object.keys(jira);
+	return new Response(JSON.stringify({ issues: keys.map((k: string) => raw(k, jira[k])), isLast: true }));
+}) as typeof fetch;
+
+test('sync: one light search, then full fields only for new and changed issues', async () => {
+	me.set({ user: { id: 'u', name: 'U' }, site: 'https://x.atlassian.net', kind: 'cloud' });
+	const mine = BUILTIN[0];
+
+	jira = { 'A-1': 't1', 'A-2': 't1' };
+	await sync(mine, true);
+	expect(lists.get().mine.keys).toEqual(['A-1', 'A-2']);
+	expect(calls[1]).toContain('key in (A-1,A-2)');
+
+	calls = [];
+	jira = { 'A-1': 't1', 'A-2': 't2', 'A-3': 't1' };
+	await sync(mine, true);
+	expect(calls).toHaveLength(2);
+	expect(calls[1]).toContain('key in (A-2,A-3)');
+	expect(issues.get()['A-2'].updated).toBe('t2');
+
+	calls = [];
+	await sync(mine);
+	expect(calls).toHaveLength(0); // synced under 30 s ago
+});
+
+test('transition: the status changes at once and comes back when Jira refuses', async () => {
+	const to = { id: '9', name: 'Done', cat: 'done' as const };
+	const p = transition('A-1', { id: '31', name: 'Done', to });
+	expect(issues.get()['A-1'].status.name).toBe('Done');
+	await expect(p).rejects.toThrow('Needs a resolution');
+	expect(issues.get()['A-1'].status.name).toBe('To Do');
+});
+
+test('open: the issue shows from the fast half, transitions and changes join it; one fetch at a time', async () => {
+	calls = [];
+	const p = open('A-5');
+	expect(open('A-5')).toBe(p); // a prefetch and the opening share it
+	await Bun.sleep(5);
+	expect(issues.get()['A-5'].summary).toBe('A-5');
+	expect(issues.get()['A-5'].transitions).toBeUndefined();
+	await p;
+	expect(issues.get()['A-5'].transitions?.[0].to.cat).toBe('done');
+	expect(issues.get()['A-5'].history?.[0].items[0].to).toBe('Done');
+	expect(calls.filter((c) => c.includes('/issue/A-5?'))).toHaveLength(2);
+});
+
+test('look: unread once updated after the last look; most recent last', async () => {
+	const { look, seen, unread } = await import('#lib/modules/issue/model/index.ts');
+	const i = issues.get()['A-1'];
+	expect(unread(seen.get(), i)).toBe(false); // never opened
+	look(i);
+	look(issues.get()['A-2']);
+	look(i);
+	expect(Object.keys(seen.get()).slice(-2)).toEqual(['A-2', 'A-1']);
+	expect(unread(seen.get(), { ...i, updated: `${i.updated}z` })).toBe(true);
+});
+
+const ok = (data: unknown = {}) => new Response(JSON.stringify(data));
+const settle = () => Bun.sleep(5);
+
+test('edits: what Jira is sent, shown at once; a refusal (the read-only proxy) puts the issue back', async () => {
+	const sent: any[] = [];
+	jiraSays = (method, url, body) => (method === 'PUT' ? (sent.push(body), ok()) : undefined);
+	await assign('A-1', { id: 'acc', name: 'Ann' });
+	await prioritize('A-1', { id: '2', name: 'High', icon: 'h.svg' });
+	await setLabels('A-1', ['ui']);
+	await setField('A-1', 'customfield_1', 'Size', change.option({ id: '11', name: 'XS' }));
+	await setField('A-1', 'customfield_2', 'Due', change.date('2026-12-09'));
+	expect(sent.map((b) => b.fields)).toEqual([{ assignee: { accountId: 'acc' } }, { priority: { id: '2' } }, { labels: ['ui'] }, { customfield_1: { id: '11' } }, { customfield_2: '2026-12-09' }]);
+	const i = issues.get()['A-1'];
+	expect([i.assignee?.name, i.priority, i.labels, i.props?.customfield_1.items, i.props?.customfield_2.items]).toEqual(['Ann', 'High', ['ui'], [{ text: 'XS' }], [{ at: '2026-12-09' }]]);
+	// emptied: the field is gone, Jira gets null
+	await setField('A-1', 'customfield_1', 'Size', change.option(null));
+	expect(sent.at(-1).fields).toEqual({ customfield_1: null });
+	expect(issues.get()['A-1'].props?.customfield_1).toBeUndefined();
+
+	jiraSays = (method) => (method === 'PUT' ? new Response(JSON.stringify({ error: 'Read-only (JIRO_READONLY): nothing was sent to Jira' }), { status: 403 }) : undefined);
+	await expect(assign('A-1', null)).rejects.toThrow('Read-only');
+	expect(issues.get()['A-1'].assignee?.name).toBe('Ann');
+	expect(queue.get()).toEqual([]);
+	jiraSays = undefined;
+});
+
+test('offline: writes queue and keep showing; back online they go in order, a refused one is dropped with a notice', async () => {
+	let online = false;
+	const sent: string[] = [];
+	jiraSays = (method, url) => {
+		if (method === 'GET' || url.includes('/search')) return online ? undefined : (() => { throw new TypeError('Failed to fetch'); })();
+		if (!online) throw new TypeError('Failed to fetch');
+		sent.push(`${method} ${url.replace('/api/jira/demo.atlassian.net/api/', '')}`);
+		return url.endsWith('/comment') ? new Response(JSON.stringify({ errorMessages: ['Comments are closed'] }), { status: 400 }) : ok();
+	};
+	await setLabels('A-2', ['later']);
+	await comment('A-2', 'hello');
+	await setLabels('A-2', ['later', 'more']);
+	expect(queue.get().map((w) => w.label)).toEqual(['Changing the labels', 'Commenting', 'Changing the labels']);
+	expect(issues.get()['A-2'].labels).toEqual(['later', 'more']);
+	expect(issues.get()['A-2'].comments?.at(-1)).toMatchObject({ body: 'hello', pending: true });
+	await flush();
+	expect(queue.get()).toHaveLength(3); // still no Jira
+
+	online = true;
+	await flush();
+	expect(sent).toEqual(['PUT 2/issue/A-2', 'POST 3/issue/A-2/comment', 'PUT 2/issue/A-2']);
+	expect(queue.get()).toEqual([]);
+	expect(notice.get()).toBe('Commenting (A-2) was refused: Comments are closed');
+	jiraSays = undefined;
+});
+
+test('attach: the files go as a form; each comes back with its media id from the redirect', async () => {
+	let form: FormData | undefined;
+	jiraSays = (method, url, body) => {
+		if (url.endsWith('/attachments')) return (form = body), ok([{ id: 7, filename: 'a.png', mimeType: 'image/png', size: 3 }]);
+		if (url.includes('/attachment/content/7')) return new Response('x', { headers: { 'X-Jira-Location': 'https://api.media.atlassian.com/file/3134fbe3-efd7-4c8f-9604-6bd9bf4d62a6/binary?token=t' } });
+	};
+	const out = await attach('A-1', [new File(['abc'], 'a.png', { type: 'image/png' })]);
+	expect((form!.get('file') as File).name).toBe('a.png');
+	expect(out).toMatchObject([{ file: { id: '7', name: 'a.png', mime: 'image/png' }, mediaId: '3134fbe3-efd7-4c8f-9604-6bd9bf4d62a6' }]);
+	expect(issues.get()['A-1'].attachments?.at(-1)?.name).toBe('a.png');
+	jiraSays = undefined;
+});
+
+test('create: Jira gets the fields and the new issue is fetched', async () => {
+	let body: any;
+	jiraSays = (method, url, b) => {
+		if (method === 'POST' && url.endsWith('/api/3/issue')) return (body = b), ok({ key: 'A-9' });
+		if (url.includes('/issue/A-9?')) return ok({ ...raw('A-9', 't'), names: {}, schema: {} });
+	};
+	expect(await create({ project: { key: 'A' }, issuetype: { id: '1' }, summary: 'New' })).toBe('A-9');
+	expect(body.fields.summary).toBe('New');
+	await settle();
+	expect(issues.get()['A-9'].summary).toBe('A-9');
+	jiraSays = undefined;
+});
+
+test('sync errors: a background board Jira refuses is no error of the page; no answer at all is offline', async () => {
+	error.set('');
+	const board = { id: 'b-7', name: 'Board', jql: '', board: { id: 7, type: 'kanban' } };
+	jiraSays = (method, url) => (url.includes('board/7/configuration') ? new Response(JSON.stringify({ errorMessages: ['No access'] }), { status: 403 }) : undefined);
+	await sync(board, true, 0, true);
+	expect(error.get()).toBe('');
+
+	await sync(board, true);
+	expect(error.get()).toBe('No access');
+	expect(offline.get()).toBe(false);
+
+	jiraSays = () => {
+		throw new TypeError('Failed to fetch');
+	};
+	await sync(BUILTIN[0], true);
+	expect(offline.get()).toBe(true);
+
+	jiraSays = undefined;
+	await sync(BUILTIN[0], true);
+	expect(error.get()).toBe('');
+	expect(offline.get()).toBe(false);
+});

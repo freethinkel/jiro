@@ -39,6 +39,10 @@
 	}
 }
 
+/* hover from the mouse only: while J/K move the highlight (data-keys on <html>, until the pointer moves) the row left
+   under a still pointer stays plain, so one row is lit, not two */
+@custom-variant mouse-hover (&:hover:where(:root:not([data-keys]) *));
+
 @theme inline {
 	--color-surface: var(--surface);
 	--color-sidebar: var(--sidebar);
@@ -64,7 +68,8 @@
 	html,
 	body {
 		height: 100%;
-		overscroll-behavior: none;
+		/* only vertical: the horizontal overscroll is Chrome's two-finger swipe Back/Forward */
+		overscroll-behavior-y: none;
 	}
 	body {
 		@apply bg-surface font-sans text-[13px] text-text antialiased;

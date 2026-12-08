@@ -8,5 +8,5 @@
 		]
 	},
 	"include": ["src", "vite.config.ts"],
-	"exclude": ["src/service-worker", "src/**/*.test.ts"]
+	"exclude": ["src/service-worker"]
 }

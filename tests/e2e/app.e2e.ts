@@ -1,0 +1,364 @@
+// The app's main paths in a browser, against the fake Jira of jira.ts: nothing here reaches a real one.
+import { expect, test, type Page } from '@playwright/test';
+import { fakeJira, signIn } from './jira.ts';
+
+const row = (page: Page, key: string) => page.locator(`main [data-key="${key}"]`);
+const picker = (page: Page) => page.locator('[role=dialog]').filter({ has: page.locator('[role=listbox]') });
+const detail = (page: Page) => page.locator('aside');
+
+test('sign in, then the list from Jira', async ({ page }) => {
+	await fakeJira(page);
+	await signIn(page);
+	await expect(row(page, 'DEMO-1')).toContainText('Login button does nothing');
+	await expect(page.getByRole('button', { name: /To do 2/ })).toBeVisible();
+	await expect(page.getByRole('button', { name: /In progress 2/ })).toBeVisible();
+	// Done is folded
+	await expect(row(page, 'DEMO-5')).toHaveCount(0);
+});
+
+test('list and board, Display grouping, Filter', async ({ page }) => {
+	await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-1').waitFor();
+
+	await page.keyboard.press('g');
+	await page.keyboard.press('b');
+	await expect(page.locator('section[aria-label="In Development"] [data-key]')).toHaveCount(2);
+	await page.keyboard.press('g');
+	await page.keyboard.press('l');
+	await expect(page.locator('section[aria-label="In Development"]')).toHaveCount(0);
+
+	await page.getByRole('button', { name: 'Display' }).click();
+	await page.getByLabel('Grouping').selectOption('assignee');
+	await expect(page.getByRole('button', { name: /Egor Tester 3/ })).toBeVisible();
+	await page.getByLabel('Grouping').selectOption('cat');
+	await page.keyboard.press('Escape');
+
+	await page.getByRole('button', { name: 'Filter' }).click();
+	await picker(page).getByRole('option', { name: /In Development/ }).click();
+	await expect(page.locator('main [data-key]')).toHaveCount(2);
+	await picker(page).getByRole('option', { name: /Everyone, no filter/ }).click();
+	await expect(row(page, 'DEMO-1')).toBeVisible();
+});
+
+test('an issue in full: text, properties, activity; Esc goes back', async ({ page }) => {
+	await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-1').click();
+	await expect(page).toHaveURL(/\/mine\/DEMO-1$/);
+	await expect(detail(page).locator('textarea').first()).toHaveValue('Login button does nothing');
+	await expect(detail(page).locator('.tiptap').first()).toContainText('Steps to reproduce');
+	// a custom field, shown with no name known to the app
+	await expect(detail(page).locator('dl')).toContainText('Team');
+	await expect(detail(page).locator('dl')).toContainText('Lyra');
+	// Comments by default; Activity adds the changes
+	await expect(detail(page)).toContainText('Looks good to me');
+	await expect(detail(page)).not.toContainText('changed Status Backlog → Open');
+	await detail(page).getByLabel('Show').selectOption('activity');
+	await expect(detail(page)).toContainText('Looks good to me');
+	await expect(detail(page)).toContainText('changed Status Backlog → Open');
+	// Esc is Back: to the list it was opened from (`/` after sign-in), not a new entry
+	await page.keyboard.press('Escape');
+	await expect(page).toHaveURL(/\/$/);
+	await expect(row(page, 'DEMO-1')).toBeVisible();
+});
+
+test('Back walks views and issues, never to the sign-in page', async ({ page }) => {
+	await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-1').click();
+	await expect(page).toHaveURL(/\/mine\/DEMO-1$/);
+	// J/K step in place: Back leaves the issue, not the one before it
+	await page.keyboard.press('j');
+	await expect(page).not.toHaveURL(/\/DEMO-1$/);
+	await page.goBack();
+	await expect(page).toHaveURL(/\/$/);
+	await page.getByText('Reported by me').click();
+	await expect(page).toHaveURL(/\/reported$/);
+	await page.goBack();
+	await expect(page).toHaveURL(/\/$/);
+	await page.goBack();
+	await expect(page).not.toHaveURL(/\/login$/);
+});
+
+test('a tooltip: a status icon names its status, a cut-short title shows in full', async ({ page }) => {
+	await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-1').locator('[data-status] svg').hover();
+	await expect(page.getByRole('tooltip')).toHaveText('Open');
+	const title = row(page, 'DEMO-1').locator('span.flex-1');
+	await title.evaluate((el) => (el.style.maxWidth = '40px'));
+	await title.hover();
+	await expect(page.getByRole('tooltip')).toHaveText('Login button does nothing');
+});
+
+test('an image opens in a viewer: arrows step through the issue’s images, Esc closes it and stays on the issue', async ({ page }) => {
+	await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-2').click();
+	await detail(page).locator('a[data-image="before.png"]').click();
+	const viewer = page.locator('dialog[open]');
+	await expect(viewer).toContainText('before.png');
+	await expect(viewer).toContainText('1 / 2');
+	await page.keyboard.press('ArrowRight');
+	await expect(viewer).toContainText('after.png');
+	await page.keyboard.press('Escape');
+	await expect(viewer).toHaveCount(0);
+	await expect(page).toHaveURL(/\/mine\/DEMO-2$/);
+});
+
+test('J/K and Enter in the list, J on an issue; Space looks', async ({ page }) => {
+	await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-1').waitFor();
+	await page.keyboard.press('j');
+	await page.keyboard.press('j');
+	await page.keyboard.press(' ');
+	await expect(detail(page)).toContainText('DEMO-2');
+	await expect(page).not.toHaveURL(/DEMO/); // a look, not an opening
+	await page.keyboard.press(' ');
+	await page.keyboard.press('Enter');
+	await expect(page).toHaveURL(/\/mine\/DEMO-2$/);
+	await page.keyboard.press('j');
+	await expect(page).toHaveURL(/\/mine\/DEMO-3$/);
+	await page.keyboard.press('k');
+	await expect(page).toHaveURL(/\/mine\/DEMO-2$/);
+});
+
+test('⌘K finds an issue by its text and opens it', async ({ page }) => {
+	await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-1').waitFor();
+	await page.keyboard.press('Control+k');
+	await page.getByPlaceholder('Search issues, views, actions…').fill('dark theme');
+	await page.getByRole('option', { name: /Dark theme flickers/ }).click();
+	await expect(page).toHaveURL(/\/mine\/DEMO-3$/);
+});
+
+test('status: S moves the issue; Jira’s refusal puts it back and says why', async ({ page }) => {
+	const jira = await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-1').click();
+	const status = detail(page).locator('[data-status-button]');
+	await expect(status).toContainText('Open');
+
+	await page.keyboard.press('s');
+	await picker(page).getByRole('option', { name: /In Development/ }).click();
+	await expect(status).toContainText('In Development');
+	await expect.poll(() => jira.writes.map((w) => `${w.method} ${w.path}`)).toEqual(['POST api/2/issue/DEMO-1/transitions']);
+
+	jira.refuse = { status: 400, body: { errorMessages: ['Needs a resolution'] } };
+	await status.click();
+	await picker(page).getByRole('option', { name: /Done/ }).click();
+	await expect(page.getByRole('alert')).toContainText('Needs a resolution');
+	await expect(status).toContainText('In Development');
+});
+
+test('right click on a row: its actions, status among them', async ({ page }) => {
+	const jira = await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-1').click({ button: 'right' });
+	await picker(page).getByRole('option', { name: 'Change status…' }).click();
+	await picker(page).getByRole('option', { name: /In Development/ }).click();
+	await expect(row(page, 'DEMO-1').getByRole('img', { name: 'In Development' })).toBeVisible();
+	await expect.poll(() => jira.writes.map((w) => `${w.method} ${w.path}`)).toEqual(['POST api/2/issue/DEMO-1/transitions']);
+
+	await row(page, 'DEMO-1').click({ button: 'right' });
+	await page.keyboard.press('Escape');
+	await expect(picker(page)).toHaveCount(0);
+});
+
+test('properties: A assigns; the read-only proxy’s 403 puts the value back with its message', async ({ page }) => {
+	const jira = await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-1').click();
+	const assignee = detail(page).locator('[data-edit="assignee"]');
+	await expect(assignee).toContainText('Egor Tester');
+
+	await page.keyboard.press('a');
+	await picker(page).getByRole('option', { name: /Ann Lee/ }).click();
+	await expect(assignee).toContainText('Ann Lee');
+	await expect.poll(() => jira.writes.at(-1)?.body).toEqual({ fields: { assignee: { accountId: 'ann' } } });
+
+	// a field the app knows only by its schema
+	await detail(page).locator('[data-edit="customfield_1"]').click();
+	await picker(page).getByRole('option', { name: /Orion/ }).click();
+	await expect(detail(page).locator('[data-edit="customfield_1"]')).toHaveText('Orion');
+	await expect.poll(() => jira.writes.at(-1)?.body).toEqual({ fields: { customfield_1: { id: '11' } } });
+
+	jira.refuse = { status: 403, body: { error: 'Read-only (JIRO_READONLY): nothing was sent to Jira' } };
+	await page.keyboard.press('p');
+	await picker(page).getByRole('option', { name: /High/ }).click();
+	await expect(page.getByRole('alert')).toContainText('Read-only (JIRO_READONLY)');
+	await expect(detail(page).locator('[data-edit="priority"]')).toHaveText('Normal');
+});
+
+test('a comment shows at once and reaches Jira as ADF', async ({ page }) => {
+	const jira = await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-2').click();
+	const composer = detail(page).locator('form .tiptap');
+	await composer.click();
+	await page.keyboard.type('Fixed in the next build');
+	await detail(page).getByRole('button', { name: 'Comment' }).click();
+	await expect(detail(page).locator('article')).toContainText('Fixed in the next build');
+	await expect.poll(() => jira.writes.at(-1)).toMatchObject({
+		path: 'api/3/issue/DEMO-2/comment',
+		body: { body: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Fixed in the next build' }] }] } }
+	});
+});
+
+test('C creates an issue and opens it', async ({ page }) => {
+	const jira = await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-1').waitFor();
+	await page.keyboard.press('c');
+	const form = page.getByRole('dialog', { name: 'New issue' });
+	await expect(form.getByLabel('Type')).toHaveValue('100');
+	await form.getByLabel('Title').fill('Typo on the pricing page');
+	await form.locator('.tiptap').click();
+	await page.keyboard.type('The word is “recieve”');
+	await form.getByRole('button', { name: 'Create issue' }).click();
+	await expect(page).toHaveURL(/\/mine\/DEMO-6$/);
+	await expect(detail(page).locator('textarea').first()).toHaveValue('Typo on the pricing page');
+	expect(jira.writes.at(-1)).toMatchObject({ method: 'POST', path: 'api/3/issue', body: { fields: { project: { key: 'DEMO' }, issuetype: { id: '100' }, summary: 'Typo on the pricing page' } } });
+});
+
+test('the cache: reloaded with no Jira, the list, the issue and what is editable are there', async ({ page }) => {
+	const jira = await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-1').click();
+	await detail(page).locator('[data-edit="priority"]').waitFor();
+
+	jira.offline = true;
+	await page.reload();
+	await expect(detail(page)).toContainText('Login button does nothing');
+	await page.keyboard.press('p');
+	await expect(picker(page).getByRole('option', { name: /High/ })).toBeVisible();
+	await page.keyboard.press('Escape');
+	await page.keyboard.press('Escape');
+	await expect(row(page, 'DEMO-2')).toBeVisible();
+	// no Jira: a sync makes the dot by the workspace red and say so
+	await page.getByRole('button', { name: 'Sync' }).click();
+	const workspace = page.locator('[popovertarget="workspace"]');
+	await expect(workspace.locator('[data-status].bg-danger')).toBeVisible();
+	await page.mouse.move(0, 0);
+	await workspace.hover();
+	await expect(page.getByRole('tooltip')).toHaveText(/^Offline, showing the cache/);
+});
+
+test('offline: a change waits, shown as unsent, and goes when Jira is back', async ({ page }) => {
+	const jira = await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-1').click();
+	// editable once Jira's edit screen is known
+	await detail(page).locator('[data-edit="priority"]').waitFor();
+	jira.offline = true;
+	await page.keyboard.press('p');
+	await picker(page).getByRole('option', { name: /High/ }).click();
+	await expect(detail(page).locator('[data-edit="priority"]')).toHaveText('High');
+	await page.keyboard.press('Escape');
+	const unsent = page.getByRole('button', { name: '1 unsent' });
+	await expect(unsent).toBeVisible();
+	expect(jira.writes).toEqual([]);
+
+	jira.offline = false;
+	await unsent.click();
+	await expect(unsent).toHaveCount(0);
+	expect(jira.writes.at(-1)?.body).toEqual({ fields: { priority: { id: '1' } } });
+	await page.reload();
+	await expect(row(page, 'DEMO-1')).toBeVisible();
+});
+
+test('several sites: each its own issues; the workspace menu switches; signing out of one shows the other', async ({ page }) => {
+	await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-1').waitFor();
+	await signIn(page, 'https://other.atlassian.net');
+	const workspace = page.locator('[popovertarget="workspace"]');
+	await expect(workspace).toContainText('other');
+	await expect(page.getByText('No issues')).toBeVisible();
+	await expect(row(page, 'DEMO-1')).toHaveCount(0);
+
+	await workspace.click();
+	await page.locator('#workspace').getByRole('button', { name: 'demo', exact: true }).click();
+	await expect(workspace).toContainText('demo');
+	await expect(row(page, 'DEMO-1')).toBeVisible();
+
+	await workspace.click();
+	await page.getByRole('button', { name: 'Sign out of demo' }).click();
+	await expect(workspace).toContainText('other');
+	await workspace.click();
+	await expect(page.locator('#workspace').getByRole('button', { name: 'demo', exact: true })).toHaveCount(0);
+});
+
+test('the sidebar drags wider, no narrower than its least, is kept on reload and in another tab; a double click resets it', async ({ page }) => {
+	await fakeJira(page);
+	await signIn(page);
+	const edge = page.getByRole('separator', { name: 'Resize sidebar' });
+	const other = await page.context().newPage();
+	await fakeJira(other);
+	await other.goto('/');
+	const otherEdge = other.getByRole('separator', { name: 'Resize sidebar' });
+	await expect(otherEdge).toHaveAttribute('aria-valuenow', '224');
+	const drag = async (by: number) => {
+		const b = (await edge.boundingBox())!;
+		await page.mouse.move(b.x + b.width / 2, b.y + 200);
+		await page.mouse.down();
+		await page.mouse.move(b.x + b.width / 2 + by, b.y + 200, { steps: 5 });
+		await page.mouse.up();
+	};
+	await expect(edge).toHaveAttribute('aria-valuenow', '224');
+	await drag(60);
+	await expect(edge).toHaveAttribute('aria-valuenow', '284');
+	await expect(otherEdge).toHaveAttribute('aria-valuenow', '284');
+	await page.reload();
+	await expect(edge).toHaveAttribute('aria-valuenow', '284');
+	await drag(-300);
+	await expect(edge).toHaveAttribute('aria-valuenow', '180');
+	await edge.dblclick();
+	await expect(edge).toHaveAttribute('aria-valuenow', '224');
+});
+
+test('Search: words or JQL, then saved as a view', async ({ page }) => {
+	await fakeJira(page);
+	await signIn(page);
+	await page.getByRole('button', { name: 'Search', exact: true }).click();
+	const box = page.getByRole('searchbox', { name: 'Search Jira' });
+	await box.fill('export');
+	await box.press('Enter');
+	await expect(row(page, 'DEMO-2')).toBeVisible();
+	await expect(row(page, 'DEMO-1')).toHaveCount(0);
+
+	await page.getByRole('button', { name: 'Save as view' }).click();
+	await page.getByRole('textbox', { name: 'View name' }).fill('Exports');
+	await page.keyboard.press('Enter');
+	await expect(page.getByRole('heading', { name: 'Exports' })).toBeVisible();
+	await expect(row(page, 'DEMO-2')).toBeVisible();
+	await expect(page.locator('nav').getByRole('button', { name: 'Exports' })).toBeVisible();
+});
+
+test('Search’s fields make JQL, as Jira’s basic search does', async ({ page }) => {
+	await fakeJira(page);
+	await signIn(page);
+	await page.getByRole('button', { name: 'Search', exact: true }).click();
+	await page.getByRole('button', { name: 'Status' }).click();
+	await page.getByRole('option', { name: 'In Development' }).click();
+	await page.keyboard.press('Escape');
+	await expect(page.locator('main code')).toHaveText('status in ("In Development") ORDER BY updated DESC');
+	await expect(row(page, 'DEMO-3')).toBeVisible();
+	await expect(row(page, 'DEMO-1')).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Status' })).toContainText('Status: In Development');
+});
+
+test('New view opens an empty Search', async ({ page }) => {
+	await fakeJira(page);
+	await signIn(page);
+	await page.getByRole('button', { name: 'Search', exact: true }).click();
+	await page.getByRole('searchbox', { name: 'Search Jira' }).fill('export');
+	await page.keyboard.press('Enter');
+	await row(page, 'DEMO-2').waitFor();
+	await page.locator('nav').getByRole('button', { name: 'New view' }).click();
+	await expect(page.getByRole('searchbox', { name: 'Search Jira' })).toHaveValue('');
+	await expect(row(page, 'DEMO-2')).toHaveCount(0);
+});

@@ -1,0 +1,137 @@
+// The cache: SQLite in OPFS, in a worker (db-worker.ts), through @nanostores/sql. An issue is a row, so changing one
+// writes one row. It can be missing (bun test, the server, a failed open): reads then come back empty and writes do
+// nothing, so the app still works, only without its cache.
+import { openDb, type Database } from '@nanostores/sql';
+import { wasmDriver } from '@nanostores/sql/wasm';
+
+let opened: Promise<Database | null> | undefined;
+
+/** The database with its tables; null where there is none. */
+function database() {
+	return (opened ??= (async () => {
+		if (typeof document === 'undefined') return null;
+		// the browser is asked not to delete the cache when space runs low (it holds the unsent changes); granted or not
+		void navigator.storage?.persisted?.().then((p) => p || navigator.storage.persist());
+		const sql = openDb(wasmDriver(new Worker(new URL('./db-worker.ts', import.meta.url), { type: 'module', name: 'jiro-db' })));
+		// one tab sets it up at a time
+		await (navigator.locks ? navigator.locks.request('jiro:migrate', () => migrate(sql)) : migrate(sql));
+		return sql;
+	})().catch((e) => {
+		console.error('No database, Jiro runs without its cache', e);
+		return null;
+	}));
+}
+
+// the version is the file's own (user_version), not localStorage's: a new file (cleared site data, a private window) is
+// set up again
+async function migrate(sql: Database) {
+	const [{ user_version }] = await sql.select<{ user_version: number }>`PRAGMA user_version`;
+	if (user_version < 1) {
+		await sql.exec`CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)`;
+		await sql.exec`CREATE TABLE IF NOT EXISTS issues (key TEXT PRIMARY KEY, data TEXT NOT NULL)`;
+		await sql.exec`CREATE TABLE IF NOT EXISTS lists (view TEXT PRIMARY KEY, data TEXT NOT NULL)`;
+		await fromIndexedDb(sql);
+		await sql.exec`PRAGMA user_version = 1`;
+	}
+	if (user_version < 2) await bySite(sql);
+}
+
+// 2: several sites, each row is one's. The rows of before are the site they signed in to (kv's `me`); with no `me`
+// there is no site to keep them for.
+const bySite = (sql: Database) =>
+	sql.transaction(async (tx) => {
+		const of = (await tx.select<{ site: string }>`SELECT value ->> 'site' AS site FROM kv WHERE key = 'me'`)[0]?.site ?? '';
+		await tx.exec`CREATE TABLE kv2 (site TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (site, key))`;
+		await tx.exec`CREATE TABLE issues2 (site TEXT NOT NULL, key TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (site, key))`;
+		await tx.exec`CREATE TABLE lists2 (site TEXT NOT NULL, view TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (site, view))`;
+		if (of) {
+			await tx.exec`INSERT INTO kv2 SELECT ${of}, key, value FROM kv`;
+			await tx.exec`INSERT INTO issues2 SELECT ${of}, key, data FROM issues`;
+			await tx.exec`INSERT INTO lists2 SELECT ${of}, view, data FROM lists`;
+		}
+		await tx.exec`DROP TABLE kv`;
+		await tx.exec`DROP TABLE issues`;
+		await tx.exec`DROP TABLE lists`;
+		await tx.exec`ALTER TABLE kv2 RENAME TO kv`;
+		await tx.exec`ALTER TABLE issues2 RENAME TO issues`;
+		await tx.exec`ALTER TABLE lists2 RENAME TO lists`;
+		await tx.exec`PRAGMA user_version = 2`;
+	});
+
+// ponytail: the cache before SQLite, moved over once (its unsent changes matter); drop when no one has it any more
+async function fromIndexedDb(sql: Database) {
+	try {
+		if (!(await indexedDB.databases()).some((d) => d.name === 'jiro')) return;
+		const old = await done(indexedDB.open('jiro'));
+		const store = old.transaction('kv').objectStore('kv');
+		const [keys, values] = await Promise.all([done(store.getAllKeys()), done(store.getAll())]);
+		old.close();
+		for (const [i, key] of keys.entries()) {
+			if (key === 'issues') await sql.exec`INSERT OR REPLACE INTO issues SELECT value ->> 'key', value FROM json_each(${JSON.stringify(Object.values(values[i]))})`;
+			else if (key === 'lists') for (const [view, list] of Object.entries(values[i])) await sql.exec`INSERT OR REPLACE INTO lists VALUES (${view}, ${JSON.stringify(list)})`;
+			else await sql.exec`INSERT OR REPLACE INTO kv VALUES (${String(key)}, ${JSON.stringify(values[i])})`;
+		}
+		indexedDB.deleteDatabase('jiro');
+	} catch (e) {
+		console.error('The old cache was not moved over', e);
+	}
+}
+
+const done = <T>(r: IDBRequest<T>) =>
+	new Promise<T>((ok, fail) => {
+		r.onsuccess = () => ok(r.result);
+		r.onerror = () => fail(r.error);
+	});
+
+// a tab shows one site: every read and write below is that site's rows
+let site = '';
+/** The site whose rows are read and written; set before anything else. */
+export const use = (s: string) => (site = s);
+
+// one statement for any number of issues: one message to the worker
+const upsert = (sql: Database, issues: Array<{ key: string }>) =>
+	sql.exec`INSERT INTO issues (site, key, data) SELECT ${site}, value ->> 'key', value FROM json_each(${JSON.stringify(issues)}) WHERE true
+		ON CONFLICT (site, key) DO UPDATE SET data = excluded.data`;
+
+// a failed query is reported by @nanostores/sql (console.error); the app goes on without the write
+const run = (fn: (sql: Database) => Promise<unknown>) =>
+	database()
+		.then((sql) => sql && fn(sql))
+		.then(
+			() => {},
+			() => {}
+		);
+
+/** Everything kept: the values by key, the issues, the views' lists. */
+export async function load<List>() {
+	const sql = await database();
+	const out = { kv: {} as Record<string, any>, issues: [] as any[], lists: {} as Record<string, List> };
+	if (!sql) return out;
+	try {
+		const [kv, issues, lists] = await Promise.all([
+			sql.select<{ key: string; value: string }>`SELECT key, value FROM kv WHERE site = ${site}`,
+			sql.select<{ data: string }>`SELECT data FROM issues WHERE site = ${site}`,
+			sql.select<{ view: string; data: string }>`SELECT view, data FROM lists WHERE site = ${site}`
+		]);
+		for (const r of kv) out.kv[r.key] = JSON.parse(r.value);
+		out.issues = issues.map((r) => JSON.parse(r.data));
+		for (const r of lists) out.lists[r.view] = JSON.parse(r.data);
+	} catch {}
+	return out;
+}
+
+/** The value of `key` on every site kept: who is signed in where. */
+export async function everySite<T>(key: string): Promise<T[]> {
+	const sql = await database();
+	const rows = sql ? await sql.select<{ value: string }>`SELECT value FROM kv WHERE key = ${key}`.catch(() => []) : [];
+	return rows.map((r) => JSON.parse(r.value));
+}
+export const set = (key: string, value: unknown) => run((sql) => sql.exec`INSERT OR REPLACE INTO kv VALUES (${site}, ${key}, ${JSON.stringify(value)})`);
+export const putIssues = (issues: Array<{ key: string }>) => run((sql) => upsert(sql, issues));
+export const dropIssues = (keys: string[]) => run((sql) => sql.exec`DELETE FROM issues WHERE site = ${site} AND key IN (SELECT value FROM json_each(${JSON.stringify(keys)}))`);
+export const putList = (view: string, list: unknown) => run((sql) => sql.exec`INSERT OR REPLACE INTO lists VALUES (${site}, ${view}, ${JSON.stringify(list)})`);
+/** Issues and lists only: an Issue that gained fields since they were kept. */
+export const clearIssues = () => run((sql) => sql.transaction(async (tx) => (await tx.exec`DELETE FROM issues WHERE site = ${site}`, await tx.exec`DELETE FROM lists WHERE site = ${site}`)));
+/** All of the site's rows: signed out of it. */
+export const clear = () =>
+	run((sql) => sql.transaction(async (tx) => (await tx.exec`DELETE FROM kv WHERE site = ${site}`, await tx.exec`DELETE FROM issues WHERE site = ${site}`, await tx.exec`DELETE FROM lists WHERE site = ${site}`)));

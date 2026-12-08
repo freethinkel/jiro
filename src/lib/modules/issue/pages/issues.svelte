@@ -1,0 +1,527 @@
+<script lang="ts" module>
+	import { kept } from '#lib/shared/helpers/ui.ts';
+
+	// the panels' widths, dragged by their edges
+	const SIDEBAR = 224;
+	const PEEK = 460;
+	const sideWidth = kept('width.sidebar', SIDEBAR);
+	const peekWidth = kept('width.peek', PEEK);
+</script>
+
+<script lang="ts">
+	import Menu from '@lucide/svelte/icons/menu';
+	import ListFilter from '@lucide/svelte/icons/list-filter';
+	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+	import Search from '@lucide/svelte/icons/search';
+	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
+	import X from '@lucide/svelte/icons/x';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { Avatar } from '#lib/shared/components/avatar/index.ts';
+	import { CommandPalette, type Action } from '#lib/modules/app/components/command-palette/index.ts';
+	import { CreateIssue } from '#lib/modules/issue/components/create-issue/index.ts';
+	import { IssueBoard } from '#lib/modules/issue/components/issue-board/index.ts';
+	import { IssueList } from '#lib/modules/issue/components/issue-list/index.ts';
+	import { IssueMenu } from '#lib/modules/issue/components/issue-menu/index.ts';
+	import { Picker } from '#lib/shared/components/picker/index.ts';
+	import { DisplayMenu } from '#lib/modules/views/components/display-menu/index.ts';
+	import { FilterPicker } from '#lib/modules/views/components/filter-picker/index.ts';
+	import { SearchFields } from '#lib/modules/views/components/search-fields/index.ts';
+	import { Sidebar } from '#lib/modules/views/components/sidebar/index.ts';
+	import { StatusIcon } from '#lib/modules/issue/components/status-icon/index.ts';
+	import { columns, group } from '#lib/modules/issue/model/grouping.ts';
+	import { people, UNASSIGNED } from '#lib/shared/helpers/people.ts';
+	import type { Issue, Transition } from '#lib/shared/jira/api.ts';
+	import { flush, issues, look, notice as told, open, queue, seen, transition, unread } from '#lib/modules/issue/model/index.ts';
+	import { boards, BUILTIN, chosenFacets, chosenPeople, choose, custom, displays, listed, lists, matches, oldModes, projects, saveViews, criteria, searched, searchFor, searchView, setDisplay, setFacets, shownProps, sync, syncing, viewFor, views, warm } from '#lib/modules/views/model/index.ts';
+	import { error, me } from '#lib/modules/session/model/index.ts';
+	import { load, ready, signOut } from '#lib/modules/app/model/index.ts';
+	import type { Box } from '#lib/shared/helpers/ui.ts';
+	import { Resizer } from '#lib/shared/components/resizer/index.ts';
+
+	const view = $derived(page.params.view === 'search' ? searchView($searched, $criteria) : viewFor(page.params.view ?? 'mine', $views, $projects, $boards));
+	/** Search's name for the view it is saved as; null while not saving. */
+	let naming = $state<string | null>(null);
+	/** The issue open in the main panel. */
+	const key = $derived(page.params.key ?? null);
+	const current = $derived(key ? $issues[key] : undefined);
+	const busy = $derived($syncing.includes(view.id));
+	const all = $derived(listed($issues, $lists, view.id));
+
+	// whose issues a view shows: by default only mine, except in the built-in views, which are about me already
+	// (Reported by me would hide what I filed for others)
+	const chosen = $derived($chosenPeople[view.id] ?? (BUILTIN.some((v) => v.id === view.id) || view.id === 'search' || !$me ? [] : [$me.user.id]));
+	const persons = $derived(people(all, $me?.user.id));
+	const facets = $derived($chosenFacets[view.id] ?? []);
+	const filterCount = $derived(chosen.length + facets.length);
+
+	let query = $state('');
+	const shown = $derived.by(() => {
+		const q = query.trim().toLowerCase();
+		return all.filter(
+			(i) =>
+				(!chosen.length || chosen.includes(i.assignee?.id ?? UNASSIGNED)) &&
+				matches(facets, i) &&
+				(!q || i.key.toLowerCase().includes(q) || i.summary.toLowerCase().includes(q) || i.assignee?.name.toLowerCase().includes(q))
+		);
+	});
+
+	// Display: list or board, grouping, order, what a row or card shows
+	const display = $derived($displays[view.id] ?? {});
+	const mode = $derived(display.mode ?? oldModes[view.id] ?? (view.board ? 'board' : 'list'));
+	const show = $derived(shownProps(display));
+	const groups = $derived(group(shown, display.group ?? 'cat', display.order ?? 'jira'));
+	// the rows in the order on screen: J/K step through them
+	const order = $derived(mode === 'list' ? groups.flatMap((g) => g.issues) : columns(shown, [], view.board?.columns).flatMap((c) => c.issues));
+	const setMode = (m: 'list' | 'board') => setDisplay(view.id, { mode: m });
+	const clearFilter = () => (choose(view.id, []), setFacets(view.id, []));
+	/** Saves the view as it is now (its JQL, filter and display) as a custom view, and goes there. */
+	function saveAs(name: string) {
+		const v = { id: `v-${Date.now().toString(36)}`, name, jql: view.jql, custom: true };
+		saveViews([...$custom, v]);
+		choose(v.id, chosen);
+		setFacets(v.id, facets);
+		setDisplay(v.id, { ...display, mode });
+		displayMenu = null;
+		go(v.id, null);
+	}
+	const firstLoad = $derived(!$lists[view.id]);
+
+	const media = matchMedia('(max-width: 767px)');
+	let narrow = $state(media.matches);
+	media.addEventListener('change', (e) => (narrow = e.matches));
+	let drawer = $state(false);
+
+	// the list keeps at least 360 px beside a quick look
+	let vw = $state(innerWidth);
+	const peekMax = $derived(Math.max(360, vw - $sideWidth - 8 - 360));
+
+	let notice = $state<{ text: string; ok?: boolean } | null>(null);
+	let noticeTimer: ReturnType<typeof setTimeout>;
+	function say(text: string, ok = false) {
+		notice = { text, ok };
+		clearTimeout(noticeTimer);
+		noticeTimer = setTimeout(() => (notice = null), ok ? 2000 : 6000);
+	}
+	const report = (e: unknown) => say((e as Error).message);
+	// what the store has to say on its own: a queued change Jira refused once it was back
+	$effect(() => {
+		if (!$told) return;
+		say($told);
+		told.set('');
+	});
+
+	// the highlighted row (J/K in the list) and the quick look beside the list (Space)
+	let cursor = $state<string | null>(null);
+	let peek = $state<string | null>(null);
+	const peeked = $derived(peek && !key ? $issues[peek] : undefined);
+	/** The issue the keys and the palette act on. */
+	const target = $derived(current ?? peeked ?? (cursor ? $issues[cursor] : undefined));
+
+	let picker = $state<{ anchor: Box; owner: Element; issue: Issue } | null>(null);
+	/** Opens the transitions for `issue` under `el`; they arrive with the issue, so a row's first click fetches it. */
+	function pickStatus(el: Element, issue: Issue) {
+		if (picker?.owner === el) return void (picker = null);
+		picker = { anchor: el.getBoundingClientRect(), owner: el, issue };
+		if (!issue.transitions) open(issue.key);
+	}
+	/** S: the status picker of the target, under its status button or row. */
+	function statusOf(issue: Issue) {
+		const el = document.querySelector('[data-status-button]') ?? document.querySelector(`[data-key="${CSS.escape(issue.key)}"] [data-status]`) ?? document.querySelector('main h1');
+		if (el) pickStatus(el, issue);
+	}
+	const link = (k: string) => `${$me?.site}/browse/${k}`;
+	function copyLink(k: string) {
+		copy(link(k));
+	}
+	const copy = (text: string) => navigator.clipboard.writeText(text).then(() => say(`Copied ${text}`, true), report);
+
+	// right click on a row or card: its actions at the pointer (Shift keeps the browser's own menu)
+	let menu = $state<{ anchor: Box; owner: Element; issue: Issue } | null>(null);
+	function contextmenu(e: MouseEvent) {
+		const el = (e.target as Element).closest<HTMLElement>('[data-key]');
+		const issue = el && $issues[el.dataset.key!];
+		if (!issue || e.shiftKey) return;
+		e.preventDefault();
+		picker = filterPicker = displayMenu = null;
+		cursor = issue.key;
+		menu = { anchor: { left: e.clientX, top: e.clientY, right: e.clientX, bottom: e.clientY }, owner: el, issue };
+	}
+
+	let filterPicker = $state<{ anchor: Box; owner: Element } | null>(null);
+	let displayMenu = $state<{ anchor: Box; owner: Element } | null>(null);
+	const toggleFrom = (cur: { owner: Element } | null, e: MouseEvent) => (cur?.owner === e.currentTarget ? null : { anchor: (e.currentTarget as Element).getBoundingClientRect(), owner: e.currentTarget as Element });
+
+	let palette = $state(false);
+	let creating = $state(false);
+	/** A property's editor on the issue in front (open or looked at): its value there is the button. */
+	const editProp = (id: string) => document.querySelector<HTMLElement>(`[data-edit="${id}"]`)?.click();
+	const actions = $derived.by((): Action[] => {
+		const t = target;
+		const out: Action[] = [];
+		if (t) {
+			out.push(
+				{ id: 'status', label: `Change status of ${t.key}…`, hint: 'S', run: () => setTimeout(() => statusOf(t)) },
+				{ id: 'copy', label: `Copy link to ${t.key}`, hint: '⌘.', run: () => copyLink(t.key) },
+				{ id: 'jira', label: `Open ${t.key} in Jira`, hint: 'O', run: () => window.open(link(t.key), '_blank') }
+			);
+			if (key || peek)
+				out.push(
+					{ id: 'assign', label: `Assign ${t.key}…`, hint: 'A', run: () => setTimeout(() => editProp('assignee')) },
+					{ id: 'priority', label: `Change priority of ${t.key}…`, hint: 'P', run: () => setTimeout(() => editProp('priority')) },
+					{ id: 'labels', label: `Change labels of ${t.key}…`, hint: 'L', run: () => setTimeout(() => editProp('labels')) }
+				);
+		}
+		out.push({ id: 'new', label: 'New issue…', hint: 'C', run: () => (creating = true) });
+		out.push(
+			{ id: 'list', label: 'Show as list', hint: 'G L', run: () => setMode('list') },
+			{ id: 'board', label: 'Show as board', hint: 'G B', run: () => setMode('board') },
+			{ id: 'sync', label: 'Sync now', run: () => sync(view, true) }
+		);
+		return out;
+	});
+
+	// cache first, Jira behind it: on load, on opening a view or an issue, on coming back to the tab, and every minute
+	$effect(() => {
+		if (!$ready) load();
+		else if (!$me) goto('/login', { replace: true });
+		else sync(view).then(warm);
+	});
+	// signed in or not, not who: a refreshed `me` (new avatar) mustn't refetch the open issue
+	const signedIn = $derived(!!$me);
+	// what is on screen is read: the open issue or the quick look, as of its latest update
+	$effect(() => {
+		const i = current ?? peeked;
+		if (i?.description !== undefined) look(i);
+	});
+	$effect(() => {
+		if (signedIn && key) open(key);
+	});
+	$effect(() => {
+		if (signedIn && peek && !key) open(peek);
+	});
+	// the next and previous issues load while this one is read, so J/K open them at once; after a pause, not on every
+	// step of a held J
+	$effect(() => {
+		const at = key ?? peek ?? cursor;
+		if (!signedIn || !at) return;
+		const t = setTimeout(() => {
+			for (const k of [step(1), step(-1)]) if (k && k !== at && $issues[k]?.description === undefined) open(k);
+		}, 400);
+		return () => clearTimeout(t);
+	});
+	$effect(() => {
+		const tick = setInterval(() => document.visibilityState === 'visible' && sync(view, true), 60_000);
+		return () => clearInterval(tick);
+	});
+
+	// a view or an opened issue is a new history entry; stepping to the next or previous issue (J/K) replaces it, so Back
+	// leaves the issue rather than walking every one passed
+	const go = (viewId: string, issue: string | null, replace = false) =>
+		goto(`/${viewId}${issue ? `/${issue}` : ''}`, { replace, reset: false, state: replace ? page.state : { fromList: !key && !!issue } });
+	function openIssue(k: string) {
+		peek = null;
+		cursor = k;
+		go(view.id, k);
+	}
+	function back() {
+		if (key) cursor = key;
+		// opened from this list: Esc is Back, so the history doesn't grow list → issue → list
+		if (page.state.fromList) history.back();
+		else go(view.id, null);
+		// the row comes back with the list, then scrolls into view
+		requestAnimationFrame(() => cursor && document.querySelector(`[data-key="${CSS.escape(cursor)}"]`)?.scrollIntoView({ block: 'nearest' }));
+	}
+	const at = $derived(key ? order.findIndex((i) => i.key === key) : -1);
+	const step = (by: number) => {
+		const from = key ?? peek ?? cursor;
+		// the rows on screen when the list is (a folded group's are not), else the list's order
+		const dom = [...document.querySelectorAll<HTMLElement>('main [data-key]')].map((el) => el.dataset.key!);
+		const keys = dom.length ? dom : order.map((i) => i.key);
+		const i = from ? keys.indexOf(from) : -1;
+		return i === -1 ? keys[by > 0 ? 0 : keys.length - 1] : keys[Math.min(keys.length - 1, Math.max(0, i + by))];
+	};
+
+	let gAt = 0;
+	/**
+	 * Linear's keys. ⌘K the palette, ⌘. copies the issue's link. In the list J/K (↓/↑) move the highlight, Enter opens,
+	 * Space looks; on an open issue J/K go to the next and previous, Esc back. S status, A assignee, P priority, L labels
+	 * (on the issue in front), O Jira, C a new issue, G L / G B list or board, 1/2 too, / the search.
+	 */
+	function keydown(e: KeyboardEvent) {
+		const t = e.target as HTMLElement;
+		const typing = t.matches('input, textarea, select') || t.isContentEditable;
+		if ((e.metaKey || e.ctrlKey) && e.key === 'k' && !palette) {
+			e.preventDefault();
+			picker = filterPicker = displayMenu = menu = null;
+			palette = true;
+			return;
+		}
+		if ((e.metaKey || e.ctrlKey) && e.key === '.' && target && !typing) {
+			e.preventDefault();
+			copyLink(target.key);
+			return;
+		}
+		if (e.key === 'Escape' && displayMenu) return void (displayMenu = null);
+		if (e.metaKey || e.ctrlKey || e.altKey || typing || document.querySelector('[role=dialog], dialog[open]')) return;
+		const k = e.key.toLowerCase();
+		if (Date.now() - gAt < 1000 && (k === 'l' || k === 'b')) {
+			gAt = 0;
+			setMode(k === 'l' ? 'list' : 'board');
+		} else if (k === 'g') gAt = Date.now();
+		else if (e.key === '1' || e.key === '2') setMode(e.key === '1' ? 'list' : 'board');
+		else if (e.key === '/') {
+			e.preventDefault();
+			document.querySelector<HTMLInputElement>('input[type=search]')?.focus();
+		} else if (e.key === 'Escape') {
+			if (key) back();
+			else if (peek) peek = null;
+		} else if (k === 's' && target) {
+			e.preventDefault();
+			statusOf(target);
+		} else if (k === 'o' && target) window.open(link(target.key), '_blank');
+		else if (k === 'c') {
+			e.preventDefault();
+			creating = true;
+		} else if ((k === 'a' || k === 'p' || k === 'l') && (key || peek)) {
+			e.preventDefault();
+			editProp(k === 'a' ? 'assignee' : k === 'p' ? 'priority' : 'labels');
+		}
+		else if (e.key === 'Enter' && !key && (peek ?? cursor)) openIssue((peek ?? cursor)!);
+		else if (e.key === ' ' && !key && (peek ?? cursor)) {
+			e.preventDefault();
+			peek = peek ? null : cursor;
+		} else if (k === 'j' || k === 'k' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+			e.preventDefault();
+			// the keys lead: no hover until the pointer moves (`mouse-hover` in app.css)
+			document.documentElement.dataset.keys = '';
+			const next = step(k === 'j' || e.key === 'ArrowDown' ? 1 : -1);
+			if (!next) return;
+			cursor = next;
+			if (key) go(view.id, next, true);
+			else {
+				if (peek) peek = next;
+				document.querySelector(`[data-key="${CSS.escape(next)}"]`)?.scrollIntoView({ block: 'nearest' });
+			}
+		}
+	}
+
+</script>
+
+<svelte:window bind:innerWidth={vw} onkeydown={keydown} onpointermove={() => delete document.documentElement.dataset.keys} onfocus={() => sync(view)} ononline={() => flush().then(() => sync(view, true))} />
+<!-- iOS's app from the home screen comes back without a focus event -->
+<svelte:document onvisibilitychange={() => document.visibilityState === 'visible' && sync(view)} />
+
+{#snippet skeletonRows()}
+	<div class="flex flex-1 flex-col px-1.5 pt-1.5" aria-label="Loading">
+		<div class="flex animate-pulse flex-col">
+			<div class="h-9 rounded-md bg-hover"></div>
+			{#each { length: 8 }, n (n)}
+				<div class="flex h-11 items-center gap-3 px-4">
+					<span class="size-3.5 rounded-full bg-hover"></span>
+					<span class="h-3 w-16 rounded bg-hover"></span>
+					<span class="h-3 rounded bg-hover" style:width="{[48, 36, 56, 30][n % 4]}%"></span>
+					<span class="ml-auto size-5 rounded-full bg-hover"></span>
+				</div>
+			{/each}
+		</div>
+	</div>
+{/snippet}
+
+{#if $ready && $me}
+	<div class="flex h-full bg-sidebar">
+		{#if !narrow || drawer}
+			<!-- narrow screens: the sidebar slides over the page -->
+			{#if narrow}<button class="fixed inset-0 z-20 bg-black/40" aria-label="Close menu" onclick={() => (drawer = false)}></button>{/if}
+			<div class="shrink-0 {narrow ? 'fixed inset-y-0 left-0 z-30 w-72 shadow-2xl' : 'relative'}" style:width={narrow ? undefined : `${$sideWidth}px`}>
+				<Sidebar current={view.id} onpick={(id) => ((drawer = false), (peek = null), go(id, null))} onsearch={() => ((drawer = false), (palette = true))} onsignout={signOut} />
+				{#if !narrow}<Resizer bind:width={$sideWidth} min={180} max={400} initial={SIDEBAR} edge="right" label="Resize sidebar" />{/if}
+			</div>
+		{/if}
+
+		<!-- the page sits inset on the sidebar's background, as in Linear -->
+		<div class="flex min-w-0 flex-1 overflow-hidden bg-surface {narrow ? '' : 'my-2 mr-2 rounded-lg border'}">
+			<main class="flex min-w-0 flex-1 flex-col" oncontextmenu={contextmenu}>
+				{#if key}
+					<!-- an issue takes the whole panel -->
+					{#if current}
+						{#key current.key}
+							<!-- Tiptap is loaded with the first issue opened, not with the list -->
+							{#await import('#lib/modules/issue/components/issue-detail/issue-detail.svelte') then { default: IssueDetail }}
+								<IssueDetail
+									issue={current}
+									full
+									nav={at === -1 ? undefined : { index: at, total: order.length, prev: at > 0 ? () => go(view.id, order[at - 1].key, true) : undefined, next: at < order.length - 1 ? () => go(view.id, order[at + 1].key, true) : undefined }}
+									onclose={back}
+									onopen={openIssue}
+									onstatus={pickStatus}
+									onerror={report}
+								/>
+							{/await}
+						{/key}
+					{:else}
+						<div class="flex h-11 shrink-0 items-center px-4 text-text-muted tabular-nums">{key}</div>
+						<div class="mx-auto flex w-full max-w-[46rem] animate-pulse flex-col gap-3 p-10" aria-label="Loading {key}">
+							<div class="h-6 w-2/3 rounded bg-hover"></div>
+							{#each [92, 80, 86, 54] as w (w)}<div class="h-3 rounded bg-hover" style:width="{w}%"></div>{/each}
+						</div>
+					{/if}
+				{:else}
+					<header class="flex h-11 shrink-0 items-center gap-1 px-3">
+						{#if narrow}<button class="grid size-8 place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text" aria-label="Menu" onclick={() => (drawer = true)}><Menu class="size-4" /></button>{/if}
+						<!-- the name gets the width; everything right of it stays small -->
+						{#if view.id === 'search'}
+							<!-- Search: text or JQL, asked of Jira on Enter -->
+							<form class="flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md border bg-card px-2 focus-within:border-accent" onsubmit={(e) => (e.preventDefault(), searchFor(new FormData(e.currentTarget).get('q') as string))}>
+								<Search class="size-3.5 shrink-0 text-text-faint" />
+								<!-- svelte-ignore a11y_autofocus -->
+								<input class="h-full min-w-0 flex-1 bg-transparent text-text outline-none placeholder:text-text-faint" type="search" name="q" aria-label="Search Jira" placeholder="Search text, or JQL: project = ABC AND status = Open" value={$searched} autofocus={!$searched} />
+							</form>
+							{#if view.jql}
+								{#if naming === null}
+									<button class="h-7 shrink-0 rounded-md px-2 text-[12px] text-text-muted hover:bg-hover hover:text-text" onclick={() => (naming = $searched.trim())}>Save as view</button>
+								{:else}
+									<form class="shrink-0" onsubmit={(e) => (e.preventDefault(), naming?.trim() && saveAs(naming.trim()), (naming = null))}>
+										<!-- svelte-ignore a11y_autofocus -->
+										<input class="h-7 w-40 rounded-md border bg-card px-2 outline-none focus:border-accent" aria-label="View name" placeholder="Name" bind:value={naming} autofocus onkeydown={(e) => e.key === 'Escape' && (e.stopPropagation(), (naming = null))} onblur={() => (naming = null)} />
+									</form>
+								{/if}
+							{/if}
+						{:else}
+							<h1 class="min-w-0 truncate font-medium text-text">{view.name}</h1>
+						{/if}
+						<span class="shrink-0 text-[12px] text-text-faint tabular-nums">{shown.length}</span>
+						<button
+							class="grid size-6 shrink-0 place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text"
+							aria-label="Sync"
+							title={$lists[view.id] ? `Synced ${new Date($lists[view.id].at).toLocaleTimeString()}` : 'Sync'}
+							onclick={() => sync(view, true)}
+						>
+							<!-- Jira's state is the dot by the workspace, top left -->
+							<RefreshCw class="size-3 {busy ? 'animate-spin' : ''}" />
+						</button>
+						{#if $queue.length}
+							<!-- changes made with no Jira to tell: sent when it answers -->
+							<button class="flex h-6 shrink-0 items-center gap-1.5 rounded-md px-1.5 text-[12px] text-warning hover:bg-hover" title={`Not sent yet, will be when Jira answers:\n${$queue.map((w) => `${w.label} (${w.key})`).join('\n')}`} onclick={() => flush()}>
+								{$queue.length} unsent
+							</button>
+						{/if}
+						<!-- Search filters in Jira, with its fields below: no filtering of its own here -->
+						{#if view.id !== 'search'}
+						<span class="flex-1"></span>
+						<!-- the search folds to an icon until it is used -->
+						<label class="group flex h-7 w-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-text-faint transition-[width] focus-within:w-44 focus-within:border focus-within:bg-card has-[input:not(:placeholder-shown)]:w-44 has-[input:not(:placeholder-shown)]:border hover:bg-hover max-md:focus-within:w-36" title="Search (/)">
+							<Search class="size-3.5 shrink-0" />
+							<input class="h-full w-0 min-w-0 flex-1 bg-transparent text-text outline-none placeholder:text-text-faint" type="search" placeholder="Filter key, title…" bind:value={query} />
+						</label>
+						<button
+							class="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-[12px] {filterCount ? 'bg-accent-tint text-text' : 'text-text-faint hover:bg-hover hover:text-text'}"
+							aria-label="Filter"
+							title="Filter: people, status, type, labels"
+							onclick={(e) => (filterPicker = toggleFrom(filterPicker, e))}
+						>
+							{#if chosen.length}
+								<span class="flex -space-x-1.5">
+									{#each chosen.slice(0, 3) as id (id)}<Avatar user={persons.find((p) => p.id === id)?.user ?? (id === $me?.user.id ? $me.user : null)} class="size-4 text-[7px] ring-2 ring-surface" />{/each}
+								</span>
+							{:else}<ListFilter class="size-4" />{/if}
+							<!-- words only while a filter is on: at rest it is an icon, as Display is -->
+							{#if filterCount}<span class="max-sm:hidden">{chosen.length === 1 && chosen[0] === $me?.user.id && !facets.length ? 'Me' : `${filterCount} filter${filterCount > 1 ? 's' : ''}`}</span>{/if}
+						</button>
+						{/if}
+						<button class="grid size-7 shrink-0 place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text" aria-label="Display" title="Display" onclick={(e) => (displayMenu = toggleFrom(displayMenu, e))}>
+							<SlidersHorizontal class="size-4" />
+						</button>
+					</header>
+					{#if view.id === 'search'}<SearchFields jql={view.jql} />{/if}
+					{#if !view.jql && !view.board}
+						<p class="p-6 text-text-faint">Anything in Jira: words find issues by their text, JQL works as it is, the fields above make JQL. Save what you find as a view.</p>
+					{:else if firstLoad && !shown.length}
+						{#if busy || !$error}{@render skeletonRows()}{:else}<p class="p-6 text-text-faint">{$error}</p>{/if}
+					{:else if !shown.length}
+						<div class="flex flex-col items-start gap-2 p-6 text-text-faint">
+							<p>{query ? 'No matches' : all.length ? `None of the ${all.length} issues match the filter` : 'No issues'}</p>
+							{#if filterCount && all.length}<button class="h-7 rounded-md border px-2 text-text-muted hover:bg-hover hover:text-text" onclick={clearFilter}>Clear filter</button>{/if}
+						</div>
+					{:else if mode === 'board'}
+						<IssueBoard issues={shown} {show} unread={(i) => unread($seen, i)} config={view.board?.columns} selected={peek ?? cursor} onselect={openIssue} onerror={report} />
+					{:else}
+						<IssueList {groups} {show} unread={(i) => unread($seen, i)} selected={peek ?? cursor} onselect={openIssue} onstatus={pickStatus} />
+					{/if}
+				{/if}
+			</main>
+
+			{#if peeked}
+				<!-- Space: a quick look beside the list -->
+				<div class="flex {narrow ? 'fixed inset-0 z-10 w-full' : 'relative shrink-0 border-l'}" style:width={narrow ? undefined : `${Math.min($peekWidth, peekMax)}px`}>
+					{#if !narrow}<Resizer bind:width={$peekWidth} min={360} max={peekMax} initial={PEEK} edge="left" label="Resize issue panel" />{/if}
+					{#key peeked.key}
+						{#await import('#lib/modules/issue/components/issue-detail/issue-detail.svelte') then { default: IssueDetail }}
+							<IssueDetail issue={peeked} onclose={() => (peek = null)} onopen={openIssue} onstatus={pickStatus} onerror={report} />
+						{/await}
+					{/key}
+				</div>
+			{/if}
+		</div>
+	</div>
+
+	{#if picker}
+		{@const issue = $issues[picker.issue.key] ?? picker.issue}
+		<Picker
+			anchor={picker.anchor}
+			owner={picker.owner}
+			options={(issue.transitions ?? []).map((t) => ({ id: t.id, label: t.name === t.to.name ? t.name : `${t.name} → ${t.to.name}`, value: t }))}
+			placeholder={issue.transitions ? 'Move to…' : 'Loading transitions…'}
+			onpick={(t: Transition) => transition(issue.key, t).catch(report)}
+			onclose={() => (picker = null)}
+		>
+			{#snippet icon(t: Transition)}<StatusIcon cat={t.to.cat} name={t.to.name} />{/snippet}
+		</Picker>
+	{/if}
+
+	{#if menu}
+		{@const m = menu}
+		<IssueMenu
+			anchor={m.anchor}
+			owner={m.owner}
+			issue={m.issue}
+			onopen={openIssue}
+			onlook={(k) => (peek = k)}
+			onstatus={() => ((picker = { anchor: m.anchor, owner: m.owner, issue: m.issue }), m.issue.transitions || open(m.issue.key))}
+			oncopy={copy}
+			onerror={report}
+			onclose={() => (menu = null)}
+		/>
+	{/if}
+
+	{#if filterPicker}
+		<FilterPicker anchor={filterPicker.anchor} owner={filterPicker.owner} view={view.id} {all} {persons} {chosen} {facets} onclose={() => (filterPicker = null)} />
+	{/if}
+
+	{#if displayMenu}
+		<DisplayMenu anchor={displayMenu.anchor} owner={displayMenu.owner} view={view.id} {mode} onsave={saveAs} onclose={() => (displayMenu = null)} />
+	{/if}
+
+	{#if creating}
+		<CreateIssue
+			project={view.id.startsWith('p-') ? view.id.slice(2) : target?.project.key}
+			onclose={() => (creating = false)}
+			oncreated={(k) => {
+				sync(view, true);
+				openIssue(k);
+			}}
+		/>
+	{/if}
+
+	{#if palette}
+		<CommandPalette {actions} recent={Object.keys($seen).reverse()} onissue={openIssue} onview={(id) => ((peek = null), go(id, null))} onclose={() => (palette = false)} />
+	{/if}
+
+	{#if notice}
+		<div class="fixed bottom-4 left-4 z-50 flex max-w-[min(28rem,calc(100vw-2rem))] items-start gap-2 rounded-lg border bg-card px-3 py-2 text-[12px] shadow-xl" role={notice.ok ? 'status' : 'alert'}>
+			<span class="mt-1 size-1.5 shrink-0 rounded-full {notice.ok ? 'bg-success' : 'bg-danger'}"></span>
+			<span class="min-w-0 flex-1 break-words text-text select-text">{notice.text}</span>
+			<button class="grid size-5 place-items-center rounded text-text-faint hover:bg-hover hover:text-text" aria-label="Dismiss" onclick={() => (notice = null)}><X class="size-3.5" /></button>
+		</div>
+	{/if}
+{/if}

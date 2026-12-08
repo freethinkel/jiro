@@ -1,0 +1,57 @@
+<script lang="ts">
+	import CircleDashed from '@lucide/svelte/icons/circle-dashed';
+	import Copy from '@lucide/svelte/icons/copy';
+	import ExternalLink from '@lucide/svelte/icons/external-link';
+	import Eye from '@lucide/svelte/icons/eye';
+	import Link from '@lucide/svelte/icons/link';
+	import SquareArrowOutUpRight from '@lucide/svelte/icons/square-arrow-out-up-right';
+	import UserMinus from '@lucide/svelte/icons/user-minus';
+	import UserPlus from '@lucide/svelte/icons/user-plus';
+	import { assign } from '#lib/modules/issue/model/edit.model.ts';
+	import { me } from '#lib/modules/session/model/session.model.ts';
+	import { Picker } from '#lib/shared/components/picker/index.ts';
+	import type { Box } from '#lib/shared/helpers/ui.ts';
+	import type { Issue } from '#lib/shared/jira/api.ts';
+
+	// a row's or card's right-click menu: its actions at the pointer
+	let {
+		anchor,
+		owner,
+		issue,
+		onopen,
+		onlook,
+		onstatus,
+		oncopy,
+		onerror,
+		onclose
+	}: {
+		anchor: Box;
+		owner: Element;
+		issue: Issue;
+		onopen: (key: string) => void;
+		onlook: (key: string) => void;
+		/** The status picker, where this menu was. */
+		onstatus: () => void;
+		/** Copies the text and says so. */
+		oncopy: (text: string) => void;
+		onerror: (e: unknown) => void;
+		onclose: () => void;
+	} = $props();
+
+	type Item = { label: string; Icon: typeof Copy; run: () => void };
+	const link = $derived(`${$me?.site}/browse/${issue.key}`);
+	const mine = $derived(!!$me && issue.assignee?.id === $me.user.id);
+	const items = $derived<Item[]>([
+		{ label: 'Open', Icon: SquareArrowOutUpRight, run: () => onopen(issue.key) },
+		{ label: 'Quick look', Icon: Eye, run: () => onlook(issue.key) },
+		{ label: 'Change status…', Icon: CircleDashed, run: onstatus },
+		{ label: mine ? 'Unassign' : 'Assign to me', Icon: mine ? UserMinus : UserPlus, run: () => assign(issue.key, mine ? null : $me!.user).catch(onerror) },
+		{ label: 'Copy link', Icon: Link, run: () => oncopy(link) },
+		{ label: `Copy ${issue.key}`, Icon: Copy, run: () => oncopy(issue.key) },
+		{ label: 'Open in Jira', Icon: ExternalLink, run: () => window.open(link, '_blank') }
+	]);
+</script>
+
+<Picker {anchor} {owner} options={items.map((a) => ({ id: a.label, label: a.label, value: a }))} placeholder="{issue.key}…" onpick={(a: Item) => a.run()} {onclose}>
+	{#snippet icon(a: Item)}<a.Icon class="size-3.5 text-text-muted" />{/snippet}
+</Picker>

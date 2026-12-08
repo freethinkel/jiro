@@ -1,0 +1,35 @@
+// What a view shows, per view and remembered in this browser: whose issues and which statuses, types and labels
+// (Filter), and list or board, grouping, order and the properties a row shows (Display).
+import type { WritableAtom } from 'nanostores';
+import type { Issue } from '#lib/shared/jira/api.ts';
+import { kept } from '#lib/shared/helpers/ui.ts';
+import type { Grouping, Ordering } from '#lib/modules/issue/model/grouping.ts';
+
+export type Display = { mode?: 'list' | 'board'; group?: Grouping; order?: Ordering; show?: string[] };
+/** The properties a row or card can show. */
+export const PROPS = ['priority', 'key', 'type', 'labels', 'status', 'assignee', 'updated'] as const;
+
+/** Whose issues each view shows (account ids, or UNASSIGNED); a view with none here shows its default. Empty: everyone. */
+export const chosenPeople = kept<Record<string, string[]>>('people', {});
+/** The rest of Filter, per view: `s:<status>`, `t:<type>`, `l:<label>`. */
+export const chosenFacets = kept<Record<string, string[]>>('facets', {});
+export const displays = kept<Record<string, Display>>('display', {});
+/** The list/board choice from when it lived on its own. */
+export const oldModes = kept<Record<string, 'list' | 'board'>>('modes', {}).get();
+
+const save = <T>(store: WritableAtom<Record<string, T>>, view: string, value: T) => store.set({ ...store.get(), [view]: value });
+
+export const choose = (view: string, ids: string[]) => save(chosenPeople, view, ids);
+export const setFacets = (view: string, facets: string[]) => save(chosenFacets, view, facets);
+export const setDisplay = (view: string, d: Display) => save(displays, view, { ...displays.get()[view], ...d });
+
+/** The properties a display shows: its own choice, else all but the type and the status's name (its icon says it). */
+export const shownProps = (d: Display): string[] => d.show ?? PROPS.filter((p) => p !== 'type' && p !== 'status');
+
+const facetsOf = (i: Issue) => [`s:${i.status.name}`, `t:${i.type}`, ...i.labels.map((l) => `l:${l}`)];
+
+/** Whether the issue passes the facets: any of a kind, all kinds. */
+export function matches(facets: string[], i: Issue) {
+	const has = new Set(facetsOf(i));
+	return ['s:', 't:', 'l:'].every((k) => !facets.some((f) => f.startsWith(k)) || facets.some((f) => f.startsWith(k) && has.has(f)));
+}

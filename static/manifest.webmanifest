@@ -1,0 +1,16 @@
+{
+	"name": "Jiro",
+	"short_name": "Jiro",
+	"description": "A fast, local-first Jira client",
+	"lang": "en",
+	"start_url": "/",
+	"scope": "/",
+	"display": "standalone",
+	"background_color": "#fcfcfd",
+	"theme_color": "#fcfcfd",
+	"icons": [
+		{ "src": "/icons/icon-192.png", "type": "image/png", "sizes": "192x192" },
+		{ "src": "/icons/icon-512.png", "type": "image/png", "sizes": "512x512" },
+		{ "src": "/icons/icon-maskable-512.png", "type": "image/png", "sizes": "512x512", "purpose": "maskable" }
+	]
+}

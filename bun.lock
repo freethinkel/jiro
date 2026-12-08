@@ -7,6 +7,9 @@
       "dependencies": {
         "@fontsource-variable/inter": "^5.3.1",
         "@lucide/svelte": "^1.88.0",
+        "@nanostores/persistent": "1.3.5",
+        "@nanostores/sql": "0.9.0",
+        "@sqlite.org/sqlite-wasm": "3.54.1-build1",
         "@tiptap/core": "^3.35.2",
         "@tiptap/extension-mention": "3.35.2",
         "@tiptap/extension-table": "3.35.2",
@@ -180,6 +183,10 @@
 
     "@lucide/svelte": ["@lucide/svelte@1.88.0", "", { "peerDependencies": { "svelte": "^5" } }, "sha512-Qk8ryAov44f/WUUc1JHHdglzq13xzlI9yeqbsxCsOQ2Q3w5JrjXLLbI24CI9RLoLIIOhaG9T51sC0rc2AZUQOg=="],
 
+    "@nanostores/persistent": ["@nanostores/persistent@1.3.5", "", { "peerDependencies": { "nanostores": "^0.9.0 || ^0.10.0 || ^0.11.0 || ^1.0.0" } }, "sha512-CNdhro3jEzNdPpPImIltnPpDKp5vxYmomHlZI7EMNoAxddImx97djxXDdPd2HIC4UczzUUMk7AMWCfMpFJHUsw=="],
+
+    "@nanostores/sql": ["@nanostores/sql@0.9.0", "", { "peerDependencies": { "@electric-sql/pglite": ">=0.4.0", "@sqlite.org/sqlite-wasm": ">=3.50.0", "expo-sqlite": ">=14.0.0", "nanostores": "^0.9.0 || ^0.10.0 || ^0.11.0 || ^1.0.0", "sqlocal": ">=0.12.0" }, "optionalPeers": ["@electric-sql/pglite", "@sqlite.org/sqlite-wasm", "expo-sqlite", "sqlocal"] }, "sha512-rru8GY0Fnmdx3SYeK36LcB6JjQ4ypDxbXw6bI8iNf1010WaC6WXUhuHKB0YMHoCuRtdVyv1DTjEGfK1jDv8KkA=="],
+
     "@oxc-project/types": ["@oxc-project/types@0.160.0", "", {}, "sha512-gw4k9syEmnckbOgw2A2FU1TBDdX9hfwV9jEn/uio65pguPzwWiXQS3OIJDMEhv9m06tj9XiEe6RoD0YA+LgreA=="],
 
     "@playwright/test": ["@playwright/test@1.65.2", "", { "dependencies": { "playwright": "1.65.2" }, "bin": { "playwright": "cli.js" } }, "sha512-YCNiTHPXCL7V3SOXfjAW27WcmwhqtInvsSbz8by1nRKZ7n6/GGgZfXtEx2ALLs+yUpiMptPFCT9V4HskTVw8Tg=="],
@@ -229,6 +236,8 @@
     "@sindresorhus/is": ["@sindresorhus/is@7.2.0", "", {}, "sha512-P1Cz1dWaFfR4IR+U13mqqiGsLFf1KbayybWwdd2vfctdV6hDpUkgCY0nKOLLTMSoRd/jJNjtbqzf13K8DCCXQw=="],
 
     "@speed-highlight/core": ["@speed-highlight/core@1.2.24", "", {}, "sha512-qeW2e1l78afw8VhRPfPQ1Gjj+KU5XFQ/OFV5ti6eTa9bruO7mJyZtA4vw0ofqmA3tKCkROE9xLk3VZoeRc98nw=="],
+
+    "@sqlite.org/sqlite-wasm": ["@sqlite.org/sqlite-wasm@3.54.1-build1", "", {}, "sha512-foW427VBLJ3G87bsnvQTZCc9zYe0Fq1wH0pz1I6BlKLKXcArIAyTkHtq0iT2llmhcMQt9T/p6l5PpQQh+6O8uQ=="],
 
     "@standard-schema/spec": ["@standard-schema/spec@1.1.0", "", {}, "sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w=="],
 

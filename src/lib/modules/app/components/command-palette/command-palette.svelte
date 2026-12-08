@@ -1,0 +1,125 @@
+<script lang="ts" module>
+	export type Action = { id: string; label: string; hint?: string; run: () => void };
+</script>
+
+<script lang="ts">
+	import Search from '@lucide/svelte/icons/search';
+	import { FIELDS, normalize, search, type Issue, type View } from '#lib/shared/jira/api.ts';
+	import { boards, projects, views } from '#lib/modules/views/model/index.ts';
+	import { issues } from '#lib/modules/issue/model/index.ts';
+	import { me } from '#lib/modules/session/model/index.ts';
+	import { JiraIcon } from '#lib/shared/components/jira-icon/index.ts';
+	import { StatusIcon } from '#lib/modules/issue/components/status-icon/index.ts';
+
+	let { actions, recent = [], onissue, onview, onclose }: { actions: Action[]; /** Keys opened lately, the latest first: what an empty query offers first. */ recent?: string[]; onissue: (key: string) => void; onview: (id: string) => void; onclose: () => void } = $props();
+
+	type Entry = { section: string; id: string; label: string; hint?: string; issue?: Issue; run: () => void };
+
+	let dialog = $state<HTMLDialogElement>();
+	let query = $state('');
+	let active = $state(0);
+	// Jira's answer for the query it was asked: the cache answers at once, Jira adds what the cache doesn't have
+	let remote = $state<{ q: string; issues: Issue[] }>({ q: '', issues: [] });
+
+	const KEY = /^[a-z][a-z0-9_]+-\d+$/i;
+	const local = $derived.by(() => {
+		const q = query.trim().toLowerCase();
+		const all = Object.values($issues).sort((a, b) => b.updated.localeCompare(a.updated));
+		if (!q) {
+			const opened = recent.map((k) => $issues[k]).filter(Boolean);
+			return [...opened, ...all.filter((i) => !opened.includes(i))].slice(0, 8);
+		}
+		const words = q.split(/\s+/);
+		return all.filter((i) => i.key.toLowerCase().startsWith(q) || words.every((w) => i.summary.toLowerCase().includes(w))).slice(0, 20);
+	});
+
+	$effect(() => {
+		const q = query.trim();
+		if (q.length < 2 || !$me) return;
+		const kind = $me.kind;
+		const t = setTimeout(async () => {
+			const text = `text ~ "${q.replace(/["\\]/g, '\\$&')}*"`;
+			// a key that doesn't exist makes Jira refuse the whole query: asked on its own
+			const asks = [KEY.test(q) ? search(kind, `key = ${q.toUpperCase()}`, FIELDS, 1) : Promise.resolve([]), search(kind, `${text} ORDER BY updated DESC`, FIELDS, 20)];
+			const found = (await Promise.allSettled(asks)).flatMap((r) => (r.status === 'fulfilled' ? r.value : [])).map(normalize);
+			if (query.trim() === q) remote = { q, issues: found };
+		}, 250);
+		return () => clearTimeout(t);
+	});
+
+	const entries = $derived.by((): Entry[] => {
+		const q = query.trim().toLowerCase();
+		const out: Entry[] = actions.filter((a) => !q || a.label.toLowerCase().includes(q)).map((a) => ({ section: 'Actions', ...a }));
+		if (q)
+			for (const v of [...$views, ...$boards, ...$projects].filter((v: View) => v.name.toLowerCase().includes(q)).slice(0, 5))
+				out.push({ section: 'Views', id: `v:${v.id}`, label: v.name, run: () => onview(v.id) });
+		const seen = new Set<string>();
+		const more = remote.q === query.trim() ? remote.issues : [];
+		for (const i of [...local, ...more]) {
+			if (seen.has(i.key)) continue;
+			seen.add(i.key);
+			out.push({ section: q ? 'Issues' : 'Recent', id: i.key, label: i.summary, issue: i, run: () => onissue(i.key) });
+		}
+		return out;
+	});
+
+	$effect(() => {
+		dialog?.showModal();
+	});
+
+	function pick(e: Entry | undefined) {
+		if (!e) return;
+		onclose();
+		e.run();
+	}
+
+	function keydown(e: KeyboardEvent) {
+		if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || (e.ctrlKey && (e.key === 'n' || e.key === 'p'))) {
+			const by = e.key === 'ArrowDown' || e.key === 'n' ? 1 : -1;
+			active = (active + by + entries.length) % Math.max(1, entries.length);
+			dialog?.querySelector(`[data-entry="${active}"]`)?.scrollIntoView({ block: 'nearest' });
+		} else if (e.key === 'Enter') pick(entries[active]);
+		else return;
+		e.preventDefault();
+	}
+</script>
+
+<!-- a modal <dialog>: Esc and the page's own keys stay out while it is open -->
+<dialog
+	bind:this={dialog}
+	class="m-auto mt-[12vh] max-h-[min(32rem,76vh)] w-[640px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-xl border bg-card p-0 open:flex text-text shadow-2xl backdrop:bg-black/30"
+	onclose={onclose}
+	onclick={(e) => e.target === dialog && dialog?.close()}
+>
+	<label class="flex h-12 shrink-0 items-center gap-2.5 border-b px-4">
+		<Search class="size-4 shrink-0 text-text-faint" />
+		<!-- svelte-ignore a11y_autofocus -->
+		<input class="h-full min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-text-faint" placeholder="Search issues, views, actions…" autofocus bind:value={query} oninput={() => (active = 0)} onkeydown={keydown} />
+	</label>
+	<div class="flex min-h-0 flex-col overflow-y-auto p-1.5" role="listbox">
+		{#each entries as e, n (e.id)}
+			{#if n === 0 || entries[n - 1].section !== e.section}
+				<div class="px-2 pt-2 pb-1 text-[11px] font-medium text-text-faint">{e.section}</div>
+			{/if}
+			<button
+				class="flex h-9 shrink-0 items-center gap-2.5 rounded-md px-2 text-left {n === active ? 'bg-hover' : ''}"
+				role="option"
+				aria-selected={n === active}
+				tabindex="-1"
+				data-entry={n}
+				onpointermove={() => (active = n)}
+				onclick={() => pick(e)}
+			>
+				{#if e.issue}
+					<StatusIcon cat={e.issue.status.cat} name={e.issue.status.name} />
+					<span class="w-20 shrink-0 truncate text-text-muted tabular-nums">{e.issue.key}</span>
+					<JiraIcon url={e.issue.typeIcon} title={e.issue.type} />
+				{/if}
+				<span class="min-w-0 flex-1 truncate">{e.label}</span>
+				{#if e.hint}<kbd class="rounded border px-1.5 font-sans text-[11px] text-text-faint">{e.hint}</kbd>{/if}
+			</button>
+		{:else}
+			<p class="px-2 py-3 text-text-faint">{query.trim().length >= 2 && remote.q !== query.trim() ? 'Searching Jira…' : 'No results'}</p>
+		{/each}
+	</div>
+</dialog>

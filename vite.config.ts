@@ -12,7 +12,18 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			adapter: adapter()
+			adapter: adapter(),
+			// the service worker answers every route offline with the one page it kept as '/': relative paths (../_app)
+			// would point a deeper route's at files that aren't there
+			paths: { relative: false }
 		})
-	]
+	],
+	optimizeDeps: {
+		// pre-bundling breaks the URL of SQLite's WebAssembly file
+		exclude: ['@sqlite.org/sqlite-wasm'],
+		// found at start, not on the first page that imports them: found later, they reload the page mid-test (504)
+		include: ['@nanostores/sql', '@nanostores/sql/wasm']
+	},
+	// db-worker.ts imports SQLite as a module
+	worker: { format: 'es' }
 });

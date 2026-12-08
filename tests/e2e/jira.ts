@@ -1,0 +1,169 @@
+// A Jira Cloud in the test's memory, answering what the app asks through /api/jira/** and /api/login. Writes change it
+// and are kept in `writes`; `refuse` makes the next ones fail the way Jira (or the read-only proxy) does.
+import type { Page, Route } from '@playwright/test';
+
+const ME = { accountId: 'me', displayName: 'Egor Tester' };
+const ANN = { accountId: 'ann', displayName: 'Ann Lee' };
+const STATUS = {
+	open: { id: '1', name: 'Open', statusCategory: { key: 'new' } },
+	dev: { id: '2', name: 'In Development', statusCategory: { key: 'indeterminate' } },
+	done: { id: '3', name: 'Done', statusCategory: { key: 'done' } }
+};
+const PRIORITY = [
+	{ id: '1', name: 'High' },
+	{ id: '2', name: 'Normal' }
+];
+const TEAMS = [
+	{ id: '10', value: 'Lyra' },
+	{ id: '11', value: 'Orion' }
+];
+const doc = (text: string) => ({ type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
+
+const issue = (n: number, summary: string, status: keyof typeof STATUS, assignee: typeof ME | null, extra: Record<string, unknown> = {}) => ({
+	id: String(1000 + n),
+	key: `DEMO-${n}`,
+	fields: {
+		summary,
+		status: STATUS[status],
+		issuetype: { id: '100', name: n % 2 ? 'Task' : 'Bug', hierarchyLevel: 0 },
+		priority: PRIORITY[1],
+		assignee,
+		reporter: ANN,
+		project: { key: 'DEMO', name: 'Demo project' },
+		labels: n === 1 ? ['frontend'] : [],
+		created: '2026-12-01T10:00:00.000+0000',
+		updated: `2026-12-0${n}T10:00:00.000+0000`,
+		description: doc(`Steps to reproduce ${summary}`),
+		comment: { comments: n === 1 ? [{ id: 'c1', author: ANN, body: doc('Looks good to me'), created: '2026-12-02T10:00:00.000+0000' }] : [] },
+		attachment: [],
+		subtasks: [],
+		issuelinks: [],
+		customfield_1: n === 1 ? TEAMS[0] : null,
+		...extra
+	}
+});
+
+const NAMES = { customfield_1: 'Team', summary: 'Summary', status: 'Status' };
+const SCHEMA = { customfield_1: { type: 'option' }, summary: { type: 'string' }, status: { type: 'status' } };
+const EDITMETA = {
+	fields: {
+		summary: { name: 'Summary', schema: { type: 'string' } },
+		assignee: { name: 'Assignee', schema: { type: 'user' } },
+		priority: { name: 'Priority', schema: { type: 'priority' }, allowedValues: PRIORITY },
+		labels: { name: 'Labels', schema: { type: 'array', items: 'string' } },
+		customfield_1: { name: 'Team', schema: { type: 'option' }, allowedValues: TEAMS }
+	}
+};
+
+export type Write = { method: string; path: string; body: any };
+
+export async function fakeJira(page: Page) {
+	const jira = {
+		issues: [
+			issue(1, 'Login button does nothing', 'open', ME),
+			issue(2, 'Export report as CSV', 'open', ME, {
+				attachment: ['before.png', 'after.png'].map((filename, n) => ({ id: `a${n}`, filename, mimeType: 'image/png', size: 2048, created: '2026-12-02T10:00:00.000+0000' }))
+			}),
+			issue(3, 'Dark theme flickers', 'dev', ANN),
+			issue(4, 'Upgrade the build', 'dev', ME),
+			issue(5, 'Old onboarding copy', 'done', ANN)
+		],
+		writes: [] as Write[],
+		/** The answer to the next writes instead of doing them: Jira's own refusal, or the read-only proxy's. */
+		refuse: null as { status: number; body: unknown } | null,
+		/** No Jira: writes fail as the network does. */
+		offline: false
+	};
+	const find = (key: string) => jira.issues.find((i) => i.key === key);
+	const json = (route: Route, data: unknown, status = 200) => route.fulfill({ status, json: data });
+
+	// signs in to the site asked for: demo.atlassian.net has the issues, any other none
+	await page.route('**/api/login', (route) => json(route, { user: { id: ME.accountId, name: ME.displayName }, site: route.request().postDataJSON()?.site || 'https://demo.atlassian.net', kind: 'cloud' }));
+	await page.route('**/api/logout', (route) => json(route, {}));
+
+	await page.route('**/api/jira/**', async (route) => {
+		const req = route.request();
+		const url = new URL(req.url());
+		const [, host, path] = url.pathname.match(/^\/api\/jira\/([^/]+)\/(.*)$/)!;
+		const method = req.method();
+		const body = method === 'GET' ? null : req.postDataJSON();
+		// no Jira at all: reads and writes alike
+		if (jira.offline) return route.abort('internetdisconnected');
+
+		if (/^api\/[23]\/search\/jql$/.test(path)) {
+			if (host !== 'demo.atlassian.net') return json(route, { issues: [], isLast: true });
+			const jql: string = body.jql;
+			const keys = jql.match(/^key in \((.*)\)$/)?.[1].split(',') ?? (jql.match(/^key = (\S+)$/) ? [jql.slice(6)] : null);
+			const text = jql.match(/^text ~ "(.*?)\*?"/)?.[1].toLowerCase();
+			// Search's fields: status in ("A", "B") narrows what the rest found
+			const statuses = jql.match(/status in \(([^)]*)\)/)?.[1].match(/"[^"]*"/g)?.map((s) => s.slice(1, -1));
+			const found = (keys ? jira.issues.filter((i) => keys.includes(i.key)) : text ? jira.issues.filter((i) => i.fields.summary.toLowerCase().includes(text)) : jql.startsWith('parent =') ? [] : jira.issues).filter(
+				(i) => !statuses || statuses.includes(i.fields.status.name)
+			);
+			return json(route, { issues: found, isLast: true });
+		}
+		if (method !== 'GET') {
+			if (jira.refuse) return json(route, jira.refuse.body, jira.refuse.status);
+			jira.writes.push({ method, path, body });
+			const key = path.match(/issue\/([A-Z]+-\d+)/)?.[1];
+			const i = key ? find(key) : undefined;
+			if (i) i.fields.updated = new Date().toISOString();
+			if (path.endsWith('/transitions') && i) i.fields.status = Object.values(STATUS).find((s) => s.id === body.transition.id)!;
+			else if (path.endsWith('/comment') && i) i.fields.comment.comments.push({ id: `c${Date.now()}`, author: ME, body: body.body, created: new Date().toISOString() });
+			else if (method === 'PUT' && i) {
+				const f = body.fields ?? {};
+				if ('summary' in f) i.fields.summary = f.summary;
+				if ('assignee' in f) i.fields.assignee = f.assignee && (f.assignee.accountId === 'ann' ? ANN : ME);
+				if ('priority' in f) i.fields.priority = PRIORITY.find((p) => p.id === f.priority.id)!;
+				if ('labels' in f) i.fields.labels = f.labels;
+				if ('customfield_1' in f) i.fields.customfield_1 = f.customfield_1 && TEAMS.find((t) => t.id === f.customfield_1.id)!;
+			} else if (/^api\/[23]\/issue$/.test(path)) {
+				const n = jira.issues.length + 1;
+				jira.issues.unshift(issue(n, body.fields.summary, 'open', null, { description: body.fields.description ?? null }));
+				return json(route, { id: String(1000 + n), key: `DEMO-${n}` }, 201);
+			}
+			return json(route, {}, 200);
+		}
+
+		const m = path.match(/^api\/[23]\/issue\/([A-Z]+-\d+)(\/editmeta)?$/);
+		if (m) {
+			const i = find(m[1]);
+			if (!i) return json(route, { errorMessages: ['Issue does not exist'] }, 404);
+			if (m[2]) return json(route, EDITMETA);
+			const expand = url.searchParams.get('expand') ?? '';
+			return json(route, {
+				...i,
+				...(expand.includes('names') && { names: NAMES, schema: SCHEMA }),
+				...(expand.includes('transitions') && { transitions: Object.values(STATUS).map((s) => ({ id: s.id, name: s.name, to: s })) }),
+				...(expand.includes('changelog') && {
+					changelog: { histories: [{ id: 'h1', author: ANN, created: '2026-12-01T11:00:00.000+0000', items: [{ field: 'status', fieldId: 'status', fromString: 'Backlog', toString: 'Open' }] }] }
+				})
+			});
+		}
+		if (path === 'api/2/myself') return json(route, ME);
+		if (path === 'api/2/filter/favourite') return json(route, []);
+		if (path === 'agile/1.0/board') return json(route, { values: [] });
+		if (/createmeta\/DEMO\/issuetypes$/.test(path))
+			return json(route, {
+				issueTypes: [
+					{ id: '100', name: 'Task' },
+					{ id: '101', name: 'Bug' }
+				]
+			});
+		if (/createmeta\/DEMO\/issuetypes\/\d+$/.test(path)) return json(route, { fields: [{ fieldId: 'summary', name: 'Summary', required: true, schema: { type: 'string' } }] });
+		if (/user\/search$/.test(path)) return json(route, [ME, ANN].map((u) => ({ ...u, accountType: 'atlassian', active: true })));
+		// anything the fake doesn't know (icons, avatars): not found, and never the network
+		return json(route, { errorMessages: [`The fake Jira has no ${path}`] }, 404);
+	});
+	return jira;
+}
+
+/** Signs in through the login form (the fake answers /api/login) and waits for the first view. */
+export async function signIn(page: Page, site = 'https://demo.atlassian.net') {
+	await page.goto('/login');
+	await page.getByPlaceholder('https://acme.atlassian.net').fill(site);
+	await page.getByPlaceholder('Email').fill('egor@example.com');
+	await page.getByPlaceholder('API token').fill('token');
+	await page.getByRole('button', { name: 'Sign in' }).click();
+	await page.getByRole('heading', { name: 'My issues' }).waitFor();
+}

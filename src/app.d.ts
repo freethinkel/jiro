@@ -5,7 +5,10 @@ declare global {
 		// interface Error {}
 		// interface Locals {}
 		// interface PageData {}
-		// interface PageState {}
+		interface PageState {
+			/** the issue was opened from its view's list, so closing it is Back */
+			fromList?: boolean;
+		}
 		// interface Platform {}
 	}
 }

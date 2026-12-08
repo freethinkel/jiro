@@ -1,0 +1,67 @@
+<script lang="ts">
+	let {
+		width = $bindable(),
+		min,
+		max,
+		initial,
+		edge,
+		label,
+		class: cls = ''
+	}: {
+		width: number;
+		min: number;
+		max: number;
+		/** What a double click puts back. */
+		initial: number;
+		/** The panel's edge the handle sits on: dragging it away from the panel widens it. */
+		edge: 'left' | 'right';
+		label: string;
+		class?: string;
+	} = $props();
+
+	let from = $state<{ x: number; w: number } | null>(null);
+	const clamp = (w: number) => Math.round(Math.min(max, Math.max(min, w)));
+	const set = (w: number) => (width = clamp(w));
+
+	function down(e: PointerEvent) {
+		if (e.button) return;
+		e.preventDefault(); // no text selection while dragging
+		(e.currentTarget as Element).setPointerCapture(e.pointerId);
+		from = { x: e.clientX, w: width };
+	}
+	function move(e: PointerEvent) {
+		if (!from) return;
+		const d = e.clientX - from.x;
+		width = clamp(from.w + (edge === 'right' ? d : -d));
+	}
+	const up = () => (from = null);
+	function key(e: KeyboardEvent) {
+		const by = e.key === 'ArrowRight' ? 16 : e.key === 'ArrowLeft' ? -16 : 0;
+		if (!by) return;
+		e.preventDefault();
+		set(width + (edge === 'right' ? by : -by));
+	}
+</script>
+
+<!-- a strip astride the panel's edge, wider than it looks; the line lights on hover, focus and drag -->
+<!-- a focusable separator is ARIA's window splitter, an interactive widget, which Svelte's a11y rules don't know -->
+<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+<div
+	class="group absolute inset-y-0 z-10 w-2 cursor-col-resize touch-none outline-none {edge === 'right' ? '-right-1' : '-left-1'} {cls}"
+	role="separator"
+	aria-orientation="vertical"
+	aria-label={label}
+	aria-valuenow={width}
+	aria-valuemin={min}
+	aria-valuemax={max}
+	tabindex="0"
+	title="Drag to resize, double-click to reset"
+	onpointerdown={down}
+	onpointermove={move}
+	onpointerup={up}
+	onpointercancel={up}
+	ondblclick={() => set(initial)}
+	onkeydown={key}
+>
+	<div class="mx-auto h-full w-px transition-colors delay-100 group-hover:bg-accent/60 group-focus-visible:bg-accent {from ? 'bg-accent' : ''}"></div>
+</div>

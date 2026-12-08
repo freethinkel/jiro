@@ -1,0 +1,252 @@
+// What lists issues (built-in and custom views, Jira filters, projects, boards) and keeping their lists in sync: the page
+// renders from the cache at once and syncs with Jira behind it.
+import { atom, computed } from 'nanostores';
+import * as db from '#lib/shared/db/db.ts';
+import { and, api, FIELDS, JiraError, normalize, search, stale, status, user, type Issue, type Status, type View } from '#lib/shared/jira/api.ts';
+import { kept } from '#lib/shared/helpers/ui.ts';
+import { fail, me, recover, unreachable } from '#lib/modules/session/model/session.model.ts';
+import { issues } from '#lib/modules/issue/model/issue.model.ts';
+import { flush } from '#lib/modules/issue/model/queue.model.ts';
+
+export const BUILTIN: View[] = [
+	{ id: 'mine', name: 'My issues', jql: 'assignee = currentUser() AND resolution = Unresolved ORDER BY updated DESC' },
+	{ id: 'reported', name: 'Reported by me', jql: 'reporter = currentUser() AND resolution = Unresolved ORDER BY updated DESC' },
+	{
+		id: 'recent',
+		name: 'Recently updated',
+		jql: '(assignee = currentUser() OR reporter = currentUser() OR watcher = currentUser()) AND updated >= -14d ORDER BY updated DESC'
+	}
+];
+
+const projectView = (key: string, name = key, avatar?: string): View => ({
+	id: `p-${key}`,
+	name,
+	avatar,
+	jql: `project = "${key}" AND resolution = Unresolved ORDER BY updated DESC`
+});
+
+/** A view's result as last synced: its issues in Jira's order. */
+export type List = { keys: string[]; at: number };
+
+// a view synced this recently is not asked again on focus or on opening it
+const FRESH = 30_000;
+
+export const lists = atom<Record<string, List>>({});
+export const custom = atom<View[]>([]);
+/** The user's favourite Jira filters, as views. */
+export const filters = atom<View[]>([]);
+/** The Jira boards of the projects the user's issues are in, favourites first. */
+export const boards = atom<View[]>([]);
+/** Ids of the views being synced now. */
+export const syncing = atom<string[]>([]);
+
+// the views kept warm first: built-in, custom and favourite filters
+export const views = computed([custom, filters], (c, f) => [...BUILTIN, ...c, ...f]);
+export const projects = computed(issues, (all) => {
+	const seen = new Map<string, Issue['project']>();
+	for (const i of Object.values(all)) seen.set(i.project.key, i.project);
+	return [...seen.values()].map((p) => projectView(p.key, p.name, p.avatar)).sort((a, b) => a.name.localeCompare(b.name));
+});
+
+/** Search: the text or JQL last searched for, kept in this browser. */
+export const searched = kept('search', '');
+
+// JQL reads as JQL by its operators; anything else is Jira's text search, as a prefix (the palette's way)
+const JQL = /[=~<>]|\border\s+by\b|\bis\s+(not\s+)?empty\b|\bin\s*\(/i;
+
+/** Search's fields, Jira's basic search: values of each, any of them; all fields. Assignee: an id, `me` or `none`. */
+export type Criteria = Partial<Record<'project' | 'issuetype' | 'status' | 'assignee' | 'labels', string[]>>;
+export const criteria = kept<Criteria>('criteria', {});
+
+const quote = (s: string) => `"${s.replace(/["\\]/g, '\\$&')}"`;
+const value = (field: string, v: string) => (field === 'assignee' && v === 'me' ? 'currentUser()' : field === 'assignee' && v === 'none' ? 'EMPTY' : quote(v));
+
+/**
+ * The Search view of `q` and the fields: words are Jira's text search, as a prefix (the palette's way); JQL goes as it
+ * is, the fields joined to it with AND, before its ORDER BY. Nothing typed or chosen: no JQL, nothing to sync.
+ */
+export function searchView(q: string, c: Criteria = {}): View {
+	const t = q.trim();
+	const typed = JQL.test(t);
+	const [w, order] = typed ? t.split(/\border\s+by\b/i) : [t && `text ~ ${quote(`${t}*`)}`];
+	const fields = Object.entries(c)
+		.filter(([, v]) => v?.length)
+		.map(([f, v]) => `${f} in (${v!.map((x) => value(f, x)).join(', ')})`);
+	const where = w?.trim();
+	// typed JQL in brackets: its ORs stay its own
+	const jql = [where && typed && fields.length ? `(${where})` : where, ...fields].filter(Boolean).join(' AND ');
+	return { id: 'search', name: 'Search', jql: jql && `${jql} ORDER BY ${order?.trim() || 'updated DESC'}` };
+}
+
+/** Searches again: the last search's list goes, so a refused JQL shows Jira's error, not the old results. */
+export function searchFor(q = searched.get(), c = criteria.get()) {
+	searched.set(q);
+	criteria.set(c);
+	const { search: _, ...rest } = lists.get();
+	lists.set(rest);
+	return sync(searchView(q, c), true);
+}
+
+/** What Search's fields offer: the site's projects, types and statuses, fetched once per page load. */
+export type Catalog = { projects: Issue['project'][]; types: string[]; statuses: Status[] };
+export const catalog = atom<Catalog | null>(null);
+let cataloging: Promise<void> | undefined;
+
+// ponytail: in memory, asked again on each page load; keep it in SQLite if Search should offer them offline (the cached
+// issues' values are offered meanwhile)
+export const loadCatalog = () =>
+	(cataloging ??= Promise.all([api<any[]>('GET', 'api/2/project'), api<any[]>('GET', 'api/2/issuetype'), api<any[]>('GET', 'api/2/status')])
+		.then(([p, t, s]) =>
+			catalog.set({
+				projects: p.map((x) => ({ key: x.key, name: x.name, avatar: x.avatarUrls?.['32x32'] })),
+				types: [...new Set(t.map((x) => x.name as string))],
+				statuses: [...new Map(s.map((x) => [x.name, status(x)])).values()]
+			})
+		)
+		.catch((e) => {
+			cataloging = undefined;
+			console.warn('Search’s fields have only the cached values:', e);
+		}));
+
+/** The view with that id among `lists` (a component passes `$views`, `$projects`, `$boards` to follow them). */
+export const viewFor = (id: string, ...lists: Array<readonly View[]>): View =>
+	(lists.length ? lists : [views.get(), projects.get(), boards.get()]).flat().find((v) => v.id === id) ??
+	(id === 'search' ? searchView(searched.get(), criteria.get()) : id.startsWith('p-') ? projectView(id.slice(2)) : BUILTIN[0]);
+
+/** The issues of a view, in its order. */
+export const listed = (all: Record<string, Issue>, l: Record<string, List>, id: string): Issue[] => (l[id]?.keys ?? []).map((k) => all[k]).filter(Boolean);
+
+export function saveViews(v: View[]) {
+	custom.set(v);
+	db.set('views', v);
+}
+
+const inflight = new Map<string, Promise<void>>();
+
+/**
+ * Syncs a view unless it was synced in the last `fresh` ms (`force`: anyway); one sync per view at a time. `quiet`: a
+ * view synced in the background, whose refusal (a board whose filter the user can't see) is no error of the page's.
+ */
+export function sync(view: View, force = false, fresh = FRESH, quiet = false): Promise<void> {
+	const at = lists.get()[view.id]?.at ?? 0;
+	// an empty Search has nothing to ask (a board's JQL comes with its configuration)
+	if (!me.get() || (!view.jql && !view.board) || (!force && Date.now() - at < fresh)) return Promise.resolve();
+	let p = inflight.get(view.id);
+	if (!p) {
+		p = run(view, quiet).finally(() => inflight.delete(view.id));
+		inflight.set(view.id, p);
+	}
+	return p;
+}
+
+/**
+ * Asks Jira for the view's keys and update times only, then fetches in full just the issues that changed since the
+ * cache got them: a quiet sync is one small request.
+ */
+async function run(view: View, quiet: boolean) {
+	const kind = me.get()!.kind;
+	syncing.set([...syncing.get(), view.id]);
+	try {
+		// the user's own changes first: what the sync fetches then has them
+		await flush();
+		// a board's filter and columns change in Jira now and then: read again hourly
+		if (view.board && (!view.jql || Date.now() - (view.board.resolved ?? 0) > 3600_000)) view = await resolveBoard(view);
+		// ponytail: a view stops at 1000 issues; page it in when a view needs more
+		const light = await search(kind, view.jql, ['updated'], 1000);
+		const keys = stale(issues.get(), light.map((r) => ({ key: r.key, updated: r.fields.updated })));
+		const fresh: Record<string, Issue> = {};
+		for (let i = 0; i < keys.length; i += 100) {
+			for (const r of await search(kind, `key in (${keys.slice(i, i + 100).join(',')})`, FIELDS)) {
+				// comments and transitions stay from the last time it was opened, until it is opened again
+				fresh[r.key] = { ...issues.get()[r.key], ...normalize(r) };
+			}
+		}
+		const list = { keys: light.map((r) => r.key), at: Date.now() };
+		issues.set({ ...issues.get(), ...fresh });
+		lists.set({ ...lists.get(), [view.id]: list });
+		recover();
+		if (keys.length) db.putIssues(Object.values(fresh));
+		db.putList(view.id, list);
+	} catch (e) {
+		if (quiet && !unreachable(e)) console.warn(`${view.name} wasn't synced:`, e);
+		else fail(e);
+	} finally {
+		syncing.set(syncing.get().filter((id) => id !== view.id));
+	}
+}
+
+// every board's issues are kept too, synced less often: there can be hundreds
+// ponytail: a board is one small search per 10 min plus its configuration hourly; spread them out if Jira rate-limits
+const BOARD_FRESH = 600_000;
+let warming: Promise<void> | undefined;
+
+/**
+ * Syncs every view one after another, so switching to one shows it current; then looks for filters and boards, and
+ * syncs the boards. One run at a time.
+ */
+export const warm = (): Promise<void> => (warming ??= warmAll().finally(() => (warming = undefined)));
+
+async function warmAll() {
+	for (const v of views.get()) await sync(v);
+	await discover();
+	for (const b of boards.get()) if (me.get()) await sync(b, false, BOARD_FRESH, true);
+}
+
+let discovered = 0;
+
+/**
+ * The user's favourite filters, and the boards of the projects their issues are in (favourites first). Once an hour:
+ * they rarely change. A board keeps the JQL and columns it already resolved.
+ * ponytail: boards come per project (50 each), not Jira's whole board list, which can be thousands in an org
+ */
+async function discover() {
+	if (!me.get() || Date.now() - discovered < 3600_000) return;
+	discovered = Date.now();
+	try {
+		// who the user is, again: a new name or avatar since signing in
+		const m = me.get();
+		const u = user(await api('GET', 'api/2/myself'));
+		if (m && u) {
+			me.set({ ...m, user: u });
+			db.set('me', me.get());
+		}
+		const fav: any[] = await api('GET', 'api/2/filter/favourite');
+		filters.set(fav.map((f) => ({ id: `f-${f.id}`, name: f.name, jql: f.jql })));
+		db.set('filters', filters.get());
+
+		const known = new Map(boards.get().map((b) => [b.id, b]));
+		const found = new Map<string, View>();
+		for (const p of projects.get().slice(0, 10)) {
+			const r = await api('GET', `agile/1.0/board?projectKeyOrId=${encodeURIComponent(p.id.slice(2))}&maxResults=50`);
+			for (const b of r.values) {
+				const id = `b-${b.id}`;
+				const old = known.get(id);
+				found.set(id, { id, name: b.name, jql: old?.jql ?? '', avatar: b.location?.avatarURI, board: { id: b.id, type: b.type, favourite: b.favourite, columns: old?.board?.columns, resolved: old?.board?.resolved } });
+			}
+		}
+		boards.set([...found.values()].sort((a, b) => Number(!!b.board!.favourite) - Number(!!a.board!.favourite) || a.name.localeCompare(b.name)));
+		db.set('boards', boards.get());
+	} catch (e) {
+		// background work: no answer or a lost session is the page's to show; Jira refusing a project's boards is not
+		// (Server/DC without Jira Software has no agile API at all: 404)
+		if (unreachable(e) || (e instanceof JiraError && e.status === 401)) fail(e);
+		else if (!(e instanceof JiraError && e.status === 404)) console.warn('Filters and boards were not found:', e);
+	}
+}
+
+/**
+ * A board's JQL and columns from its configuration: its filter's JQL, narrowed by a Kanban board's sub-query, or to the
+ * open sprints on a Scrum board (what its board page shows).
+ */
+async function resolveBoard(view: View): Promise<View> {
+	const c = await api('GET', `agile/1.0/board/${view.board!.id}/configuration`);
+	const f = await api('GET', `api/2/filter/${c.filter.id}`);
+	let jql: string = f.jql;
+	if (c.subQuery?.query) jql = and(jql, c.subQuery.query);
+	if (view.board!.type === 'scrum') jql = and(jql, 'sprint in openSprints()');
+	const columns = c.columnConfig.columns.filter((col: any) => col.statuses.length).map((col: any) => ({ name: col.name, statuses: col.statuses.map((s: any) => String(s.id)) }));
+	const resolved = { ...view, jql, board: { ...view.board!, columns, resolved: Date.now() } };
+	boards.set(boards.get().map((b) => (b.id === view.id ? resolved : b)));
+	db.set('boards', boards.get());
+	return resolved;
+}
