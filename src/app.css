@@ -143,14 +143,16 @@
 		stroke-width: 1.75;
 	}
 }
-/* a phone's button gives under the finger and springs back. Not a full-width row: a whole row shrinking reads as the
-   page jumping. In base, so a button's own transition-* utility still wins */
+/* a button gives under the finger or the mouse and springs back, a phone's a little more. Not a row (full-width, an
+   option, a menu item): a whole row shrinking reads as the page jumping. In base, so a button's own transition-*
+   utility still wins */
 @layer base {
-	@media (max-width: 767px) {
-		button:not(:disabled, .w-full) {
-			transition: scale var(--spring-transition);
-			-webkit-tap-highlight-color: transparent;
-			&:active {
+	button:not(:disabled, .w-full, [role='option'], [role='menuitem']) {
+		transition: scale var(--spring-transition);
+		-webkit-tap-highlight-color: transparent;
+		&:active {
+			scale: 0.95;
+			@media (max-width: 767px) {
 				scale: 0.92;
 			}
 		}
