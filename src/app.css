@@ -202,6 +202,8 @@
 	--color-hover: var(--hover);
 	--color-selected: var(--selected);
 	--color-border: var(--border);
+	/* what floats over the page (popups, pickers, the bulk bar): Tailwind's own is lost on a near-white page */
+	--shadow-xl: 0 0.75rem 2.5rem -0.25rem rgb(0 0 0 / 0.2), 0 0.25rem 0.75rem rgb(0 0 0 / 0.08);
 	--font-sans: system-ui, sans-serif;
 	--font-mono: 'Ioskeley Mono', ui-monospace, monospace;
 	/* the system font (SF) is denser than Inter at the same number: a step lighter than Linear's 510/590/680 */
