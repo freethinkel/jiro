@@ -24,7 +24,7 @@
 		{ id: 'search', label: 'Search', icon: Search }
 	];
 	const pick = (i: number) => (i ? onpick(TABS[i].id) : openInbox());
-	const tab = 'relative grid h-control flex-1 place-items-center rounded-full';
+	const tab = 'relative grid h-full flex-1 place-items-center rounded-full';
 
 	// The thumb, as fmc's dock: a lit copy of the row (.lit) clipped to one cell, the clip sliding on the spring. A finger
 	// drags it along the bar. Inbox is a sheet, not a page: dropped there, the thumb springs back
@@ -69,7 +69,7 @@
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
 		bind:this={bar}
-		class="glass relative flex h-[calc(var(--h-control)+0.5rem)] flex-1 touch-pan-y items-center rounded-full p-1 select-none"
+		class="glass relative flex h-[calc(var(--h-control)+1rem)] flex-1 touch-pan-y items-center rounded-full p-1 select-none"
 		class:dragging={dragAt !== null}
 		style:--n={TABS.length}
 		style:--i={Math.max(thumbAt, 0)}
@@ -89,7 +89,7 @@
 			{#each TABS as t (t.id)}<span class="{tab} pointer-events-none"><t.icon class="size-icon" /></span>{/each}
 		</div>
 	</div>
-	<button class="glass grid size-[calc(var(--h-control)+0.5rem)] shrink-0 place-items-center rounded-full text-text" aria-label="New issue" onclick={onnew}><SquarePen class="size-icon" /></button>
+	<button class="glass grid size-[calc(var(--h-control)+1rem)] shrink-0 place-items-center rounded-full text-text" aria-label="New issue" onclick={onnew}><SquarePen class="size-icon" /></button>
 </nav>
 
 <Sheet open={inbox} onclose={() => (inbox = false)}>

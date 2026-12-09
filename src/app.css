@@ -118,7 +118,7 @@
 	/* what the phone's floating tab bar takes of a list's end */
 	--tab-bar: 0px;
 	@media (max-width: 767px) {
-		--tab-bar: 3.75rem;
+		--tab-bar: 4.25rem;
 		--fs-ui: 0.9375rem;
 		--fs-small: 0.8125rem;
 		--fs-tiny: 0.75rem;
