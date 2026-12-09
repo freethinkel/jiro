@@ -1,5 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { cubicOut } from 'svelte/easing';
+	import { scale } from 'svelte/transition';
 	import type { Box } from '#lib/shared/helpers/ui.ts';
 
 	// A popup at a box on screen (an element's, the caret's, the pointer's), placed by CSS anchor positioning: the box is
@@ -16,9 +18,13 @@
 
 	const id = $props.id();
 	const name = `--${id}`;
+	// opens growing out of a little smaller; global, as the popup comes with whatever {#if} holds it. No out: a closing
+	// popup kept in the page a moment would keep the focus and the keys meant for the page
+	const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+	const grow = { start: 0.94, duration: still ? 0 : 160, easing: cubicOut };
 </script>
 
 <span class="pointer-events-none fixed" style:left="{anchor.left}px" style:top="{anchor.top}px" style:width="{anchor.right - anchor.left}px" style:height="{anchor.bottom - anchor.top}px" style:anchor-name={name}></span>
-<div bind:this={el} class="{tip ? 'anchored-tip' : 'anchored'} {cls}" style:position-anchor={name} {...rest}>
+<div bind:this={el} class="{tip ? 'anchored-tip' : 'anchored'} {cls}" style:position-anchor={name} in:scale|global={grow} {...rest}>
 	{@render children()}
 </div>
