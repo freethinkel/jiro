@@ -668,9 +668,10 @@
 						{@const h = e.change}
 						<!-- a change is a quiet line between comments -->
 						{#each h.items.filter((i) => !quiet(i.id, meta)) as i, n (n)}
-							<p class="flex min-w-0 items-center gap-2 text-small text-text-faint" title={new Date(h.created).toLocaleString()}>
-								<Avatar user={h.author} class="size-4 text-[0.4375rem]" />
-								<span class="min-w-0 truncate">
+							<p class="flex min-w-0 items-start gap-2 text-small text-text-faint" title={new Date(h.created).toLocaleString()}>
+								<Avatar user={h.author} class="mt-[0.15em] size-4 shrink-0 text-[0.4375rem]" />
+								<!-- wraps instead of cutting off: on a phone the cut was the new value -->
+								<span class="min-w-0 break-words">
 									<span class="text-text-muted">{h.author?.name ?? 'Someone'}</span>
 									{#if i.added || i.removed}
 										{#if i.added?.length}added {i.field} <span class="text-text-muted">{i.added.join(', ')}</span>{/if}{#if i.added?.length && i.removed?.length}, {/if}{#if i.removed?.length}removed {i.added?.length ? '' : `${i.field} `}<span class="line-through">{i.removed.join(', ')}</span>{/if}
