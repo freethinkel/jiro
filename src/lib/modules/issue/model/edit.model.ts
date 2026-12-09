@@ -2,7 +2,8 @@
 import { api, attachment, rest, type Attachment, type Comment, type Issue, type Rich, type Transition, type User } from '#lib/shared/jira/api.ts';
 import { change, type Change, type Opt } from '#lib/shared/jira/fields.ts';
 import { me } from '#lib/modules/session/model/session.model.ts';
-import { editableOf, issues, open, path, put, type Editable } from './issue.model.ts';
+import { editable, editableOf, issues, open, path, put, type Editable } from './issue.model.ts';
+import type { Group, Grouping } from './grouping.ts';
 import { send } from './queue.model.ts';
 
 /** Shows `local` on the issue at once and PUTs `body`; Jira's refusal puts the issue back and throws. */
@@ -43,6 +44,28 @@ export async function moveTo(key: string, statuses: string[]) {
 	const t = (await transitionsOf(key)).find((t) => statuses.includes(t.to.id));
 	if (!t) throw new Error(`${key} can’t go from ${i.status.name} to that column`);
 	await transition(key, t);
+}
+
+/**
+ * A list's drag to another group: the issue takes the group's value of what the list is grouped by. A status category
+ * goes by the first transition into it; a priority or type, by the choices of the issue's edit screen.
+ */
+export async function moveToGroup(key: string, by: Grouping, g: Group) {
+	const i = issues.get()[key];
+	if (!i || g.issues.some((x) => x.key === key)) return;
+	if (by === 'status') return moveTo(key, [g.id]);
+	if (by === 'cat') {
+		const t = (await transitionsOf(key)).find((t) => t.to.cat === g.cat);
+		if (!t) throw new Error(`${key} can’t go from ${i.status.name} to ${g.label}`);
+		return transition(key, t);
+	}
+	if (by === 'assignee') return assign(key, g.id === '-' ? null : g.issues[0].assignee);
+	if (by === 'priority' || by === 'type') {
+		const field = by === 'priority' ? 'priority' : 'issuetype';
+		const opt = (await editable(i))[field]?.options?.find((o) => o.name === g.id);
+		if (!opt) throw new Error(`${key} can’t be made ${g.label} here`);
+		return by === 'priority' ? prioritize(key, opt) : retype(key, opt);
+	}
 }
 
 export async function rename(key: string, summary: string) {

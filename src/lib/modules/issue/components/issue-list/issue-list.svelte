@@ -15,8 +15,21 @@
 		unread,
 		selected,
 		onselect,
-		onstatus
-	}: { groups: Group[]; /** Updated since last looked at: a dot. */ unread: (i: Issue) => boolean; /** The properties a row shows (Display). */ show: string[]; selected: string | null; onselect: (key: string) => void; onstatus: (el: Element, issue: Issue) => void } = $props();
+		onstatus,
+		onmove
+	}: { groups: Group[]; /** Updated since last looked at: a dot. */ unread: (i: Issue) => boolean; /** The properties a row shows (Display). */ show: string[]; selected: string | null; onselect: (key: string) => void; onstatus: (el: Element, issue: Issue) => void; /** A row dropped on another group; none: rows stay put. */ onmove?: (key: string, g: Group) => void } = $props();
+
+	// the row being dragged to another group, and the group under it. ponytail: HTML drag and drop, as the board: a long
+	// press on iOS; a pointer-driven drag if a phone needs it to feel native
+	let drag = $state<string | null>(null);
+	let over = $state<string | null>(null);
+	const home = (g: Group) => g.issues.some((i) => i.key === drag);
+	function drop(e: DragEvent, g: Group) {
+		e.preventDefault();
+		const key = drag;
+		drag = over = null;
+		if (key) onmove?.(key, g);
+	}
 
 	let collapsed = $state<Record<string, boolean>>({ done: true });
 	const has = (p: string) => show.includes(p);
@@ -42,20 +55,30 @@
 	<div class="flex flex-1 flex-col overflow-y-auto px-1.5 pb-[calc(0.75rem+var(--page-bottom)+var(--tab-bar))]">
 		{#each groups as g (g.id)}
 			<!-- overflow-clip, not hidden: the heading stays sticky against the scroller -->
-			<section class="shrink-0 overflow-clip">
+			<!-- a drop target for a row from another group; the rows are the controls -->
+			<!-- svelte-ignore a11y_no_static_element_interactions -->
+			<section
+				class="shrink-0 overflow-clip rounded-md transition-colors {over === g.id ? 'bg-accent-tint' : ''}"
+				ondragover={(e) => drag && !home(g) && (e.preventDefault(), (over = g.id))}
+				ondragleave={(e) => !(e.currentTarget as Element).contains(e.relatedTarget as Node) && (over = null)}
+				ondrop={(e) => drop(e, g)}
+			>
 				<!-- the band is opaque (hover over surface), so rows scroll under it unseen -->
 				<!-- the chevron always shows, open or folded: a touch screen has no hover to reveal it -->
-				<button class="group sticky top-0 z-[1] mt-1.5 flex h-9 max-md:mt-3 max-md:px-3.5 max-md:text-small max-md:font-semibold w-full items-center gap-2 rounded-md bg-[color-mix(in_srgb,var(--hover)_80%,var(--surface))] pl-2.5 text-left text-text max-md:bg-surface max-md:text-text-muted" aria-expanded={!collapsed[g.id]} onclick={() => (collapsed[g.id] = !collapsed[g.id])}>
+				<button class="group sticky top-0 z-[1] mt-1.5 flex h-9 max-md:mt-3 max-md:px-3.5 max-md:text-small w-full items-center gap-2 rounded-md bg-[color-mix(in_srgb,var(--hover)_80%,var(--surface))] pl-2.5 text-left text-text max-md:bg-surface max-md:text-text-muted" aria-expanded={!collapsed[g.id]} onclick={() => (collapsed[g.id] = !collapsed[g.id])}>
 					<ChevronRight class="size-3.5 text-text-faint transition max-md:order-last {collapsed[g.id] ? '' : 'rotate-90'}" />
 					{#if g.cat}<StatusIcon cat={g.cat} />{:else if g.issues[0]?.assignee && g.id === g.issues[0].assignee.id}<Avatar user={g.issues[0].assignee} />{/if}
-					<span class="font-medium">{g.label}</span>
+					<span class="font-medium max-md:font-semibold">{g.label}</span>
 					<span class="text-text-faint tabular-nums">{g.issues.length}</span>
 				</button>
 				{#if !collapsed[g.id]}
 					{#each g.issues as i (i.key)}
 						<button
-							class="flex h-9 w-full items-center gap-3 rounded-md pr-3 pl-4 max-md:px-3.5 [contain-intrinsic-size:auto_2.25rem] [content-visibility:auto] text-left max-md:h-12 {selected === i.key ? 'bg-accent-tint' : 'mouse-hover:bg-hover'}"
+							class="flex h-9 w-full items-center gap-3 rounded-md pr-3 pl-4 max-md:px-3.5 [contain-intrinsic-size:auto_2.25rem] [content-visibility:auto] text-left max-md:h-12 {selected === i.key ? 'bg-accent-tint' : 'mouse-hover:bg-hover'} {drag === i.key ? 'opacity-40' : ''}"
 							data-key={i.key}
+							draggable={!!onmove}
+							ondragstart={(e) => (e.dataTransfer!.setData('text/plain', `${i.key} ${i.summary}`), requestAnimationFrame(() => (drag = i.key)))}
+							ondragend={() => (drag = over = null)}
 							onclick={(e) => click(e, i)}
 						>
 							{#if has('priority')}<span class="grid w-4 shrink-0 place-items-center">{#if i.priority}<JiraIcon url={i.priorityIcon} title={i.priority} />{/if}</span>{/if}

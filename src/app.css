@@ -183,9 +183,10 @@
 	--color-border: var(--border);
 	--font-sans: system-ui, sans-serif;
 	--font-mono: 'Ioskeley Mono', ui-monospace, monospace;
-	--font-weight-medium: 510;
-	--font-weight-semibold: 590;
-	--font-weight-bold: 680;
+	/* the system font (SF) is denser than Inter at the same number: a step lighter than Linear's 510/590/680 */
+	--font-weight-medium: 470;
+	--font-weight-semibold: 550;
+	--font-weight-bold: 620;
 }
 
 @layer base {

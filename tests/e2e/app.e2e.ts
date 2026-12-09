@@ -656,3 +656,18 @@ test('New issue from the sidebar', async ({ page }) => {
 	await page.locator('nav').getByRole('button', { name: 'New issue' }).click();
 	await expect(page.getByRole('dialog', { name: 'New issue' })).toBeVisible();
 });
+
+test('a row dragged to another group of the list takes its status, or its assignee', async ({ page }) => {
+	await fakeJira(page);
+	await signIn(page);
+	const group = (name: RegExp) => page.locator('main section').filter({ has: page.getByRole('button', { name }) });
+	await row(page, 'DEMO-1').dragTo(group(/^In progress/));
+	await expect(group(/^In progress/).locator('[data-key="DEMO-1"]')).toBeVisible();
+	await expect(page.getByRole('button', { name: /In progress 3/ })).toBeVisible();
+
+	await page.getByRole('button', { name: 'Display' }).click();
+	await page.getByLabel('Grouping').selectOption('assignee');
+	await page.keyboard.press('Escape');
+	await row(page, 'DEMO-3').dragTo(group(/Egor Tester/));
+	await expect(group(/Egor Tester/).locator('[data-key="DEMO-3"]')).toBeVisible();
+});

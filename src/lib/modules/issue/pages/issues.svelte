@@ -33,7 +33,7 @@
 	import { columns, group } from '#lib/modules/issue/model/grouping.ts';
 	import { people, UNASSIGNED } from '#lib/shared/helpers/people.ts';
 	import type { Issue, Transition } from '#lib/shared/jira/api.ts';
-	import { flush, issues, look, moveTo, notice as told, open, queue, seen, transition, unread } from '#lib/modules/issue/model/index.ts';
+	import { flush, issues, look, moveTo, moveToGroup, notice as told, open, queue, seen, transition, unread } from '#lib/modules/issue/model/index.ts';
 	import type { Column } from '#lib/modules/issue/model/index.ts';
 	import { boards, BUILTIN, chosenFacets, chosenPeople, choose, custom, displays, listed, lists, matches, oldModes, projects, saveViews, criteria, searched, searchFor, searchView, setDisplay, setFacets, shownProps, sync, syncing, viewFor, views, warm } from '#lib/modules/views/model/index.ts';
 	import { error, me } from '#lib/modules/session/model/index.ts';
@@ -457,7 +457,7 @@
 					{:else if mode === 'board'}
 						<IssueBoard issues={shown} {show} unread={(i) => unread($seen, i)} config={view.board?.columns} selected={peek ?? cursor} onselect={openIssue} oncreate={(c) => (creating = c)} onerror={report} />
 					{:else}
-						<IssueList {groups} {show} unread={(i) => unread($seen, i)} selected={peek ?? cursor} onselect={openIssue} onstatus={pickStatus} />
+						<IssueList {groups} {show} unread={(i) => unread($seen, i)} selected={peek ?? cursor} onselect={openIssue} onstatus={pickStatus} onmove={display.group === 'none' ? undefined : (k, g) => moveToGroup(k, display.group ?? 'cat', g).catch(report)} />
 					{/if}
 				{/if}
 			</main>
