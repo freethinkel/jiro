@@ -38,7 +38,7 @@
 	import { dur, rest, secs, type Attachment, type Change, type Comment, type Issue, type Item, type LinkType, type Ref, type Rich, type User } from '#lib/shared/jira/api.ts';
 	import { assign, attach, comment, deleteComment, describe, editComment, editable, estimate, fieldMeta, findIssues, findPeople, findSprints, people, searchPeople, findTeams, issues, link, linkTypes, logWork, metaKey, mrs, mrUrl, prioritize, rename, retype, setField, setLabels, unlink, watch, type Editable } from '#lib/modules/issue/model/index.ts';
 	import { me } from '#lib/modules/session/model/index.ts';
-	import { ago, color, day, type Box } from '#lib/shared/helpers/ui.ts';
+	import { ago, color, day, rem, type Box } from '#lib/shared/helpers/ui.ts';
 	import { ImageViewer } from '#lib/modules/issue/components/image-viewer/index.ts';
 	import { Picker } from '#lib/shared/components/picker/index.ts';
 	import { Avatar } from '#lib/shared/components/avatar/index.ts';
@@ -166,6 +166,10 @@
 	// ponytail: only my own comments; Jira lets admins edit anyone's, ask Jira's permissions if that's wanted
 	const mine = (c: Comment) => !c.pending && !!c.author && c.author.id === $me?.user.id;
 	let editing = $state<{ id: string; doc?: Pm; draft: string } | null>(null);
+	// a long comment folds to its first 12rem, a short one (under 16rem) never: unfolding it would save little scrolling
+	const heights = $state<Record<string, number>>({});
+	const unfolded = $state<Record<string, boolean>>({});
+	const long = (id: string) => (heights[id] ?? 0) > 16 * rem();
 	function saveEdit() {
 		if (!editing) return;
 		const body: Rich = rich ? (editing.doc ? toAdf(editing.doc) : null) : editing.draft.trim();
@@ -657,11 +661,16 @@
 										<button class="h-control rounded-md bg-accent px-3 text-on-accent hover:opacity-90">Save</button>
 									</div>
 								</form>
-							{:else if typeof c.body === 'string' || !c.body}
-								<div class="tiptap">{@html wiki(text(c.body))}</div>
 							{:else}
-								<!-- generateHTML escapes text, and adf.ts keeps only http(s) and mailto links -->
-								<div class="tiptap">{@html html(c.body, issue.attachments)}</div>
+								<div class="overflow-hidden {long(c.id) && !unfolded[c.id] ? 'max-h-48 mask-b-from-50%' : ''}">
+									{#if typeof c.body === 'string' || !c.body}
+										<div class="tiptap" bind:clientHeight={heights[c.id]}>{@html wiki(text(c.body))}</div>
+									{:else}
+										<!-- generateHTML escapes text, and adf.ts keeps only http(s) and mailto links -->
+										<div class="tiptap" bind:clientHeight={heights[c.id]}>{@html html(c.body, issue.attachments)}</div>
+									{/if}
+								</div>
+								{#if long(c.id)}<button class="self-start text-small text-text-muted hover:text-text" onclick={() => (unfolded[c.id] = !unfolded[c.id])}>{unfolded[c.id] ? 'Show less' : 'Show more'}</button>{/if}
 							{/if}
 						</article>
 					{:else if e.change}

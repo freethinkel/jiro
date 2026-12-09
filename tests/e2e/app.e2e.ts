@@ -216,6 +216,21 @@ test('a comment shows at once and reaches Jira as ADF', async ({ page }) => {
 	});
 });
 
+test('a long comment folds; Show more unfolds it, a short one has no button', async ({ page }) => {
+	const jira = await fakeJira(page);
+	const long = Array.from({ length: 30 }, (_, n) => ({ type: 'paragraph', content: [{ type: 'text', text: `Line ${n + 1}` }] }));
+	jira.issues.find((i) => i.key === 'DEMO-1')!.fields.comment.comments.push({ id: 'c2', author: { accountId: 'ann', displayName: 'Ann Lee' }, body: { type: 'doc', version: 1, content: long } as never, created: '2026-12-01T10:00:00.000+0000' });
+	await signIn(page);
+	await row(page, 'DEMO-1').click();
+	const article = detail(page).locator('article', { hasText: 'Line 30' });
+	await expect(detail(page).locator('article', { hasText: 'Looks good to me' }).getByRole('button', { name: 'Show more' })).toHaveCount(0);
+	const fold = article.locator('.tiptap').locator('..');
+	expect((await fold.boundingBox())!.height).toBeLessThan(250);
+	await article.getByRole('button', { name: 'Show more' }).click();
+	expect((await fold.boundingBox())!.height).toBeGreaterThan(400);
+	await expect(article.getByRole('button', { name: 'Show less' })).toBeVisible();
+});
+
 test('my comment edits in place and deletes', async ({ page }) => {
 	const jira = await fakeJira(page);
 	await signIn(page);
