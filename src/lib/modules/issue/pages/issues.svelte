@@ -15,6 +15,7 @@
 	import Search from '@lucide/svelte/icons/search';
 	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
 	import X from '@lucide/svelte/icons/x';
+	import { Spring } from 'svelte/motion';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { Avatar } from '#lib/shared/components/avatar/index.ts';
@@ -95,6 +96,9 @@
 	let narrow = $state(media.matches);
 	media.addEventListener('change', (e) => (narrow = e.matches));
 	let drawer = $state(false);
+	// the phone's sidebar on a spring: 0 shut, 1 open, a touch past 1 as it lands. It stays in the page while it slides shut
+	const slid = new Spring(0, { stiffness: 0.12, damping: 0.6 });
+	$effect(() => void slid.set(drawer ? 1 : 0, { instant: matchMedia('(prefers-reduced-motion: reduce)').matches }));
 
 	// the list keeps at least 360 px beside a quick look
 	let vw = $state(innerWidth);
@@ -367,10 +371,10 @@
 
 {#if $ready && $me}
 	<div class="flex h-full safe-top {narrow ? 'bg-surface' : 'bg-sidebar'}">
-		{#if !narrow || drawer}
-			<!-- narrow screens: the sidebar slides over the page -->
-			{#if narrow}<button class="absolute inset-0 z-20 bg-black/40" aria-label="Close menu" onclick={() => (drawer = false)}></button>{/if}
-			<div class="shrink-0 {narrow ? 'absolute inset-y-0 left-0 z-30 w-[min(18rem,85vw)] bg-sidebar shadow-2xl safe-top' : 'relative'}" style:width={narrow ? undefined : `${$sideWidth}rem`}>
+		{#if !narrow || drawer || slid.current > 0.001}
+			<!-- narrow screens: the sidebar slides over the page; a strip of its colour to the left covers the overshoot -->
+			{#if narrow}<button class="absolute inset-0 z-20 w-full bg-black/40" style:opacity={Math.min(1, slid.current)} aria-label="Close menu" onclick={() => (drawer = false)}></button>{/if}
+			<div class="shrink-0 {narrow ? 'absolute inset-y-0 left-0 z-30 w-[min(18rem,85vw)] bg-sidebar shadow-[-3rem_0_0_var(--sidebar),0_1.5rem_3rem_-0.75rem_rgb(0_0_0/0.25)] safe-top' : 'relative'}" style:width={narrow ? undefined : `${$sideWidth}rem`} style:translate={narrow ? `${(slid.current - 1) * 100}% 0` : undefined}>
 				<Sidebar current={view.id} onpick={(id) => ((drawer = false), (peek = null), go(id, null))} onissue={(k) => ((drawer = false), openIssue(k))} onsearch={() => ((drawer = false), (palette = true))} onnew={() => ((drawer = false), (creating = true))} onsignout={signOut} />
 				{#if !narrow}<Resizer bind:width={$sideWidth} min={11.25} max={25} initial={SIDEBAR} edge="right" label="Resize sidebar" />{/if}
 			</div>

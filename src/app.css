@@ -38,6 +38,9 @@
 	--accent-tint: light-dark(rgb(43 45 49 / 0.08), rgb(255 255 255 / 0.1));
 	/* the focus ring: the accent, faded, so a white accent in the dark doesn't glare */
 	--focus: color-mix(in srgb, var(--accent) 35%, transparent);
+	/* a spring with a little overshoot, as Friendzone's: `transition: transform var(--spring-transition)` */
+	--spring-transition: 0.5s
+		linear(0, 0.0142, 0.0525, 0.1095, 0.1798, 0.2591, 0.3434, 0.4295, 0.5147, 0.5969, 0.6743, 0.7458, 0.8105, 0.868, 0.9181, 0.9608, 0.9964, 1.0253, 1.0479, 1.0649, 1.0769, 1.0845, 1.0883, 1.089, 1.0871, 1.0832, 1.0777, 1.0712, 1.064, 1.0564, 1.0488, 1.0412, 1.034, 1.0272, 1.021, 1.0154, 1.0105, 1.0062, 1.0026, 0.9996, 0.9972, 0.9953, 0.9939, 0.9929, 0.9924, 0.9921, 0.9921, 0.9923, 0.9927, 0.9932, 0.9938, 0.9945, 0.9952, 0.9958, 0.9965, 0.9971, 0.9977, 0.9983, 0.9987, 0.9992, 0.9995, 0.9998, 1.0001, 1.0003, 1.0005, 1.0006, 1.0006, 1.0007, 1.0007, 1.0007, 1.0007, 1.0006, 1.0006, 1.0005, 1.0005, 1.0004, 1.0004, 1.0003, 1.0002, 1.0002, 1.0001, 1.0001, 1.0001, 1, 1, 1, 1, 1, 0.9999, 0.9999, 0.9999, 0.9999, 0.9999, 0.9999, 0.9999, 0.9999, 1, 1, 1, 1, 1);
 	/* text on the accent */
 	--on-accent: light-dark(#ffffff, #111214);
 	/* links and issue keys: the one colour that says "goes somewhere" in a monochrome page */
@@ -138,6 +141,24 @@
 @media (max-width: 767px) {
 	.lucide-icon {
 		stroke-width: 1.75;
+	}
+}
+/* a phone's button gives under the finger and springs back. Not a full-width row: a whole row shrinking reads as the
+   page jumping. In base, so a button's own transition-* utility still wins */
+@layer base {
+	@media (max-width: 767px) {
+		button:not(:disabled, .w-full) {
+			transition: scale var(--spring-transition);
+			-webkit-tap-highlight-color: transparent;
+			&:active {
+				scale: 0.92;
+			}
+		}
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	:root {
+		--spring-transition: 0s;
 	}
 }
 
