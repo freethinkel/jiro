@@ -173,6 +173,12 @@
 		0 0.25rem 1rem rgb(0 0 0 / 0.08);
 }
 
+/* a row inside a rounded box, inset by its padding: its corners run alongside the box's (the box's radius less the
+   inset). A rounded-lg p-1 box by default; another sets --outer and --inset */
+@utility rounded-inner {
+	border-radius: calc(var(--outer, var(--radius-lg)) - var(--inset, 0.25rem));
+}
+
 @theme inline {
 	--text-ui: var(--fs-ui);
 	--text-small: var(--fs-small);

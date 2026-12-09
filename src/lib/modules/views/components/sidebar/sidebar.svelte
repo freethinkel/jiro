@@ -131,15 +131,15 @@
 			</div>
 			<div class="my-1 border-t"></div>
 			{#each $accounts as a (a.site)}
-				<button class="flex h-control w-full items-center gap-2 rounded-md px-2 text-left hover:bg-hover" aria-current={a.site === $me.site} title={a.site} onclick={() => a.site !== $me.site && switchTo(a.site)}>
+				<button class="flex h-control w-full items-center gap-2 rounded-inner px-2 text-left hover:bg-hover" aria-current={a.site === $me.site} title={a.site} onclick={() => a.site !== $me.site && switchTo(a.site)}>
 					<span class="grid size-4 shrink-0 place-items-center rounded bg-accent text-[0.625rem] font-semibold text-on-accent uppercase" aria-hidden="true">{host(a.site)[0]}</span>
 					<span class="min-w-0 flex-1 truncate">{host(a.site)}</span>
 					{#if a.site === $me.site}<Check class="size-icon-sm text-text-muted" />{/if}
 				</button>
 			{/each}
-			<a class="flex h-control w-full items-center gap-2 rounded-md px-2 text-text-muted hover:bg-hover hover:text-text" href="/login"><Plus class="size-icon-sm" />Add a Jira site</a>
+			<a class="flex h-control w-full items-center gap-2 rounded-inner px-2 text-text-muted hover:bg-hover hover:text-text" href="/login"><Plus class="size-icon-sm" />Add a Jira site</a>
 			<div class="my-1 border-t"></div>
-			<button class="flex h-control w-full items-center gap-2 rounded-md px-2 text-left hover:bg-hover" onclick={onsignout}><LogOut class="size-icon-sm text-text-muted" /><span class="truncate">Sign out of {workspace}</span></button>
+			<button class="flex h-control w-full items-center gap-2 rounded-inner px-2 text-left hover:bg-hover" onclick={onsignout}><LogOut class="size-icon-sm text-text-muted" /><span class="truncate">Sign out of {workspace}</span></button>
 		</div>
 	{/if}
 

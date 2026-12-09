@@ -88,7 +88,7 @@
 	<div class="flex max-h-72 flex-col overflow-y-auto p-1" role="listbox">
 		{#each shown as o, i (o.id)}
 			<button
-				class="flex h-row shrink-0 items-center gap-2.5 rounded-md px-2 text-left {i === active ? 'bg-hover' : ''}"
+				class="flex h-row shrink-0 items-center gap-2.5 rounded-inner px-2 text-left {i === active ? 'bg-hover' : ''}"
 				role="option"
 				aria-selected={checked(o.id)}
 				tabindex="-1"

@@ -47,7 +47,7 @@
 		});
 	}
 
-	const btn = 'h-control shrink-0 rounded-md px-2 text-control text-text-muted hover:bg-hover hover:text-text';
+	const btn = 'h-control shrink-0 rounded-inner px-2 text-control text-text-muted hover:bg-hover hover:text-text';
 </script>
 
 <div class="fixed bottom-[calc(1rem+var(--page-bottom)+var(--tab-bar))] left-1/2 z-30 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-1 overflow-x-auto rounded-lg border bg-card p-1 shadow-xl [scrollbar-width:none]" role="toolbar" aria-label="Marked issues">
@@ -57,7 +57,7 @@
 	<button class={btn} onclick={(e) => show('priority', e)}>Priority</button>
 	<button class={btn} onclick={(e) => show('labels', e)}>Labels</button>
 	{#if $me}<button class={btn} onclick={() => run((k) => assign(k, $me.user))}>Assign to me</button>{/if}
-	<button class="grid size-control shrink-0 place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text" aria-label="Unmark all" title="Unmark all (Esc)" onclick={onclear}><X class="size-icon" /></button>
+	<button class="grid size-control shrink-0 place-items-center rounded-inner text-text-faint hover:bg-hover hover:text-text" aria-label="Unmark all" title="Unmark all (Esc)" onclick={onclear}><X class="size-icon" /></button>
 </div>
 
 {#if open?.what === 'status'}
