@@ -14,7 +14,7 @@ const SEARCH = /^api\/[23]\/search(\/jql)?$/;
 const proxy: RequestHandler = async ({ params: p, url, request, cookies }) => {
 	const [host, ...rest] = p.path.split('/');
 	const params = { path: rest.join('/') };
-	const s = read(cookies, host);
+	const s = await read(cookies, host);
 	if (!s) return json({ error: 'Not signed in' }, { status: 401 });
 	// JIRO_READONLY=1 (.env in development, against a real Jira): nothing but reads reaches it
 	if (JIRO_READONLY && request.method !== 'GET' && !SEARCH.test(params.path)) {

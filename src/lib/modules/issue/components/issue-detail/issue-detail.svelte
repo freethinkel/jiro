@@ -20,6 +20,9 @@
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import ChevronUp from '@lucide/svelte/icons/chevron-up';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
+	import Eye from '@lucide/svelte/icons/eye';
+	import EyeOff from '@lucide/svelte/icons/eye-off';
+	import Plus from '@lucide/svelte/icons/plus';
 	import FileIcon from '@lucide/svelte/icons/file';
 	import Film from '@lucide/svelte/icons/film';
 	import Maximize2 from '@lucide/svelte/icons/maximize-2';
@@ -32,8 +35,8 @@
 	import { fileUrl } from '#lib/shared/components/editor/schema.ts';
 	import { arrange, change, editor, quiet, sig, type Editor as Kind, type Opt, type Row } from '#lib/shared/jira/fields.ts';
 	import { wiki } from '#lib/shared/jira/wiki.ts';
-	import { rest, type Attachment, type Change, type Comment, type Issue, type Item, type Ref, type Rich, type User } from '#lib/shared/jira/api.ts';
-	import { assign, attach, comment, deleteComment, describe, editComment, editable, fieldMeta, findPeople, findTeams, issues, metaKey, mrs, mrUrl, prioritize, rename, retype, setField, setLabels, type Editable } from '#lib/modules/issue/model/index.ts';
+	import { dur, rest, secs, type Attachment, type Change, type Comment, type Issue, type Item, type LinkType, type Ref, type Rich, type User } from '#lib/shared/jira/api.ts';
+	import { assign, attach, comment, deleteComment, describe, editComment, editable, estimate, fieldMeta, findIssues, findPeople, findSprints, people, searchPeople, findTeams, issues, link, linkTypes, logWork, metaKey, mrs, mrUrl, prioritize, rename, retype, setField, setLabels, unlink, watch, type Editable } from '#lib/modules/issue/model/index.ts';
 	import { me } from '#lib/modules/session/model/index.ts';
 	import { ago, color, day, type Box } from '#lib/shared/helpers/ui.ts';
 	import { ImageViewer } from '#lib/modules/issue/components/image-viewer/index.ts';
@@ -188,15 +191,14 @@
 	type Picked = { opt?: Opt; user?: User | null; label?: string };
 	let picking = $state<{ what: What; anchor: Box; owner: Element } | null>(null);
 	let typing = $state<string | null>(null);
-	let found = $state<User[]>([]);
 	let teams = $state<Opt[]>([]);
 
 	function edit(el: Element, what: What) {
 		if (what.kind === 'date' || what.kind === 'number' || what.kind === 'text') return void (typing = what.id);
 		if (picking?.owner === el) return void (picking = null);
 		picking = { what, anchor: el.getBoundingClientRect(), owner: el };
-		if (what.kind === 'user') findPeople('').then((r) => (found = r));
 		if (what.kind === 'team') findTeams(what.id, '', (r) => (teams = r)).then((r) => (teams = r), onerror);
+		if (what.kind === 'sprint') findSprints(what.id).then((r) => (teams = r), onerror);
 	}
 	const rowOf = (id: string) => [...fields.shown, ...fields.more].find((r) => r.id === id);
 	/** The field's values as text: label names, option names. */
@@ -207,11 +209,11 @@
 		if (!picking) return null;
 		const { id, name, kind } = picking.what;
 		const now = texts(id);
-		const choices = kind === 'team' ? teams : (can[id]?.options ?? []);
+		const choices = kind === 'team' || kind === 'sprint' ? teams : (can[id]?.options ?? []);
 		const none = { id: '-', label: id === 'assignee' ? 'No assignee' : 'Empty', value: {} as Picked };
 		if (kind === 'user') {
 			const who = id === 'assignee' ? issue.assignee : rowOf(id)?.items[0]?.user;
-			return { name, multi: false, current: [who?.id ?? '-'], options: [none, ...found.map((u) => ({ id: u.id, label: u.name, value: { user: u } as Picked }))] };
+			return { name, multi: false, current: [who?.id ?? '-'], options: [none, ...$people.map((u) => ({ id: u.id, label: u.name, value: { user: u } as Picked }))] };
 		}
 		if (kind === 'labels') {
 			// the issue's and, for Jira's own labels, the ones other cached issues have
@@ -220,7 +222,7 @@
 		}
 		const options = choices.map((o) => ({ id: o.id, label: o.name, value: { opt: o } as Picked }));
 		// a priority and a type can't be empty
-		const empty = (kind === 'option' || kind === 'team') && id !== 'priority' && id !== 'issuetype';
+		const empty = (kind === 'option' || kind === 'team' || kind === 'sprint') && id !== 'priority' && id !== 'issuetype';
 		return { name, multi: kind === 'options', current: choices.filter((o) => now.includes(o.name)).map((o) => o.id), options: empty ? [none, ...options] : options };
 	});
 
@@ -237,6 +239,7 @@
 			const had = (can[id]?.options ?? []).filter((o) => now.includes(o.name));
 			done = set(change.options(had.some((o) => o.id === v.opt!.id) ? had.filter((o) => o.id !== v.opt!.id) : [...had, v.opt!]));
 		} else if (kind === 'team') done = set(change.team(v.opt ?? null));
+		else if (kind === 'sprint') done = set(change.sprint(v.opt ?? null));
 		else done = id === 'priority' ? prioritize(issue.key, v.opt!) : id === 'issuetype' ? retype(issue.key, v.opt!) : set(change.option(v.opt ?? null));
 		done.catch(onerror);
 	}
@@ -247,6 +250,31 @@
 		typing = null;
 		const c = change[kind](value);
 		if (sig(c.items) !== sig(r.items)) setField(issue.key, r.id, r.name, c).catch(onerror);
+	}
+
+	// a link added: which kind, from which side, then the issue
+	type Side = { type: LinkType; outward: boolean };
+	let linking = $state<{ anchor: Box; owner: Element; side?: Side } | null>(null);
+	let sides = $state<Side[]>([]);
+	let candidates = $state<Ref[]>([]);
+	function addLink(e: MouseEvent) {
+		const el = e.currentTarget as Element;
+		if (linking?.owner === el) return void (linking = null);
+		linking = { anchor: el.getBoundingClientRect(), owner: el };
+		linkTypes().then((ts) => (sides = ts.flatMap((type) => [{ type, outward: true }, ...(type.inward === type.outward ? [] : [{ type, outward: false }])])), onerror);
+		findIssues('', issue.key, (r) => (candidates = r));
+	}
+	const sideLabel = (s: Side) => (s.outward ? s.type.outward : s.type.inward);
+
+	/** Time typed: logged (Enter), or the estimate; nothing that isn't a duration. */
+	function timed(kind: 'log' | 'estimate', value: string) {
+		if (typing !== kind) return;
+		typing = null;
+		if (!value.trim()) return;
+		const n = secs(value);
+		if (!(n > 0)) return onerror(new Error(`“${value}” isn’t a duration: 1h 30m, 2d, 45m`));
+		if (kind === 'log') logWork(issue.key, n).catch(onerror);
+		else if (n !== issue.time?.estimate) estimate(issue.key, n).catch(onerror);
 	}
 
 	/** Pasted or dropped files: attached to the issue, each shown in the text where Jira gave it a media id. */
@@ -354,13 +382,18 @@
 {/snippet}
 
 <!-- another issue, a row to open it -->
-{#snippet ref(r: Ref)}
-	<button class="flex h-row w-full min-w-0 items-center gap-2 rounded-md px-2 text-left hover:bg-hover" onclick={() => onopen(r.key)}>
-		<StatusIcon cat={r.status.cat} name={r.status.name} />
-		<JiraIcon url={r.typeIcon} title={r.type} />
-		<span class="shrink-0 text-text-muted tabular-nums">{r.key}</span>
-		<span class="min-w-0 flex-1 truncate text-text">{r.summary}</span>
-	</button>
+{#snippet ref(r: Ref, remove?: () => void)}
+	<div class="group/ref flex h-row w-full min-w-0 items-center rounded-md hover:bg-hover">
+		<button class="flex h-full min-w-0 flex-1 items-center gap-2 px-2 text-left" onclick={() => onopen(r.key)}>
+			<StatusIcon cat={r.status.cat} name={r.status.name} />
+			<JiraIcon url={r.typeIcon} title={r.type} />
+			<span class="shrink-0 text-text-muted tabular-nums">{r.key}</span>
+			<span class="min-w-0 flex-1 truncate text-text">{r.summary}</span>
+		</button>
+		{#if remove}
+			<button class="mr-1 grid size-6 shrink-0 place-items-center rounded-md text-text-faint opacity-0 group-hover/ref:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 hover:bg-selected hover:text-danger" aria-label="Remove link to {r.key}" title="Remove link" onclick={remove}><X class="size-icon-sm" /></button>
+		{/if}
+	</div>
 {/snippet}
 
 {#snippet skeleton(lines: number)}
@@ -402,6 +435,18 @@
 		{/if}
 		{#if !full}
 			<button class="grid size-control place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text" aria-label="Open full" title="Open (Enter)" onclick={() => onopen(issue.key)}><Maximize2 class="size-3.5" /></button>
+		{/if}
+		{#if issue.watching !== undefined}
+			<button
+				class="flex h-control items-center gap-1 rounded-md px-1.5 text-small tabular-nums hover:bg-hover hover:text-text {issue.watching ? 'text-text' : 'text-text-faint'}"
+				aria-pressed={issue.watching}
+				aria-label={issue.watching ? 'Stop watching' : 'Watch'}
+				title="{issue.watching ? 'Stop watching' : 'Watch'} (W)"
+				data-watch
+				onclick={() => watch(issue.key, !issue.watching).catch(onerror)}
+			>
+				{#if issue.watching}<Eye class="size-icon" />{:else}<EyeOff class="size-icon" />{/if}{#if issue.watchers}<span>{issue.watchers}</span>{/if}
+			</button>
 		{/if}
 		<a class="grid size-control place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text" href="{site}/browse/{issue.key}" target="_blank" rel="noreferrer" aria-label="Open in Jira" title="Open in Jira (O)"><ExternalLink class="size-icon" /></a>
 		{#if !full}
@@ -467,13 +512,18 @@
 				</section>
 			{/if}
 
-			{#if links.length}
+			{#if loaded}
 				<section class="mx-auto flex w-full max-w-[46rem] flex-col gap-2">
-					{#each links as [label, ls] (label)}
+					{#each links as [label, ls], n (label)}
 						<div class="flex flex-col">
-							<h2 class="mb-1 text-small font-medium text-text-muted first-letter:uppercase">{label}</h2>
-							<div class="-mx-2 flex flex-col">{#each ls ?? [] as l (l.issue.key)}{@render ref(l.issue)}{/each}</div>
+							<h2 class="mb-1 flex items-center text-small font-medium text-text-muted first-letter:uppercase">
+								{label}
+								{#if n === 0}<button class="ml-auto grid size-6 place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text" aria-label="Link an issue" title="Link an issue" onclick={addLink}><Plus class="size-icon-sm" /></button>{/if}
+							</h2>
+							<div class="-mx-2 flex flex-col">{#each ls ?? [] as l (l.id)}{@render ref(l.issue, l.id.startsWith('pending-') ? undefined : () => unlink(issue.key, l.id).catch(onerror))}{/each}</div>
 						</div>
+					{:else}
+						<button class="-ml-2 flex h-control items-center gap-1.5 self-start rounded-md px-2 text-control text-text-faint hover:bg-hover hover:text-text" onclick={addLink}><Plus class="size-icon-sm" />Link an issue</button>
 					{/each}
 				</section>
 			{/if}
@@ -514,6 +564,36 @@
 						{#snippet labels()}{#each issue.labels as l (l)}<span class="flex items-center gap-1.5 rounded-full border px-2 text-tiny leading-5 text-text-muted {line}"><span class="size-1.5 shrink-0 rounded-full" style:background={color(l)}></span>{l}</span>{:else}<span class="text-text-faint">Add label</span>{/each}{/snippet}
 						{@render value({ id: 'labels', name: 'Labels', kind: 'labels' }, labels)}
 					</dd>
+				{/if}
+				{#if issue.time}
+					{@const t = issue.time}
+					{@render prop('Time')}
+					<dd class="flex min-h-row min-w-0 items-center">
+						{#if typing === 'log'}
+							<!-- svelte-ignore a11y_autofocus -->
+							<input class="-ml-2 h-control w-full min-w-0 rounded-md border bg-card px-2 text-text" aria-label="Log time" placeholder="Log time: 1h 30m" autofocus onblur={(e) => timed('log', e.currentTarget.value)} onkeydown={(e) => (e.key === 'Enter' ? e.currentTarget.blur() : e.key === 'Escape' && (typing = null))} />
+						{:else}
+							<button class="-ml-2 flex h-control min-w-0 items-center gap-2 rounded-md px-2 text-left hover:bg-hover" data-edit="time" title="Log time (T)" onclick={() => (typing = 'log')}>
+								{#if t.spent}
+									<span class="truncate text-text">{dur(t.spent)} logged{#if t.remaining} <span class="text-text-muted">· {dur(t.remaining)} left</span>{/if}</span>
+									{#if t.estimate}<span class="h-1 w-10 shrink-0 overflow-hidden rounded-full bg-hover"><span class="block h-full {t.spent > t.estimate ? 'bg-danger' : 'bg-accent'}" style:width="{Math.min(100, (t.spent / t.estimate) * 100)}%"></span></span>{/if}
+								{:else}<span class="text-text-faint">Log time</span>{/if}
+							</button>
+						{/if}
+					</dd>
+					{#if can.timetracking || t.estimate}
+						{@render prop('Estimate')}
+						<dd class="flex min-h-row min-w-0 items-center">
+							{#if typing === 'estimate'}
+								<!-- svelte-ignore a11y_autofocus -->
+								<input class="-ml-2 h-control w-full min-w-0 rounded-md border bg-card px-2 text-text" aria-label="Estimate" placeholder="2d 4h" value={t.estimate ? dur(t.estimate) : ''} autofocus onblur={(e) => timed('estimate', e.currentTarget.value)} onkeydown={(e) => (e.key === 'Enter' ? e.currentTarget.blur() : e.key === 'Escape' && (typing = null))} />
+							{:else if can.timetracking}
+								<button class="-ml-2 flex h-control items-center rounded-md px-2 hover:bg-hover" onclick={() => (typing = 'estimate')}>{#if t.estimate}<span class="text-text">{dur(t.estimate)}</span>{:else}<span class="text-text-faint">Set estimate</span>{/if}</button>
+							{:else}
+								<span class="text-text">{dur(t.estimate)}</span>
+							{/if}
+						</dd>
+					{/if}
 				{/if}
 				{#each fields.shown as r (r.id)}{@render field(r)}{/each}
 				{@render prop('Reporter')}
@@ -636,7 +716,13 @@
 		current={picker.current}
 		placeholder="{picker.name}…"
 		create={kind === 'labels' ? (q) => ({ id: q, label: `Add “${q.replace(/\s+/g, '-')}”`, value: { label: q.replace(/\s+/g, '-') } }) : undefined}
-		onquery={kind === 'user' ? (q) => findPeople(q).then((r) => (found = r)) : kind === 'team' ? (q) => findTeams(picking!.what.id, q, (r) => (teams = r)).then((r) => (teams = r), onerror) : undefined}
+		onquery={kind === 'user'
+			? searchPeople
+			: kind === 'team'
+				? (q) => findTeams(picking!.what.id, q, (r) => (teams = r)).then((r) => (teams = r), onerror)
+				: kind === 'sprint'
+					? (q) => findSprints(picking!.what.id, q).then((r) => (teams = r), onerror)
+					: undefined}
 		onpick={pick}
 		onclose={() => (picking = null)}
 	>
@@ -644,6 +730,27 @@
 			{#if v.user}<Avatar user={v.user} />{:else if v.opt?.icon}<JiraIcon url={v.opt.icon} title="" />{:else if kind === 'team' && v.opt}<UsersRound class="size-icon shrink-0 text-text-faint" />{/if}
 		{/snippet}
 	</Picker>
+{/if}
+
+{#if linking}
+	{@const l = linking}
+	{#if !l.side}
+		<Picker anchor={l.anchor} owner={l.owner} options={sides.map((s) => ({ id: `${s.type.id}:${s.outward}`, label: `${issue.key} ${sideLabel(s)}…`, value: s }))} placeholder="Link as…" onpick={(s: Side) => (linking = { ...l, side: s })} onclose={() => linking?.side || (linking = null)} />
+	{:else}
+		{@const side = l.side}
+		<Picker
+			anchor={l.anchor}
+			owner={l.owner}
+			options={candidates.map((r) => ({ id: r.key, label: `${r.key} ${r.summary}`, value: r }))}
+			placeholder="{issue.key} {sideLabel(side)}…"
+			onquery={(q) => findIssues(q, issue.key, (r) => (candidates = r)).then((r) => (candidates = r))}
+			onpick={(r: Ref) => link(issue.key, side.type, side.outward, r).catch(onerror)}
+			onback={() => (linking = { ...l, side: undefined })}
+			onclose={() => (linking = null)}
+		>
+			{#snippet icon(r: Ref)}<StatusIcon cat={r.status.cat} name={r.status.name} />{/snippet}
+		</Picker>
+	{/if}
 {/if}
 
 {#if viewing}

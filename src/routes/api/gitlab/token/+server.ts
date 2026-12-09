@@ -22,6 +22,6 @@ export const POST: RequestHandler = async ({ request, cookies }) => {
 		return json({ error: `Can’t reach ${host}` }, { status: 502 });
 	}
 	if (!res.ok) return json({ error: `${host} refused the token (${res.status}): it needs the read_api scope` }, { status: 401 });
-	saveToken(cookies, host, token);
+	await saveToken(cookies, host, token);
 	return json({});
 };

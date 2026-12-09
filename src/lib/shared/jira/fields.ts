@@ -5,7 +5,8 @@ import { items, type Cat, type Item, type Prop, type User } from './api.ts';
 /** A field of a project's issue type, from Jira's edit screen, with how its recent issues fill it. */
 export type Field = {
 	name: string;
-	schema: { type?: string; items?: string };
+	/** `custom`: a custom field's plugin type (Jira Software's sprint). */
+	schema: { type?: string; items?: string; custom?: string };
 	/** Share of the sample that has it filled. */
 	fill: number;
 	/** How many different values the sample has (counted up to 50). */
@@ -115,15 +116,16 @@ export function quiet(id: string | undefined, meta?: Meta) {
 export type Opt = { id: string; name: string; icon?: string };
 /**
  * How a field is edited, by its schema: a picker of one or many choices, labels, a person, a date, a number, text, an
- * Atlassian team (its choices are Jira's JQL suggestions: the edit screen has none).
+ * Atlassian team or a sprint (their choices are Jira's JQL suggestions: the edit screen has none).
  */
-export type Editor = 'option' | 'options' | 'labels' | 'user' | 'date' | 'number' | 'text' | 'team';
+export type Editor = 'option' | 'options' | 'labels' | 'user' | 'date' | 'number' | 'text' | 'team' | 'sprint';
 
 const CHOICE = new Set(['option', 'priority', 'version', 'component']);
 
-/** The editor for a field's schema; null where Jiro only shows (sprints, cascading options, anything unknown). */
+/** The editor for a field's schema; null where Jiro only shows (cascading options, anything unknown). */
 export function editor(s: Field['schema']): Editor | null {
 	if (s.type === 'team') return 'team';
+	if (s.custom?.endsWith(':gh-sprint')) return 'sprint';
 	if (CHOICE.has(s.type ?? '')) return 'option';
 	if (s.type === 'array') return CHOICE.has(s.items ?? '') ? 'options' : s.items === 'string' ? 'labels' : null;
 	return s.type === 'user' || s.type === 'date' || s.type === 'number' ? s.type : s.type === 'string' ? 'text' : null;
@@ -137,6 +139,8 @@ export const change = {
 	option: (o: Opt | null): Change => ({ body: o && { id: o.id }, items: o ? [{ text: o.name, icon: o.icon }] : [] }),
 	// Jira takes a team by its id alone
 	team: (o: Opt | null): Change => ({ body: o?.id ?? null, items: o ? [{ text: o.name, icon: o.icon }] : [] }),
+	// a sprint by its number: the issue moves to it (out of the open one it was in)
+	sprint: (o: Opt | null): Change => ({ body: o ? Number(o.id) : null, items: o ? [{ text: o.name }] : [] }),
 	options: (os: Opt[]): Change => ({ body: os.map((o) => ({ id: o.id })), items: os.map((o) => ({ text: o.name })) }),
 	labels: (ls: string[]): Change => ({ body: ls, items: ls.map((text) => ({ text })) }),
 	// Cloud names people by account id, Server/DC by user name

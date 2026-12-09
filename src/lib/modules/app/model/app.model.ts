@@ -4,8 +4,9 @@ import * as db from '#lib/shared/db/db.ts';
 import { useSite, type Me } from '#lib/shared/jira/api.ts';
 import { kept } from '#lib/shared/helpers/ui.ts';
 import { accounts, me } from '#lib/modules/session/model/session.model.ts';
-import { fieldMeta, issues, restoreEditable, seen } from '#lib/modules/issue/model/issue.model.ts';
+import { fieldMeta, issues, known, restoreEditable, seen } from '#lib/modules/issue/model/issue.model.ts';
 import { queue } from '#lib/modules/issue/model/queue.model.ts';
+import { pipelineEvents } from '#lib/modules/issue/model/mr.model.ts';
 import { boards, custom, filters, inboxSince, lists, type List } from '#lib/modules/views/model/views.model.ts';
 
 /** The cache is read: the page can render. */
@@ -14,7 +15,7 @@ export const ready = atom(false);
 export const lastSite = kept('site', '');
 
 // bumped when an Issue gains fields: the delta sync never refetches an unchanged issue, so the cached ones are dropped
-const SCHEMA = 5;
+const SCHEMA = 6;
 
 export async function load() {
 	// the site last picked here, or any signed in to
@@ -39,10 +40,12 @@ export async function load() {
 	fieldMeta.set((current && kv.fields) || {});
 	restoreEditable((current && kv.editmeta) || {});
 	seen.set(kv.seen ?? {});
+	known.set(kv.people ?? {});
 	// Inbox's first run here: what came before it is read
 	inboxSince.set(kv.inboxSince ?? Date.now());
 	if (shown && !kv.inboxSince) db.set('inboxSince', inboxSince.get());
 	queue.set(kv.queue ?? []);
+	pipelineEvents.set(kv.pipelines ?? []);
 	lists.set(current ? l : {});
 	// an issue in no list, never looked at and with nothing to send (moved out of every view, deleted) is let go
 	const keep = new Set([...Object.values(lists.get()).flatMap((x) => x.keys), ...Object.keys(seen.get()), ...queue.get().map((w) => w.key)]);

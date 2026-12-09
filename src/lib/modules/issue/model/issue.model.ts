@@ -1,9 +1,9 @@
 // The issues Jiro knows, kept in SQLite (db.ts): fetching one in full, what its fields are, what the user has read.
 // Components read the stores as `$issues`, `$seen`…; every change replaces the object.
-import { atom } from 'nanostores';
+import { atom, computed } from 'nanostores';
 import * as db from '#lib/shared/db/db.ts';
 import { keepNames, nameMedia, type Adf } from '#lib/shared/jira/adf.ts';
-import { api, DETAIL, FIELDS, normalize, OWN, rest, search, user, type Issue, type Rich, type User } from '#lib/shared/jira/api.ts';
+import { api, DETAIL, FIELDS, normalize, OWN, rest, search, user, type Issue, type Ref, type Rich, type User } from '#lib/shared/jira/api.ts';
 import { pinsOf, stats, type Meta, type Opt } from '#lib/shared/jira/fields.ts';
 import { fail, me } from '#lib/modules/session/model/session.model.ts';
 import { flush } from './queue.model.ts';
@@ -133,11 +133,11 @@ export async function learn(issue: Issue) {
 }
 
 /** A field as Jira's edit or create screen has it: its name, schema and, for a field of choices, the choices. */
-export type Editable = { name: string; schema: { type?: string; items?: string }; options?: Opt[]; required?: boolean };
+export type Editable = { name: string; schema: { type?: string; items?: string; custom?: string }; options?: Opt[]; required?: boolean };
 
 export const editableOf = (x: any): Editable => ({
 	name: x.name,
-	schema: { type: x.schema?.type, items: x.schema?.items },
+	schema: { type: x.schema?.type, items: x.schema?.items, custom: x.schema?.custom },
 	options: x.allowedValues?.filter((v: any) => v.id).map((v: any) => ({ id: String(v.id), name: v.value ?? v.name, icon: v.iconUrl })),
 	required: !!x.required && !x.hasDefaultValue
 });
@@ -174,6 +174,17 @@ export function editable(issue: Issue): Promise<Record<string, Editable>> {
 // a team's avatar by its id, as an issue of the team showed it; null: the team has no issue to show it
 const teamIcons = new Map<string, string | null>();
 
+/** Jira's JQL suggestions for a custom field (`id`: customfield_N): its values' ids and names, matching `query`. */
+async function suggestions(id: string, query: string): Promise<Opt[]> {
+	const field = `cf[${id.replace('customfield_', '')}]`;
+	const r = await api('GET', `api/2/jql/autocompletedata/suggestions?fieldName=${encodeURIComponent(field)}&fieldValue=${encodeURIComponent(query)}`);
+	// the match comes in <b>, as HTML
+	return (r.results ?? []).map((t: { value: string; displayName: string }) => ({ id: t.value, name: new DOMParser().parseFromString(t.displayName, 'text/html').body.textContent ?? t.displayName }));
+}
+
+/** The sprints a Sprint field can take, as Jira's JQL suggestions have them. */
+export const findSprints = (id: string, query = '') => suggestions(id, query);
+
 /**
  * The Atlassian teams a Team field (`id`: customfield_N) can take, as Jira's JQL suggestions have them: the first ones,
  * or those matching `query`. The suggestions have no avatars: `early` gets the teams with the ones the cached issues
@@ -182,13 +193,8 @@ const teamIcons = new Map<string, string | null>();
  */
 export async function findTeams(id: string, query = '', early?: (teams: Opt[]) => void): Promise<Opt[]> {
 	const field = `cf[${id.replace('customfield_', '')}]`;
-	const r = await api('GET', `api/2/jql/autocompletedata/suggestions?fieldName=${encodeURIComponent(field)}&fieldValue=${encodeURIComponent(query)}`);
 	const cached = new Map(Object.values(issues.get()).flatMap((i) => i.props?.[id]?.items ?? []).map((it) => [it.text, it.icon]));
-	const teams: Opt[] = (r.results ?? []).map((t: { value: string; displayName: string }) => {
-		// the match comes in <b>, as HTML
-		const name = new DOMParser().parseFromString(t.displayName, 'text/html').body.textContent ?? t.displayName;
-		return { id: t.value, name, icon: teamIcons.get(t.value) ?? cached.get(name) };
-	});
+	const teams = (await suggestions(id, query)).map((t) => ({ ...t, icon: teamIcons.get(t.id) ?? cached.get(t.name) }));
 	early?.(teams);
 	await Promise.all(
 		teams
@@ -202,26 +208,85 @@ export async function findTeams(id: string, query = '', early?: (teams: Opt[]) =
 	return teams.map((t) => ({ ...t, icon: t.icon ?? teamIcons.get(t.id) ?? undefined }));
 }
 
+const KEY = /^[A-Z][A-Z0-9_]+-\d+$/i;
+
 /**
- * People for an `@` mention: the ones the cached issues know first (at once), then Jira's user search. Cloud only:
- * mentions are an ADF node.
+ * Issues to link to: the cached ones whose key or title has `query` first (`early`, at once), then Jira's text search
+ * (a key typed: that issue). `except`: the issue itself.
  */
-export async function findPeople(query: string, early?: (cached: User[]) => void): Promise<User[]> {
-	const q = query.toLowerCase();
-	const found = new Map<string, User>();
-	for (const i of Object.values(issues.get())) for (const u of [i.assignee, i.reporter]) if (u?.name.toLowerCase().includes(q)) found.set(u.id, u);
-	// the cached ones at once (`early`), Jira's added when it answers
-	early?.([...found.values()].slice(0, 8));
+export async function findIssues(query: string, except: string, early?: (found: Ref[]) => void): Promise<Ref[]> {
+	const q = query.trim().toLowerCase();
+	const asRef = (i: Issue): Ref => ({ key: i.key, summary: i.summary, status: i.status, type: i.type, typeIcon: i.typeIcon });
+	const found = new Map<string, Ref>();
+	for (const i of Object.values(issues.get())) if (i.key !== except && (i.key.toLowerCase().includes(q) || i.summary.toLowerCase().includes(q))) found.set(i.key, asRef(i));
+	early?.([...found.values()].slice(0, 10));
 	if (q.length >= 2) {
+		const jql = KEY.test(q) ? `key = ${q.toUpperCase()}` : `text ~ "${q.replace(/["\\]/g, '')}*" ORDER BY updated DESC`;
 		try {
-			// people who left have no active account but still turn up
-			const r: any[] = await api('GET', `api/3/user/search?query=${encodeURIComponent(query)}&maxResults=10`);
-			for (const u of r) if (u.accountType === 'atlassian' && u.active !== false) found.set(u.accountId, user(u)!);
+			for (const r of await search(me.get()!.kind, jql, FIELDS, 10)) if (r.key !== except) found.set(r.key, asRef(normalize(r)));
 		} catch {
-			// offline: the cached people are enough
+			// offline, or no such key: the cached ones
 		}
 	}
-	return [...found.values()].slice(0, 8);
+	return [...found.values()].slice(0, 10);
+}
+
+/** People Jira's user search found, by id: kept (SQLite), so a picker has them at once next time, offline too. */
+export const known = atom<Record<string, User>>({});
+
+/**
+ * Everyone Jiro knows: me first, then the cached issues' assignees and reporters and the people searches found, by
+ * name. A picker filters it as it is typed; `searchPeople` adds to it behind.
+ */
+export const people = computed([issues, known, me], (all, k, m) => {
+	const by = new Map<string, User>(Object.entries(k));
+	for (const i of Object.values(all)) for (const u of [i.assignee, i.reporter]) if (u) by.set(u.id, u);
+	if (m) by.delete(m.user.id);
+	return [...(m ? [m.user] : []), ...[...by.values()].sort((a, b) => a.name.localeCompare(b.name))];
+});
+
+let searching: ReturnType<typeof setTimeout> | undefined;
+let waiting: (() => void) | undefined;
+const searched = new Set<string>();
+
+/**
+ * Asks Jira's user search for `query` (two letters or more, once per query, after a pause in the typing) and keeps who
+ * it finds in `known`; answers when it is in. People who left still turn up: only active ones are kept.
+ */
+export function searchPeople(query: string): Promise<void> {
+	const q = query.trim().toLowerCase();
+	// a newer query replaces the one still waiting: that one's caller is answered with who is known
+	clearTimeout(searching);
+	waiting?.();
+	if (q.length < 2 || searched.has(q) || !me.get()) return Promise.resolve();
+	return new Promise((done) => {
+		waiting = done;
+		searching = setTimeout(async () => {
+			waiting = undefined;
+			try {
+				const cloud = me.get()!.kind === 'cloud';
+				const r: any[] = await api('GET', cloud ? `api/3/user/search?query=${encodeURIComponent(q)}&maxResults=20` : `api/2/user/search?username=${encodeURIComponent(q)}&maxResults=20`);
+				const found = r.filter((u) => (!u.accountType || u.accountType === 'atlassian') && u.active !== false).map((u) => user(u)!);
+				searched.add(q);
+				if (found.some((u) => !known.get()[u.id] || known.get()[u.id].avatar !== u.avatar)) {
+					known.set({ ...known.get(), ...Object.fromEntries(found.map((u) => [u.id, u])) });
+					db.set('people', known.get());
+				}
+			} catch {
+				// offline: who is known is enough
+			}
+			done();
+		}, 250);
+	});
+}
+
+const matching = (q: string) => people.get().filter((u) => u.name.toLowerCase().includes(q.toLowerCase()));
+
+/** People for an `@` mention: the known ones matching at once (`early`), then with Jira's search added. */
+export async function findPeople(query: string, early?: (cached: User[]) => void): Promise<User[]> {
+	early?.(matching(query).slice(0, 8));
+	await searchPeople(query);
+	return matching(query).slice(0, 8);
 }
 
 /** The user has the issue in front of them: read as of its `updated`, and the most recently opened. */

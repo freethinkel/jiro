@@ -30,8 +30,12 @@ export type Attachment = File & { size: number; created: string; author: User | 
 export type Transition = { id: string; name: string; to: Status };
 /** Another issue as a parent, subtask or link shows it. */
 export type Ref = { key: string; summary: string; status: Status; type: string; typeIcon?: string };
-/** A link to another issue, `label` from this issue's side ("blocks", "is blocked by"). */
-export type Link = { label: string; issue: Ref };
+/** A link to another issue, `label` from this issue's side ("blocks", "is blocked by"); `id`: Jira's, to remove it. */
+export type Link = { id: string; label: string; issue: Ref };
+/** A kind of link, as Jira names its two sides: "blocks" (outward) and "is blocked by" (inward). */
+export type LinkType = { id: string; name: string; outward: string; inward: string };
+/** Time tracking, in seconds: logged, the original estimate, and what is left. */
+export type Time = { spent: number; estimate: number; remaining: number };
 /**
  * One piece of a field's value, whatever the field: a person, an issue key, a date, a link or text. A field's value is
  * a list of them, empty when the field is.
@@ -66,6 +70,11 @@ export type Issue = {
   /** Subtasks, or an epic's issues (whose `parent` it is). */
   subtasks?: Ref[];
   links?: Link[];
+  /** Only where the site tracks time. */
+  time?: Time;
+  /** Whether I watch it, and how many do. */
+  watching?: boolean;
+  watchers?: number;
   /** Every other field the issue has filled, by id; which of them show is fields.ts's call. */
   props?: Record<string, Prop>;
   /** `updated` as it was when the comments and changes above were fetched: older than `updated`, they miss the latest. */
@@ -117,7 +126,31 @@ export const FIELDS = [
 export const DETAIL = ["*all"];
 
 // fields Jiro shows in its own places; the rest become `props`
-export const OWN = new Set([...FIELDS, "description", "comment", "attachment", "parent", "subtasks", "issuelinks"]);
+export const OWN = new Set([...FIELDS, "description", "comment", "attachment", "parent", "subtasks", "issuelinks", "timetracking", "worklog", "watches"]);
+
+// Jira's working time: a week of 5 days, a day of 8 hours (its defaults; a site may set others)
+const UNITS: Record<string, number> = { w: 5 * 8 * 3600, d: 8 * 3600, h: 3600, m: 60 };
+
+/** Seconds of a duration as Jira writes it ("1d 2h 30m", "1.5h", "45m"); a bare number is minutes. NaN: not one. */
+export function secs(text: string): number {
+  const t = text.trim().toLowerCase();
+  if (/^\d+(\.\d+)?$/.test(t)) return Number(t) * 60;
+  const parts = [...t.matchAll(/(\d+(?:\.\d+)?)\s*([wdhm])/g)];
+  if (!parts.length || t.replace(/(\d+(?:\.\d+)?)\s*([wdhm])/g, "").trim()) return NaN;
+  return Math.round(parts.reduce((s, [, n, u]) => s + Number(n) * UNITS[u], 0));
+}
+
+/** A duration in Jira's words: "1d 2h 30m"; "0m" for none. */
+export function dur(s: number): string {
+  const out: string[] = [];
+  let left = Math.max(0, Math.round(s / 60) * 60);
+  for (const [u, n] of Object.entries(UNITS))
+    if (left >= n) {
+      out.push(`${Math.floor(left / n)}${u}`);
+      left %= n;
+    }
+  return out.join(" ") || "0m";
+}
 
 export const CATS: Cat[] = ["new", "indeterminate", "done"];
 export const CAT_LABEL: Record<Cat, string> = {
@@ -244,9 +277,19 @@ export function normalize(raw: any): Issue {
   if (f.subtasks) issue.subtasks = f.subtasks.map(ref);
   if (f.issuelinks)
     issue.links = f.issuelinks.map((l: any) => ({
+      id: String(l.id),
       label: l.outwardIssue ? l.type.outward : l.type.inward,
       issue: ref(l.outwardIssue ?? l.inwardIssue),
     }));
+  // there only where the site tracks time ({} with nothing logged)
+  if (f.timetracking) {
+    const t = f.timetracking;
+    issue.time = { spent: t.timeSpentSeconds ?? 0, estimate: t.originalEstimateSeconds ?? 0, remaining: t.remainingEstimateSeconds ?? 0 };
+  }
+  if (f.watches) {
+    issue.watching = !!f.watches.isWatching;
+    issue.watchers = f.watches.watchCount ?? 0;
+  }
   // with `expand=names,schema` (an opened issue): every other filled field, read by its schema type
   if (raw.names && raw.schema) {
     issue.props = {};

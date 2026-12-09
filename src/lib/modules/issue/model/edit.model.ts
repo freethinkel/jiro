@@ -1,5 +1,5 @@
 // Changes to issues: shown at once, sent to Jira (or queued), put back when Jira refuses; and creating issues.
-import { api, attachment, rest, type Attachment, type Comment, type Issue, type Rich, type Transition, type User } from '#lib/shared/jira/api.ts';
+import { api, attachment, dur, rest, type Attachment, type Comment, type Issue, type Link, type LinkType, type Ref, type Rich, type Transition, type User } from '#lib/shared/jira/api.ts';
 import { change, type Change, type Opt } from '#lib/shared/jira/fields.ts';
 import { me } from '#lib/modules/session/model/session.model.ts';
 import { editable, editableOf, issues, open, path, put, type Editable } from './issue.model.ts';
@@ -145,6 +145,104 @@ export async function attach(key: string, files: File[]): Promise<Array<{ file: 
 	const i = issues.get()[key];
 	if (i) put({ ...i, attachments: [...(i.attachments ?? []), ...added] });
 	return out;
+}
+
+/** Logs `seconds` of work on the issue: shown at once (logged up, left down), then sent; Jira's refusal takes it back. */
+export async function logWork(key: string, seconds: number) {
+	const before = issues.get()[key];
+	const t = before.time ?? { spent: 0, estimate: 0, remaining: 0 };
+	put({ ...before, time: { ...t, spent: t.spent + seconds, remaining: Math.max(0, t.remaining - seconds) } });
+	try {
+		if (!(await send(key, 'POST', `${path(key)}/worklog`, { timeSpentSeconds: seconds }, `Logging ${dur(seconds)}`))) return;
+	} catch (e) {
+		put({ ...issues.get()[key], time: before.time });
+		throw e;
+	}
+	await open(key, true);
+}
+
+/** Sets the original estimate; Jira puts what is left to it too while nothing is logged. */
+export function estimate(key: string, seconds: number) {
+	const t = issues.get()[key].time ?? { spent: 0, estimate: 0, remaining: 0 };
+	const remaining = t.spent ? t.remaining : seconds;
+	return edit(key, { time: { ...t, estimate: seconds, remaining } }, { fields: { timetracking: { originalEstimate: dur(seconds) } } }, 'Changing the estimate');
+}
+
+let linkTypesOnce: Promise<LinkType[]> | undefined;
+/** The site's kinds of link, asked once a page load. */
+export function linkTypes(): Promise<LinkType[]> {
+	linkTypesOnce ??= api('GET', 'api/2/issueLinkType').then((r) => r.issueLinkTypes.map((t: any) => ({ id: String(t.id), name: t.name, outward: t.outward, inward: t.inward })));
+	linkTypesOnce.catch(() => (linkTypesOnce = undefined));
+	return linkTypesOnce;
+}
+
+/**
+ * Links the issue to `other` by `type`, from its `outward` side ("blocks") or its inward one ("is blocked by"): shown
+ * at once, then the issue is fetched again for the link's id.
+ */
+export async function link(key: string, type: LinkType, outward: boolean, other: Ref) {
+	const before = issues.get()[key];
+	const pending: Link = { id: `pending-${Date.now()}`, label: outward ? type.outward : type.inward, issue: other };
+	put({ ...before, links: [...(before.links ?? []), pending] });
+	// Jira's issue link reads "inwardIssue <outward> outwardIssue": the one that blocks is the inward issue
+	const [from, to] = outward ? [key, other.key] : [other.key, key];
+	const body = { type: { id: type.id }, inwardIssue: { key: from }, outwardIssue: { key: to } };
+	try {
+		if (!(await send(key, 'POST', 'api/2/issueLink', body, `Linking ${other.key}`))) return;
+	} catch (e) {
+		const now = issues.get()[key];
+		put({ ...now, links: now.links?.filter((l) => l.id !== pending.id) });
+		throw e;
+	}
+	await open(key, true);
+}
+
+/** Takes the link away at once; Jira's refusal puts it back and throws. */
+export async function unlink(key: string, id: string) {
+	const before = issues.get()[key];
+	put({ ...before, links: before.links?.filter((l) => l.id !== id) });
+	try {
+		await send(key, 'DELETE', `api/2/issueLink/${encodeURIComponent(id)}`, undefined, 'Removing a link');
+	} catch (e) {
+		put({ ...issues.get()[key], links: before.links });
+		throw e;
+	}
+}
+
+/** Starts or stops watching the issue as me: shown at once; Jira's refusal puts it back and throws. */
+export async function watch(key: string, on: boolean) {
+	const before = issues.get()[key];
+	const m = me.get()!;
+	put({ ...before, watching: on, watchers: Math.max(0, (before.watchers ?? 0) + (on ? 1 : -1)) });
+	const who = m.kind === 'cloud' ? `accountId=${encodeURIComponent(m.user.id)}` : `username=${encodeURIComponent(m.user.id)}`;
+	try {
+		// Jira takes the person as a JSON string
+		await send(key, on ? 'POST' : 'DELETE', `${path(key)}/watchers${on ? '' : `?${who}`}`, on ? m.user.id : undefined, on ? 'Watching' : 'Unwatching');
+	} catch (e) {
+		put({ ...issues.get()[key], watching: before.watching, watchers: before.watchers });
+		throw e;
+	}
+}
+
+/** Moves the issue to the status called `name`, by the transition its workflow has into it. */
+export async function moveToStatus(key: string, name: string) {
+	const t = (await transitionsOf(key)).find((t) => t.to.name === name);
+	if (!t) throw new Error(`${key} can’t go to ${name}`);
+	await transition(key, t);
+}
+
+/**
+ * Does `fn` to each issue, a few at a time (not a hundred requests at once); answers what Jira refused, as one message,
+ * or '' when all went through.
+ */
+export async function each(keys: string[], fn: (key: string) => Promise<unknown>): Promise<string> {
+	const failed: string[] = [];
+	const rest = [...keys];
+	const worker = async () => {
+		for (let k = rest.shift(); k; k = rest.shift()) await fn(k).catch((e) => failed.push((e as Error).message));
+	};
+	await Promise.all(Array.from({ length: 4 }, worker));
+	return failed.length ? `${failed.length} of ${keys.length} failed: ${failed[0]}` : '';
 }
 
 const metaList = (r: any, cloud: string): any[] => r[cloud] ?? r.values ?? [];

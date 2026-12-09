@@ -208,10 +208,11 @@ async function run(view: View, quiet: boolean) {
 		await flush();
 		// a board's filter and columns change in Jira now and then: read again hourly
 		if (view.board && (!view.jql || Date.now() - (view.board.resolved ?? 0) > 3600_000)) view = await resolveBoard(view);
-		// ponytail: a view stops at 1000 issues; page it in when a view needs more
+		// ponytail: a view stops at 5000 issues (50 light pages, then the changed ones in full); a view past that wants
+		// paging in as it scrolls
 		// the fields MR links were seen in: the rows show their pipelines without being opened
 		const mr = mrFields(issues.get());
-		const light = await search(kind, view.jql, ['updated', ...mr], 1000);
+		const light = await search(kind, view.jql, ['updated', ...mr], 5000);
 		const keys = stale(issues.get(), light.map((r) => ({ key: r.key, updated: r.fields.updated })));
 		const fresh: Record<string, Issue> = {};
 		for (let i = 0; i < keys.length; i += 100) {

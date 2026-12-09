@@ -5,6 +5,6 @@ import type { RequestHandler } from './$types';
 /** Signs out of one site: { site }. */
 export const POST: RequestHandler = async ({ request, cookies }) => {
 	const { site } = (await request.json().catch(() => ({}))) as { site?: string };
-	if (site) drop(cookies, site);
+	if (site) await drop(cookies, site);
 	return json({});
 };

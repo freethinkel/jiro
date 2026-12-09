@@ -8,7 +8,7 @@
 	import { ProjectIcon } from '#lib/shared/components/project-icon/index.ts';
 	import { StatusIcon } from '#lib/modules/issue/components/status-icon/index.ts';
 	import { me } from '#lib/modules/session/model/index.ts';
-	import { findPeople, issues } from '#lib/modules/issue/model/index.ts';
+	import { issues, people as known, searchPeople } from '#lib/modules/issue/model/index.ts';
 	import { catalog, criteria, loadCatalog, searchFor, type Criteria } from '#lib/modules/views/model/index.ts';
 
 	/** Search's JQL as the fields make it, shown under them. */
@@ -26,7 +26,6 @@
 	$effect(() => void loadCatalog());
 
 	let open = $state<{ field: Field; anchor: Box; owner: Element } | null>(null);
-	let found = $state<User[]>([]);
 	const cached = $derived(Object.values($issues));
 
 	// an option, and what draws beside it as elsewhere in Jiro: a project's avatar, a type's icon, a status, a person, a
@@ -45,7 +44,7 @@
 		}
 		return [...by.values()];
 	}
-	const people = $derived(uniq([...cached.flatMap((i) => [i.assignee, i.reporter]), ...found].filter((u): u is User => !!u).map((u) => option(u.id, u.name, { user: u }))));
+	const people = $derived(uniq($known.filter((u) => u.id !== $me?.user.id).map((u) => option(u.id, u.name, { user: u }))));
 	const options = $derived<Record<Field, Option[]>>({
 		project: uniq([...($catalog?.projects ?? []), ...cached.map((i) => i.project)].map((p) => option(p.key, `${p.name} (${p.key})`, { project: p }))),
 		issuetype: uniq([...($catalog?.types ?? []), ...cached.map((i) => ({ name: i.type, icon: i.typeIcon }))].map((t) => option(t.name, t.name, { icon: t.icon }))),
@@ -66,7 +65,6 @@
 	function show(f: Field, e: MouseEvent) {
 		const owner = e.currentTarget as Element;
 		open = open?.owner === owner ? null : { field: f, anchor: owner.getBoundingClientRect(), owner };
-		if (f === 'assignee') findPeople('').then((u) => (found = u));
 	}
 </script>
 
@@ -96,7 +94,7 @@
 		multi
 		placeholder="{FIELDS.find(([x]) => x === f)?.[1]}…"
 		create={f === 'labels' ? (q) => option(q, q, { label: q }) : undefined}
-		onquery={f === 'assignee' ? (q) => findPeople(q).then((u) => (found = u)) : undefined}
+		onquery={f === 'assignee' ? searchPeople : undefined}
 		onpick={(v: Look) => toggle(f, v.id)}
 		onclose={() => (open = null)}
 	>

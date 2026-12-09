@@ -37,6 +37,6 @@ export const POST: RequestHandler = async ({ request, cookies }) => {
 	const me = (res.ok ? await res.json().catch(() => null) : null) as { displayName?: string; accountId?: string; name?: string; key?: string; avatarUrls?: Record<string, string> } | null;
 	if (!me?.displayName) return json({ error: `That doesn’t look like Jira (${res.status})` }, { status: 400 });
 
-	save(cookies, s);
+	await save(cookies, s);
 	return json({ user: { id: me.accountId ?? me.name ?? me.key, name: me.displayName, avatar: me.avatarUrls?.['48x48'] }, site: s.site, kind });
 };

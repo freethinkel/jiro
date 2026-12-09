@@ -671,3 +671,67 @@ test('a row dragged to another group of the list takes its status, or its assign
 	await row(page, 'DEMO-3').dragTo(group(/Egor Tester/));
 	await expect(group(/Egor Tester/).locator('[data-key="DEMO-3"]')).toBeVisible();
 });
+
+test('links: + links an issue from either side, × takes the link away', async ({ page }) => {
+	const jira = await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-1').click();
+	await detail(page).getByRole('button', { name: 'Link an issue' }).click();
+	await picker(page).getByRole('option', { name: /DEMO-1 blocks/ }).click();
+	await picker(page).getByRole('option', { name: /DEMO-3/ }).click();
+	await expect(detail(page).getByRole('heading', { name: 'blocks' })).toBeVisible();
+	await expect.poll(() => jira.writes.at(-1)?.body).toEqual({ type: { id: '1' }, inwardIssue: { key: 'DEMO-1' }, outwardIssue: { key: 'DEMO-3' } });
+	// fetched again: Jira's id, so it can be removed
+	await detail(page).getByRole('button', { name: 'Remove link to DEMO-3' }).click();
+	await expect(detail(page).getByRole('heading', { name: 'blocks' })).toHaveCount(0);
+	await expect.poll(() => jira.writes.at(-1)?.method).toBe('DELETE');
+});
+
+test('time: T logs work; W watches', async ({ page }) => {
+	const jira = await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-1').click();
+	await expect(detail(page).locator('[data-edit="time"]')).toHaveText('Log time');
+	await page.keyboard.press('t');
+	await detail(page).getByLabel('Log time').fill('1h 30m');
+	await page.keyboard.press('Enter');
+	await expect(detail(page).locator('[data-edit="time"]')).toContainText('1h 30m logged');
+	await expect.poll(() => jira.writes.at(-1)?.body).toEqual({ timeSpentSeconds: 5400 });
+
+	await page.keyboard.press('w');
+	await expect(detail(page).getByRole('button', { name: 'Stop watching' })).toBeVisible();
+	await expect.poll(() => jira.writes.at(-1)?.path).toMatch(/DEMO-1\/watchers$/);
+});
+
+test('marked rows: ⌘-click and ⇧-click mark several, the bar assigns them all; Esc unmarks', async ({ page }) => {
+	const jira = await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-1').click({ modifiers: ['ControlOrMeta'] });
+	await row(page, 'DEMO-4').click({ modifiers: ['Shift'] });
+	const bar = page.getByRole('toolbar', { name: 'Marked issues' });
+	await expect(bar).toContainText('4 marked');
+	await bar.getByRole('button', { name: 'Assignee' }).click();
+	await picker(page).getByRole('option', { name: /Ann Lee/ }).click();
+	await expect.poll(() => jira.writes.filter((w) => w.body?.fields?.assignee?.accountId === 'ann').length).toBe(4);
+	await page.keyboard.press('Escape');
+	await expect(bar).toHaveCount(0);
+});
+
+test('? lists the keys', async ({ page }) => {
+	await fakeJira(page);
+	await signIn(page);
+	await page.keyboard.press('?');
+	await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toContainText('Log time');
+});
+
+test('the assignee picker: no assignee, then me, then the people known, at once; typing filters them here', async ({ page }) => {
+	const jira = await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-1').click();
+	await detail(page).locator('[data-edit="assignee"]').waitFor();
+	await page.keyboard.press('a');
+	await expect(picker(page).getByRole('option')).toHaveText([/No assignee/, /Egor Tester/, /Ann Lee/]);
+	await page.keyboard.type('an');
+	await expect(picker(page).getByRole('option')).toHaveText([/Ann Lee/]);
+	await expect.poll(() => jira.writes.length).toBe(0);
+});

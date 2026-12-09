@@ -24,15 +24,25 @@ self.addEventListener('activate', (e) =>
  * A picture never changes under its URL (an attachment's id, an avatar's): the kept one, else the network's, kept.
  * Another site's (an avatar CDN) is kept only when it answers CORS: an opaque answer can't be checked for an error,
  * and Chrome counts megabytes of quota for each.
- * ponytail: kept with no limit; drop the oldest if the cache grows too big
+ * At most KEEP of them: past that the first kept go, every PRUNE pictures put (a cache lists its entries oldest first).
+ * ponytail: oldest put, not least used; a hit doesn't make one young again. Track use if often-shown ones get dropped
  */
+const KEEP = 3000;
+const PRUNE = 50;
+let puts = 0;
+
+async function prune(cache: Cache) {
+	const keys = await cache.keys();
+	await Promise.all(keys.slice(0, Math.max(0, keys.length - KEEP)).map((k) => cache.delete(k)));
+}
+
 async function picture(req: Request) {
 	const cache = await caches.open(FILES);
 	const hit = await cache.match(req.url);
 	if (hit) return hit;
 	const own = new URL(req.url).origin === location.origin;
 	const res = (await fetch(own ? req : new Request(req.url, { mode: 'cors', credentials: 'omit' })).catch(() => null)) ?? (await fetch(req));
-	if (res.ok && res.type !== 'opaque') void cache.put(req.url, res.clone());
+	if (res.ok && res.type !== 'opaque') void cache.put(req.url, res.clone()).then(() => ++puts % PRUNE || prune(cache));
 	return res;
 }
 

@@ -19,6 +19,8 @@
 	import { page } from '$app/state';
 	import { Avatar } from '#lib/shared/components/avatar/index.ts';
 	import { CommandPalette, type Action } from '#lib/modules/app/components/command-palette/index.ts';
+	import { BulkBar } from '#lib/modules/issue/components/bulk-bar/index.ts';
+	import { Shortcuts } from '#lib/modules/app/components/shortcuts/index.ts';
 	import { CreateIssue } from '#lib/modules/issue/components/create-issue/index.ts';
 	import { IssueBoard } from '#lib/modules/issue/components/issue-board/index.ts';
 	import { IssueList } from '#lib/modules/issue/components/issue-list/index.ts';
@@ -121,6 +123,23 @@
 	/** The issue the keys and the palette act on. */
 	const target = $derived(current ?? peeked ?? (cursor ? $issues[cursor] : undefined));
 
+	// the rows marked for a change to all of them: ⌘/Ctrl-click, ⇧-click up to one, X; gone with the view
+	let marked = $state<string[]>([]);
+	let markedFrom: string | null = null;
+	$effect(() => {
+		void view.id;
+		marked = [];
+	});
+	function mark(k: string, range = false) {
+		const keys = order.map((i) => i.key);
+		if (range && markedFrom && keys.includes(markedFrom)) {
+			const [a, b] = [keys.indexOf(markedFrom), keys.indexOf(k)].sort((x, y) => x - y);
+			marked = [...new Set([...marked, ...keys.slice(a, b + 1)])];
+		} else marked = marked.includes(k) ? marked.filter((x) => x !== k) : [...marked, k];
+		markedFrom = k;
+	}
+	let help = $state(false);
+
 	let picker = $state<{ anchor: Box; owner: Element; issue: Issue } | null>(null);
 	/** Opens the transitions for `issue` under `el`; they arrive with the issue, so a row's first click fetches it. */
 	function pickStatus(el: Element, issue: Issue) {
@@ -176,7 +195,13 @@
 					{ id: 'labels', label: `Change labels of ${t.key}…`, hint: 'L', run: () => setTimeout(() => editProp('labels')) }
 				);
 		}
+		if (t && (key || peek))
+			out.push(
+				{ id: 'time', label: `Log time on ${t.key}…`, hint: 'T', run: () => setTimeout(() => editProp('time')) },
+				{ id: 'watch', label: `${t.watching ? 'Stop watching' : 'Watch'} ${t.key}`, hint: 'W', run: () => document.querySelector<HTMLElement>('[data-watch]')?.click() }
+			);
 		out.push({ id: 'new', label: 'New issue…', hint: 'C', run: () => (creating = true) });
+		out.push({ id: 'keys', label: 'Keyboard shortcuts', hint: '?', run: () => (help = true) });
 		out.push(
 			{ id: 'list', label: 'Show as list', hint: 'G L', run: () => setMode('list') },
 			{ id: 'board', label: 'Show as board', hint: 'G B', run: () => setMode('board') },
@@ -250,7 +275,8 @@
 	/**
 	 * Linear's keys. ⌘K the palette, ⌘. copies the issue's link. In the list J/K (↓/↑) move the highlight, Enter opens,
 	 * Space looks; on an open issue J/K go to the next and previous, Esc back. S status, A assignee, P priority, L labels
-	 * (on the issue in front), O Jira, C a new issue, G L / G B list or board, 1/2 too, / the search.
+	 * (on the issue in front), T log time, W watch, O Jira, C a new issue, G L / G B list or board, 1/2 too, / the search,
+	 * X marks the row for a change to several, ? the keys.
 	 */
 	function keydown(e: KeyboardEvent) {
 		const t = e.target as HTMLElement;
@@ -277,8 +303,15 @@
 		else if (e.key === '/') {
 			e.preventDefault();
 			document.querySelector<HTMLInputElement>('input[type=search]')?.focus();
-		} else if (e.key === 'Escape') {
-			if (key) back();
+		} else if (e.key === '?') help = true;
+		else if (k === 'x' && !key && (peek ?? cursor)) mark((peek ?? cursor)!);
+		else if (k === 't' && (key || peek)) {
+			e.preventDefault();
+			editProp('time');
+		} else if (k === 'w' && (key || peek)) document.querySelector<HTMLElement>('[data-watch]')?.click();
+		else if (e.key === 'Escape') {
+			if (marked.length && !key) marked = [];
+			else if (key) back();
 			else if (peek) peek = null;
 		} else if (k === 's' && target) {
 			e.preventDefault();
@@ -457,7 +490,7 @@
 					{:else if mode === 'board'}
 						<IssueBoard issues={shown} {show} unread={(i) => unread($seen, i)} config={view.board?.columns} selected={peek ?? cursor} onselect={openIssue} oncreate={(c) => (creating = c)} onerror={report} />
 					{:else}
-						<IssueList {groups} {show} unread={(i) => unread($seen, i)} selected={peek ?? cursor} onselect={openIssue} onstatus={pickStatus} onmove={display.group === 'none' ? undefined : (k, g) => moveToGroup(k, display.group ?? 'cat', g).catch(report)} />
+						<IssueList {groups} {show} unread={(i) => unread($seen, i)} selected={peek ?? cursor} onselect={openIssue} onstatus={pickStatus} onmove={display.group === 'none' ? undefined : (k, g) => moveToGroup(k, display.group ?? 'cat', g).catch(report)} {marked} onmark={mark} />
 					{/if}
 				{/if}
 			</main>
@@ -526,6 +559,14 @@
 				openIssue(k);
 			}}
 		/>
+	{/if}
+
+	{#if marked.length && !key}
+		<BulkBar keys={marked} onclear={() => (marked = [])} onerror={report} />
+	{/if}
+
+	{#if help}
+		<Shortcuts onclose={() => (help = false)} />
 	{/if}
 
 	{#if palette}

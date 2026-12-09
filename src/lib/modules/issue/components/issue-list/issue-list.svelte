@@ -16,8 +16,10 @@
 		selected,
 		onselect,
 		onstatus,
-		onmove
-	}: { groups: Group[]; /** Updated since last looked at: a dot. */ unread: (i: Issue) => boolean; /** The properties a row shows (Display). */ show: string[]; selected: string | null; onselect: (key: string) => void; onstatus: (el: Element, issue: Issue) => void; /** A row dropped on another group; none: rows stay put. */ onmove?: (key: string, g: Group) => void } = $props();
+		onmove,
+		marked = [],
+		onmark
+	}: { groups: Group[]; /** Updated since last looked at: a dot. */ unread: (i: Issue) => boolean; /** The properties a row shows (Display). */ show: string[]; selected: string | null; onselect: (key: string) => void; onstatus: (el: Element, issue: Issue) => void; /** A row dropped on another group; none: rows stay put. */ onmove?: (key: string, g: Group) => void; /** The rows marked for a change to all of them. */ marked?: string[]; /** ⌘/Ctrl-click marks a row or unmarks it, ⇧-click marks up to it (`range`). */ onmark?: (key: string, range: boolean) => void } = $props();
 
 	// the row being dragged to another group, and the group under it. ponytail: HTML drag and drop, as the board: a long
 	// press on iOS; a pointer-driven drag if a phone needs it to feel native
@@ -37,14 +39,15 @@
 	const keyWidth = $derived(Math.max(0, ...groups.flatMap((g) => g.issues.map((i) => i.key.length))) + 1);
 
 	// the MRs the rows link to, done ones too as Linear shows them (known once an issue was opened: its fields hold the
-	// link); a folded group asks nothing. ponytail: one request per MR, one at a time; a GraphQL batch if lists grow
+	// link); a folded group asks nothing (mr.model.ts asks four at a time)
 	$effect(() => {
 		if (has('mrs')) for (const g of groups) if (!collapsed[g.id]) for (const i of g.issues) for (const u of mrsOf(i, $linked)) loadMr(u, i.key);
 	});
 
 	function click(e: MouseEvent, issue: Issue) {
 		const icon = (e.target as Element).closest('[data-status]');
-		if (icon) onstatus(icon, issue);
+		if (onmark && (e.metaKey || e.ctrlKey || e.shiftKey)) onmark(issue.key, e.shiftKey);
+		else if (icon) onstatus(icon, issue);
 		else onselect(issue.key);
 	}
 </script>
@@ -74,8 +77,9 @@
 				{#if !collapsed[g.id]}
 					{#each g.issues as i (i.key)}
 						<button
-							class="flex h-9 w-full items-center gap-3 rounded-md pr-3 pl-4 max-md:px-3.5 [contain-intrinsic-size:auto_2.25rem] [content-visibility:auto] text-left max-md:h-12 {selected === i.key ? 'bg-accent-tint' : 'mouse-hover:bg-hover'} {drag === i.key ? 'opacity-40' : ''}"
+							class="flex h-9 w-full items-center gap-3 rounded-md pr-3 pl-4 max-md:px-3.5 [contain-intrinsic-size:auto_2.25rem] [content-visibility:auto] text-left max-md:h-12 {marked.includes(i.key) ? 'bg-selected' : selected === i.key ? 'bg-accent-tint' : 'mouse-hover:bg-hover'} {drag === i.key ? 'opacity-40' : ''}"
 							data-key={i.key}
+							aria-pressed={marked.includes(i.key) || undefined}
 							draggable={!!onmove}
 							ondragstart={(e) => (e.dataTransfer!.setData('text/plain', `${i.key} ${i.summary}`), requestAnimationFrame(() => (drag = i.key)))}
 							ondragend={() => (drag = over = null)}

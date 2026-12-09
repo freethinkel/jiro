@@ -10,7 +10,7 @@ export const GET: RequestHandler = async ({ url, cookies }) => {
 	// the raw path: a project's path comes encoded (group%2Fapp), which the route's decoded params would lose
 	const [host, ...rest] = url.pathname.slice('/api/gitlab/'.length).split('/');
 	const path = rest.join('/');
-	const token = tokens(cookies)[host];
+	const token = (await tokens(cookies))[host];
 	if (!token) return json({ error: `No GitLab token for ${host}`, token: false }, { status: 401 });
 	if (!path.startsWith('api/v4/')) return json({ error: 'Only GitLab’s API' }, { status: 400 });
 	try {

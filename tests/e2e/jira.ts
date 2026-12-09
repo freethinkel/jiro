@@ -42,12 +42,16 @@ const issue = (n: number, summary: string, status: keyof typeof STATUS, assignee
 		comment: { comments: n === 1 ? [{ id: 'c1', author: ANN, body: doc('Looks good to me'), created: '2026-12-01T09:00:00.000+0000' }] : [] },
 		attachment: [],
 		subtasks: [],
-		issuelinks: [],
+		issuelinks: [] as any[],
+		timetracking: {} as Record<string, number>,
+		watches: { isWatching: false, watchCount: 0 },
 		customfield_1: n === 1 ? TEAMS[0] : null,
 		customfield_2: n === 1 ? 'https://gitlab.example.com/acme/app/-/merge_requests/7' : n === 3 ? 'https://gitlab.example.com/acme/app/-/merge_requests/8' : null,
 		...extra
 	}
 });
+
+const LINK_TYPES = [{ id: '1', name: 'Blocks', outward: 'blocks', inward: 'is blocked by' }];
 
 const NAMES = { customfield_1: 'Team', customfield_2: 'MR', summary: 'Summary', status: 'Status' };
 const SCHEMA = { customfield_1: { type: 'option' }, customfield_2: { type: 'string' }, summary: { type: 'string' }, status: { type: 'status' } };
@@ -135,7 +139,21 @@ export async function fakeJira(page: Page) {
 			if (i) i.fields.updated = new Date().toISOString();
 			if (path.endsWith('/transitions') && i) i.fields.status = Object.values(STATUS).find((s) => s.id === body.transition.id)!;
 			else if (path.endsWith('/comment') && i) i.fields.comment.comments.push({ id: `c${Date.now()}`, author: ME, body: body.body, created: new Date().toISOString() });
-			else if (/\/comment\/[^/]+$/.test(path) && i) {
+			else if (path.endsWith('/worklog') && i) {
+				const t = i.fields.timetracking;
+				t.timeSpentSeconds = (t.timeSpentSeconds ?? 0) + body.timeSpentSeconds;
+			} else if (path.endsWith('/watchers') && i) i.fields.watches = { isWatching: method === 'POST', watchCount: method === 'POST' ? 1 : 0 };
+			else if (path === 'api/2/issueLink') {
+				// as Jira: the inward issue shows the outward one by the outward words, and the other way round
+				const [a, b] = [find(body.inwardIssue.key)!, find(body.outwardIssue.key)!];
+				const type = LINK_TYPES.find((t) => t.id === body.type.id)!;
+				const id = `l${Date.now()}`;
+				a.fields.issuelinks.push({ id, type, outwardIssue: { key: b.key, fields: { summary: b.fields.summary, status: b.fields.status } } });
+				b.fields.issuelinks.push({ id, type, inwardIssue: { key: a.key, fields: { summary: a.fields.summary, status: a.fields.status } } });
+			} else if (path.startsWith('api/2/issueLink/')) {
+				const id = path.split('/').at(-1);
+				for (const x of jira.issues) x.fields.issuelinks = x.fields.issuelinks.filter((l) => l.id !== id);
+			} else if (/\/comment\/[^/]+$/.test(path) && i) {
 				const id = path.split('/').at(-1);
 				const all = i.fields.comment.comments;
 				if (method === 'DELETE') i.fields.comment.comments = all.filter((c: { id: string }) => c.id !== id);
@@ -171,6 +189,7 @@ export async function fakeJira(page: Page) {
 			});
 		}
 		if (path === 'api/2/myself') return json(route, ME);
+		if (path === 'api/2/issueLinkType') return json(route, { issueLinkTypes: LINK_TYPES });
 		if (path === 'api/2/filter/favourite') return json(route, []);
 		if (path === 'agile/1.0/board') return json(route, { values: [] });
 		if (/createmeta\/DEMO\/issuetypes$/.test(path))

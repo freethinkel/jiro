@@ -1,6 +1,7 @@
 // GitLab merge requests an issue links to, and their pipelines: asked of GitLab through /api/gitlab with the user's own
 // read_api token, one per GitLab host.
 import { atom } from 'nanostores';
+import * as db from '#lib/shared/db/db.ts';
 import type { Issue } from '#lib/shared/jira/api.ts';
 import type { Event } from './events.ts';
 
@@ -25,7 +26,7 @@ export type MrState = Mr | { token: string } | { error: string };
 
 export const mrs = atom<Record<string, MrState>>({});
 
-/** Pipelines that ended while Jiro was open, as Inbox's lines. ponytail: this session's only; into SQLite if a reload losing them matters. */
+/** Pipelines that ended while Jiro was open, as Inbox's lines; kept in SQLite (the last 100: Inbox shows two weeks). */
 export const pipelineEvents = atom<Event[]>([]);
 
 /** The MRs list rows link to, by issue key: what each sync read from the fields an MR link was seen in. */
@@ -66,8 +67,16 @@ const asked = new Map<string, number>();
 const polling = new Map<string, ReturnType<typeof setTimeout>>();
 // the issue each MR was asked for: whose Inbox line its pipeline's end is
 const issueOf = new Map<string, string>();
-// one at a time: a list of issues mustn't fire fifty at GitLab
-let line: Promise<unknown> = Promise.resolve();
+// four at a time: a list of issues mustn't fire fifty at GitLab
+// ponytail: a request or two per MR; GitLab's GraphQL takes a project's MRs in one, if lists of hundreds come
+const LANES = 4;
+const lanes: Promise<unknown>[] = Array.from({ length: LANES }, () => Promise.resolve());
+let lane = 0;
+/** `job` after what the next lane is doing; answers when it is done. */
+function queued(job: () => Promise<unknown>) {
+	const i = lane++ % LANES;
+	return (lanes[i] = lanes[i].then(job));
+}
 
 const set = (url: string, s: MrState) => mrs.set({ ...mrs.get(), [url]: s });
 
@@ -85,10 +94,10 @@ async function failedJob(host: string, project: number, pipeline: number): Promi
 export function loadMr(url: string, key?: string, force = false) {
 	const m = url.match(MR);
 	if (key) issueOf.set(url, key);
-	if (!m || (!force && Date.now() - (asked.get(url) ?? 0) < FRESH)) return line;
+	if (!m || (!force && Date.now() - (asked.get(url) ?? 0) < FRESH)) return Promise.resolve();
 	asked.set(url, Date.now());
 	const [, host, project, iid] = m;
-	return (line = line.then(async () => {
+	return queued(async () => {
 		try {
 			const res = await fetch(`/api/gitlab/${host}/api/v4/projects/${encodeURIComponent(project)}/merge_requests/${iid}`);
 			const d: any = await res.json().catch(() => ({}));
@@ -109,13 +118,14 @@ export function loadMr(url: string, key?: string, force = false) {
 			if (issue && ended && was && 'pipeline' in was && was.pipeline && GOING.has(was.pipeline)) {
 				const text = pipeline === 'failed' ? `Pipeline failed${job ? `: ${job.name}` : ''}` : 'Pipeline passed';
 				const e: Event = { key: issue, id: `p${p.id}`, at: new Date().toISOString(), who: null, kind: pipeline === 'failed' ? 'failed' : 'passed', text };
-				pipelineEvents.set([e, ...pipelineEvents.get()]);
+				pipelineEvents.set([e, ...pipelineEvents.get()].slice(0, 100));
+				db.set('pipelines', pipelineEvents.get());
 			}
 		} catch {
 			// offline: what was known stays
 			asked.delete(url);
 		}
-	}));
+	});
 }
 
 /** Keeps a token for the GitLab `url` is on, then asks again for every MR there. */
