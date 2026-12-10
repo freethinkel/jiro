@@ -35,17 +35,20 @@ export const shownProps = (d: Display): string[] => {
 	return (d.mrs ?? !phone) ? [...props, 'mrs'] : props;
 };
 
-const facetsOf = (i: Issue) => [`s:${i.status.name}`, `t:${i.type}`, ...i.labels.map((l) => `l:${l}`)];
+const facetsOf = (i: Issue) => [`s:${i.status.name}`, `t:${i.type}`, ...i.labels.map((l) => `l:${l}`), ...(i.team ? [`m:${i.team}`] : [])];
 
 /** Whether the issue passes the facets: any of a kind, all kinds. */
 export function matches(facets: string[], i: Issue) {
 	const has = new Set(facetsOf(i));
-	return ['s:', 't:', 'l:'].every((k) => !facets.some((f) => f.startsWith(k)) || facets.some((f) => f.startsWith(k) && has.has(f)));
+	return ['s:', 't:', 'l:', 'm:'].every((k) => !facets.some((f) => f.startsWith(k)) || facets.some((f) => f.startsWith(k) && has.has(f)));
 }
 
 const quote = (s: string) => `"${s.replace(/["\\]/g, '\\$&')}"`;
 
-/** `jql` narrowed by Filter's people and facets, so a Jira filter saved from it lists what the view shows here. */
+/**
+ * `jql` narrowed by Filter's people and facets, so a Jira filter saved from it lists what the view shows here.
+ * ponytail: not its teams: a facet has a team's name, the JQL wants its id; map them by `choices` if saved filters need it.
+ */
 export function withFilter(jql: string, people: string[], facets: string[]) {
 	const any = (field: string, values: string[]) => values.length && `${field} in (${values.map(quote).join(', ')})`;
 	const ids = people.filter((p) => p !== UNASSIGNED);

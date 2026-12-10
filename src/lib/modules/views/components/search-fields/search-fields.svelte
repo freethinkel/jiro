@@ -8,8 +8,9 @@
 	import { ProjectIcon } from '#lib/shared/components/project-icon/index.ts';
 	import { StatusIcon } from '#lib/modules/issue/components/status-icon/index.ts';
 	import { me } from '#lib/modules/session/model/index.ts';
-	import { issues, people as known, searchPeople } from '#lib/modules/issue/model/index.ts';
-	import { catalog, criteria, loadCatalog, searchFor, type Criteria } from '#lib/modules/views/model/index.ts';
+	import { choices, findTeams, issues, people as known, searchPeople } from '#lib/modules/issue/model/index.ts';
+	import type { Opt } from '#lib/shared/jira/fields.ts';
+	import { catalog, criteria, loadCatalog, searchFor, teamField, type Criteria } from '#lib/modules/views/model/index.ts';
 
 	/** Search's JQL as the fields make it, shown under them. */
 	let { jql }: { jql: string } = $props();
@@ -20,10 +21,17 @@
 		['issuetype', 'Type'],
 		['status', 'Status'],
 		['assignee', 'Assignee'],
-		['labels', 'Labels']
+		['labels', 'Labels'],
+		['team', 'Team']
 	];
+	// Team only where the site has the field
+	const fields = $derived(FIELDS.filter(([f]) => f !== 'team' || $teamField));
 
 	$effect(() => void loadCatalog());
+	// the teams: the cached ones at once (`choices`), Jira's after; typed, Jira's that match
+	let found = $state<Opt[]>([]);
+	const findTeam = (q = '') => $teamField && findTeams($teamField, q, (t) => (found = t)).then((t) => (found = t), () => {});
+	$effect(() => void ($teamField && findTeam()));
 
 	// `first`: what was chosen when it opened, listed on top; kept as it was, so rows don't jump while ticking
 	let open = $state<{ field: Field; anchor: Box; owner: Element; first: string[] } | null>(null);
@@ -51,7 +59,8 @@
 		issuetype: uniq([...($catalog?.types ?? []), ...cached.map((i) => ({ name: i.type, icon: i.typeIcon }))].map((t) => option(t.name, t.name, { icon: t.icon }))),
 		status: uniq([...($catalog?.statuses ?? []), ...cached.map((i) => i.status)].map((s) => option(s.name, s.name, { cat: s.cat }))),
 		assignee: uniq([option('me', 'Me', { user: $me?.user ?? null }), option('none', 'Unassigned', { user: null }), ...people]),
-		labels: uniq(cached.flatMap((i) => i.labels).map((l) => option(l, l, { label: l })))
+		labels: uniq(cached.flatMap((i) => i.labels).map((l) => option(l, l, { label: l }))),
+		team: uniq([...found, ...(($teamField && $choices[$teamField]) || [])].map((t) => option(t.id, t.name, { icon: t.icon })))
 	});
 
 	const named = (f: Field, v: string) => options[f].find((o) => o.id === v)?.label ?? v;
@@ -70,7 +79,7 @@
 </script>
 
 <div class="flex flex-wrap items-center gap-1.5 px-3 pb-2">
-	{#each FIELDS as [f, name] (f)}
+	{#each fields as [f, name] (f)}
 		{@const values = chosen(f)}
 		<button
 			class="flex h-control max-w-64 items-center gap-1 rounded-md border px-2 text-control max-md:px-3 {values.length ? 'bg-accent-tint text-text' : 'text-text-muted hover:bg-hover hover:text-text'}"
@@ -96,7 +105,7 @@
 		multi
 		placeholder="{FIELDS.find(([x]) => x === f)?.[1]}…"
 		create={f === 'labels' ? (q) => option(q, q, { label: q }) : undefined}
-		onquery={f === 'assignee' ? searchPeople : undefined}
+		onquery={f === 'assignee' ? searchPeople : f === 'team' ? findTeam : undefined}
 		onpick={(v: Look) => toggle(f, v.id)}
 		onclose={() => (open = null)}
 	>

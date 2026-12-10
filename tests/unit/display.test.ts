@@ -35,3 +35,14 @@ test("doneOf: a view's JQL without its unresolved clause, narrowed to the done o
 	expect(v('project = VN AND statusCategory != Done')).toBe('(project = VN) AND (statusCategory = Done AND updated >= -90d)');
 	expect(v('statusCategory = "Team Review"')).toBeUndefined();
 });
+
+test('Team: a facet by the team’s name; in Search, the site’s Team field by the team’s id, left out where there is none', async () => {
+	expect(matches(['m:Lyra'], { ...issue, team: 'Lyra' } as Issue)).toBe(true);
+	expect(matches(['m:Lyra'], issue)).toBe(false);
+	const { searchView, teamField } = await import('#lib/modules/views/model/views.model.ts');
+	teamField.set('customfield_10001');
+	expect(searchView('', { team: ['t-1', 't-2'] }).jql).toBe('cf[10001] in ("t-1", "t-2") ORDER BY updated DESC');
+	teamField.set(null);
+	expect(searchView('', { team: ['t-1'], status: ['Open'] }).jql).toBe('status in ("Open") ORDER BY updated DESC');
+	teamField.set(undefined);
+});

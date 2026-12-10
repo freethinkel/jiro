@@ -47,6 +47,12 @@ test('list and board, Display grouping, Filter', async ({ page }) => {
 	await expect(picker(page).getByRole('option', { name: /^frontend/ })).toBeVisible();
 	await expect(picker(page).getByRole('option', { name: 'Status' })).toHaveCount(0);
 	await expect(row(page, 'DEMO-1')).toBeVisible();
+	// the site's Team field: its teams, as the view's issues have them
+	await picker(page).getByRole('textbox').fill('');
+	await picker(page).getByRole('option', { name: 'Team' }).click();
+	await picker(page).getByRole('option', { name: /^Lyra/ }).click();
+	await expect(page.locator('main [data-key]')).toHaveCount(1);
+	await expect(row(page, 'DEMO-1')).toBeVisible();
 });
 
 test('an issue in full: text, properties, activity; Esc goes back', async ({ page }) => {

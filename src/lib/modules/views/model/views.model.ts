@@ -142,8 +142,11 @@ export const searched = kept('search', '');
 // JQL reads as JQL by its operators; anything else is Jira's text search, as a prefix (the palette's way)
 const JQL = /[=~<>]|\border\s+by\b|\bis\s+(not\s+)?empty\b|\bin\s*\(/i;
 
-/** Search's fields, Jira's basic search: values of each, any of them; all fields. Assignee: an id, `me` or `none`. */
-export type Criteria = Partial<Record<'project' | 'issuetype' | 'status' | 'assignee' | 'labels', string[]>>;
+/**
+ * Search's fields, Jira's basic search: values of each, any of them; all fields. Assignee: an id, `me` or `none`. Team:
+ * a team's id, in the site's Team field (none: the field is left out).
+ */
+export type Criteria = Partial<Record<'project' | 'issuetype' | 'status' | 'assignee' | 'labels' | 'team', string[]>>;
 export const criteria = kept<Criteria>('criteria', {});
 
 const quote = (s: string) => `"${s.replace(/["\\]/g, '\\$&')}"`;
@@ -157,9 +160,11 @@ export function searchView(q: string, c: Criteria = {}): View {
 	const t = q.trim();
 	const typed = JQL.test(t);
 	const [w, order] = typed ? t.split(/\border\s+by\b/i) : [t && `text ~ ${quote(`${t}*`)}`];
+	const team = teamField.get();
+	const name = (f: string) => (f !== 'team' ? f : team ? `cf[${team.replace('customfield_', '')}]` : null);
 	const fields = Object.entries(c)
-		.filter(([, v]) => v?.length)
-		.map(([f, v]) => `${f} in (${v!.map((x) => value(f, x)).join(', ')})`);
+		.filter(([f, v]) => v?.length && name(f))
+		.map(([f, v]) => `${name(f)} in (${v!.map((x) => value(f, x)).join(', ')})`);
 	const where = w?.trim();
 	// typed JQL in brackets: its ORs stay its own
 	const jql = [where && typed && fields.length ? `(${where})` : where, ...fields].filter(Boolean).join(' AND ');
