@@ -26,62 +26,13 @@ function database() {
 // set up again
 async function migrate(sql: Database) {
 	const [{ user_version }] = await sql.select<{ user_version: number }>`PRAGMA user_version`;
-	if (user_version < 1) {
-		await sql.exec`CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)`;
-		await sql.exec`CREATE TABLE IF NOT EXISTS issues (key TEXT PRIMARY KEY, data TEXT NOT NULL)`;
-		await sql.exec`CREATE TABLE IF NOT EXISTS lists (view TEXT PRIMARY KEY, data TEXT NOT NULL)`;
-		await fromIndexedDb(sql);
-		await sql.exec`PRAGMA user_version = 1`;
-	}
-	if (user_version < 2) await bySite(sql);
+	if (user_version >= 2) return;
+	// several sites: each row is one's
+	await sql.exec`CREATE TABLE IF NOT EXISTS kv (site TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (site, key))`;
+	await sql.exec`CREATE TABLE IF NOT EXISTS issues (site TEXT NOT NULL, key TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (site, key))`;
+	await sql.exec`CREATE TABLE IF NOT EXISTS lists (site TEXT NOT NULL, view TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (site, view))`;
+	await sql.exec`PRAGMA user_version = 2`;
 }
-
-// 2: several sites, each row is one's. The rows of before are the site they signed in to (kv's `me`); with no `me`
-// there is no site to keep them for.
-const bySite = (sql: Database) =>
-	sql.transaction(async (tx) => {
-		const of = (await tx.select<{ site: string }>`SELECT value ->> 'site' AS site FROM kv WHERE key = 'me'`)[0]?.site ?? '';
-		await tx.exec`CREATE TABLE kv2 (site TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (site, key))`;
-		await tx.exec`CREATE TABLE issues2 (site TEXT NOT NULL, key TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (site, key))`;
-		await tx.exec`CREATE TABLE lists2 (site TEXT NOT NULL, view TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (site, view))`;
-		if (of) {
-			await tx.exec`INSERT INTO kv2 SELECT ${of}, key, value FROM kv`;
-			await tx.exec`INSERT INTO issues2 SELECT ${of}, key, data FROM issues`;
-			await tx.exec`INSERT INTO lists2 SELECT ${of}, view, data FROM lists`;
-		}
-		await tx.exec`DROP TABLE kv`;
-		await tx.exec`DROP TABLE issues`;
-		await tx.exec`DROP TABLE lists`;
-		await tx.exec`ALTER TABLE kv2 RENAME TO kv`;
-		await tx.exec`ALTER TABLE issues2 RENAME TO issues`;
-		await tx.exec`ALTER TABLE lists2 RENAME TO lists`;
-		await tx.exec`PRAGMA user_version = 2`;
-	});
-
-// ponytail: the cache before SQLite, moved over once (its unsent changes matter); drop when no one has it any more
-async function fromIndexedDb(sql: Database) {
-	try {
-		if (!(await indexedDB.databases()).some((d) => d.name === 'jiro')) return;
-		const old = await done(indexedDB.open('jiro'));
-		const store = old.transaction('kv').objectStore('kv');
-		const [keys, values] = await Promise.all([done(store.getAllKeys()), done(store.getAll())]);
-		old.close();
-		for (const [i, key] of keys.entries()) {
-			if (key === 'issues') await sql.exec`INSERT OR REPLACE INTO issues SELECT value ->> 'key', value FROM json_each(${JSON.stringify(Object.values(values[i]))})`;
-			else if (key === 'lists') for (const [view, list] of Object.entries(values[i])) await sql.exec`INSERT OR REPLACE INTO lists VALUES (${view}, ${JSON.stringify(list)})`;
-			else await sql.exec`INSERT OR REPLACE INTO kv VALUES (${String(key)}, ${JSON.stringify(values[i])})`;
-		}
-		indexedDB.deleteDatabase('jiro');
-	} catch (e) {
-		console.error('The old cache was not moved over', e);
-	}
-}
-
-const done = <T>(r: IDBRequest<T>) =>
-	new Promise<T>((ok, fail) => {
-		r.onsuccess = () => ok(r.result);
-		r.onerror = () => fail(r.error);
-	});
 
 // a tab shows one site: every read and write below is that site's rows
 let site = '';

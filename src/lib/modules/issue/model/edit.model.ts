@@ -1,38 +1,111 @@
 // Changes to issues: shown at once, sent to Jira (or queued), put back when Jira refuses; and creating issues.
-import { api, attachment, dur, rest, type Attachment, type Comment, type Issue, type Link, type LinkType, type Ref, type Rich, type Transition, type User } from '#lib/shared/jira/api.ts';
+import { atom } from 'nanostores';
+import * as db from '#lib/shared/db/db.ts';
+import { api, attachment, dur, rest, type Attachment, type Comment, type Issue, type Item, type Link, type LinkType, type Ref, type Rich, type Transition, type User } from '#lib/shared/jira/api.ts';
 import { change, editor, rebuild, type Change, type Opt } from '#lib/shared/jira/fields.ts';
 import { me } from '#lib/modules/session/model/session.model.ts';
 import { editable, editableOf, issues, open, path, put, type Editable } from './issue.model.ts';
 import type { Group, Grouping } from './grouping.ts';
 import { send } from './queue.model.ts';
 
-/** How to take a change back: what it was, and the change that undoes it. */
-type Undo = { label: string; run: () => Promise<unknown> };
-// the last changes, newest last; ponytail: this tab's, in memory, 30 deep: a reload forgets them
-const undos: Undo[] = [];
+/**
+ * The change that takes another back, as data: it outlives a reload (kept in SQLite). An issue's old value by what it
+ * showed: a priority, type or option by its name, a status by its id, found again on the way back.
+ */
+export type Step =
+	| { do: 'rename'; key: string; summary: string }
+	| { do: 'describe'; key: string; description: Rich }
+	| { do: 'assign'; key: string; user: User | null }
+	| { do: 'priority' | 'type'; key: string; name: string | null }
+	| { do: 'labels'; key: string; labels: string[] }
+	| { do: 'field'; key: string; id: string; name: string; items: Item[] }
+	| { do: 'status'; key: string; id: string; name: string }
+	| { do: 'estimate'; key: string; seconds: number }
+	| { do: 'watch'; key: string; on: boolean }
+	| { do: 'unlink'; key: string; other: string; label: string }
+	| { do: 'link'; key: string; label: string; issue: Ref }
+	| { do: 'all'; steps: Step[] };
+export type Undo = { label: string; step: Step };
+
+/** The last changes that can be taken back, newest last: 30, this site's, kept across reloads. */
+export const undos = atom<Undo[]>([]);
+const keepUndos = (u: Undo[]) => (undos.set(u.slice(-30)), db.set('undo', undos.get()));
 // a change to several issues collects theirs here, to be taken back as one
 let batch: Undo[] | null = null;
 // an undo running: the changes it makes aren't themselves remembered
 let undoing = false;
 
 /** Remembers how to take back the change about to go out; answers how to forget it, when Jira refuses the change. */
-function remember(key: string, label: string, run: () => Promise<unknown>): () => void {
+function remember(key: string, label: string, step: Step): () => void {
 	if (undoing) return () => {};
-	const u = { label: `${label} (${key})`, run };
-	(batch ?? undos).push(u);
-	if (undos.length > 30) undos.shift();
+	const u = { label: `${label} (${key})`, step };
+	if (batch) batch.push(u);
+	else keepUndos([...undos.get(), u]);
 	return () => {
-		for (const list of [undos, batch ?? []]) if (list.includes(u)) list.splice(list.indexOf(u), 1);
+		if (batch?.includes(u)) batch.splice(batch.indexOf(u), 1);
+		else keepUndos(undos.get().filter((x) => x !== u));
 	};
+}
+
+/** Does a step: the change it describes, made as the user would. */
+async function apply(s: Step): Promise<unknown> {
+	const cloud = me.get()?.kind === 'cloud';
+	switch (s.do) {
+		case 'rename':
+			return rename(s.key, s.summary);
+		case 'describe':
+			return describe(s.key, s.description);
+		case 'assign':
+			return assign(s.key, s.user);
+		case 'priority':
+			return prioritize(s.key, await choice(s.key, 'priority', s.name));
+		case 'type':
+			return retype(s.key, await choice(s.key, 'issuetype', s.name));
+		case 'labels':
+			return setLabels(s.key, s.labels);
+		case 'field': {
+			const f = (await editable(issues.get()[s.key]))[s.id];
+			const kind = f && editor(f.schema);
+			const undone = kind && rebuild(kind, s.items, f.options, cloud);
+			if (!undone) throw new Error(`${s.name} can’t be put back here: set it again`);
+			return setField(s.key, s.id, s.name, undone);
+		}
+		case 'status': {
+			const back = (await transitionsOf(s.key)).find((t) => t.to.id === s.id);
+			if (!back) throw new Error(`${s.key} has no way back to ${s.name}`);
+			return transition(s.key, back);
+		}
+		case 'estimate':
+			return estimate(s.key, s.seconds);
+		case 'watch':
+			return watch(s.key, s.on);
+		case 'unlink': {
+			// Jira's id came with the issue fetched again after linking
+			if (!issues.get()[s.key]?.links) await open(s.key);
+			const l = issues.get()[s.key]?.links?.find((l) => l.issue.key === s.other && l.label === s.label && !l.id.startsWith('pending-'));
+			return l && unlink(s.key, l.id);
+		}
+		case 'link': {
+			// linked again by the kind whose side reads as it did
+			const types = await linkTypes();
+			const out = types.find((t) => t.outward === s.label);
+			const type = out ?? types.find((t) => t.inward === s.label);
+			if (!type) throw new Error(`No “${s.label}” link here any more`);
+			return link(s.key, type, !!out, s.issue);
+		}
+		case 'all':
+			return Promise.all(s.steps.map(apply));
+	}
 }
 
 /** Takes the last change back (⌘Z); answers what it was, or null when nothing is left to undo. */
 export async function undo(): Promise<string | null> {
-	const u = undos.pop();
+	const u = undos.get().at(-1);
 	if (!u) return null;
+	keepUndos(undos.get().slice(0, -1));
 	undoing = true;
 	try {
-		await u.run();
+		await apply(u.step);
 	} finally {
 		undoing = false;
 	}
@@ -40,10 +113,10 @@ export async function undo(): Promise<string | null> {
 }
 
 /**
- * Shows `local` on the issue at once and PUTs `body`; Jira's refusal puts the issue back and throws. `back`: the change
+ * Shows `local` on the issue at once and PUTs `body`; Jira's refusal puts the issue back and throws. `back`: the step
  * that undoes it.
  */
-async function edit(key: string, local: Partial<Issue>, body: unknown, label: string, rich = false, back?: () => Promise<unknown>) {
+async function edit(key: string, local: Partial<Issue>, body: unknown, label: string, rich = false, back?: Step) {
 	const before = issues.get()[key];
 	put({ ...before, ...local });
 	const forget = back ? remember(key, label, back) : () => {};
@@ -67,11 +140,7 @@ async function choice(key: string, field: string, name: string | null) {
 export async function transition(key: string, t: Transition) {
 	const before = issues.get()[key];
 	put({ ...before, status: t.to, transitions: undefined });
-	const forget = remember(key, `Moving to ${t.to.name}`, async () => {
-		const back = (await transitionsOf(key)).find((x) => x.to.id === before.status.id);
-		if (!back) throw new Error(`${key} has no way back to ${before.status.name}`);
-		await transition(key, back);
-	});
+	const forget = remember(key, `Moving to ${t.to.name}`, { do: 'status', key, id: before.status.id, name: before.status.name });
 	try {
 		if (!(await send(key, 'POST', `${path(key)}/transitions`, { transition: { id: t.id } }, `Moving to ${t.to.name}`))) return;
 	} catch (e) {
@@ -124,34 +193,34 @@ const was = (key: string) => issues.get()[key];
 export async function rename(key: string, summary: string): Promise<void> {
 	const old = was(key).summary;
 	if (!summary.trim() || summary === old) return;
-	await edit(key, { summary }, { fields: { summary } }, 'Renaming', false, () => rename(key, old));
+	await edit(key, { summary }, { fields: { summary } }, 'Renaming', false, { do: 'rename', key, summary: old });
 }
 
 /** Shows the new description at once; Jira's refusal puts the old one back and throws. */
 export function describe(key: string, description: Rich): Promise<void> {
 	const old = was(key).description ?? null;
-	return edit(key, { description }, { fields: { description } }, 'Editing the description', true, () => describe(key, old));
+	return edit(key, { description }, { fields: { description } }, 'Editing the description', true, { do: 'describe', key, description: old });
 }
 
 export function assign(key: string, u: User | null): Promise<void> {
 	const old = was(key).assignee;
-	return edit(key, { assignee: u }, { fields: { assignee: change.user(u, me.get()?.kind === 'cloud').body } }, 'Assigning', false, () => assign(key, old));
+	return edit(key, { assignee: u }, { fields: { assignee: change.user(u, me.get()?.kind === 'cloud').body } }, 'Assigning', false, { do: 'assign', key, user: old });
 }
 
 export function prioritize(key: string, p: Opt): Promise<void> {
 	const old = was(key).priority;
-	return edit(key, { priority: p.name, priorityIcon: p.icon }, { fields: { priority: { id: p.id } } }, 'Changing the priority', false, async () => prioritize(key, await choice(key, 'priority', old)));
+	return edit(key, { priority: p.name, priorityIcon: p.icon }, { fields: { priority: { id: p.id } } }, 'Changing the priority', false, { do: 'priority', key, name: old });
 }
 
 /** Another type: Jira takes it when the type's workflow and fields are the same, else it wants a move, in Jira. */
 export function retype(key: string, t: Opt): Promise<void> {
 	const old = was(key).type;
-	return edit(key, { type: t.name, typeIcon: t.icon }, { fields: { issuetype: { id: t.id } } }, 'Changing the type', false, async () => retype(key, await choice(key, 'issuetype', old)));
+	return edit(key, { type: t.name, typeIcon: t.icon }, { fields: { issuetype: { id: t.id } } }, 'Changing the type', false, { do: 'type', key, name: old });
 }
 
 export function setLabels(key: string, labels: string[]): Promise<void> {
 	const old = was(key).labels;
-	return edit(key, { labels }, { fields: { labels } }, 'Changing the labels', false, () => setLabels(key, old));
+	return edit(key, { labels }, { fields: { labels } }, 'Changing the labels', false, { do: 'labels', key, labels: old });
 }
 
 /**
@@ -162,14 +231,7 @@ export function setField(key: string, id: string, name: string, c: Change): Prom
 	const i = was(key);
 	const old = i.props?.[id]?.items ?? [];
 	const { [id]: _, ...rest } = i.props ?? {};
-	const back = async () => {
-		const f = (await editable(issues.get()[key]))[id];
-		const kind = f && editor(f.schema);
-		const undone = kind && rebuild(kind, old, f.options, me.get()?.kind === 'cloud');
-		if (!undone) throw new Error(`${name} can’t be put back here: set it again`);
-		await setField(key, id, name, undone);
-	};
-	return edit(key, { props: c.items.length ? { ...rest, [id]: { name, items: c.items } } : rest }, { fields: { [id]: c.body } }, `Changing ${name}`, false, back);
+	return edit(key, { props: c.items.length ? { ...rest, [id]: { name, items: c.items } } : rest }, { fields: { [id]: c.body } }, `Changing ${name}`, false, { do: 'field', key, id, name, items: old });
 }
 
 /** Shows the comment at once, marked pending, until Jira has it (queued: until it is sent). */
@@ -258,7 +320,7 @@ export async function logWork(key: string, seconds: number) {
 export function estimate(key: string, seconds: number): Promise<void> {
 	const t = issues.get()[key].time ?? { spent: 0, estimate: 0, remaining: 0 };
 	const remaining = t.spent ? t.remaining : seconds;
-	return edit(key, { time: { ...t, estimate: seconds, remaining } }, { fields: { timetracking: { originalEstimate: dur(seconds) } } }, 'Changing the estimate', false, () => estimate(key, t.estimate));
+	return edit(key, { time: { ...t, estimate: seconds, remaining } }, { fields: { timetracking: { originalEstimate: dur(seconds) } } }, 'Changing the estimate', false, { do: 'estimate', key, seconds: t.estimate });
 }
 
 let linkTypesOnce: Promise<LinkType[]> | undefined;
@@ -280,11 +342,7 @@ export async function link(key: string, type: LinkType, outward: boolean, other:
 	// Jira's issue link reads "inwardIssue <outward> outwardIssue": the one that blocks is the inward issue
 	const [from, to] = outward ? [key, other.key] : [other.key, key];
 	const body = { type: { id: type.id }, inwardIssue: { key: from }, outwardIssue: { key: to } };
-	// Jira's id comes with the issue fetched again
-	const forget = remember(key, `Linking ${other.key}`, async () => {
-		const l = issues.get()[key].links?.find((l) => l.issue.key === other.key && l.label === pending.label && !l.id.startsWith('pending-'));
-		if (l) await unlink(key, l.id);
-	});
+	const forget = remember(key, `Linking ${other.key}`, { do: 'unlink', key, other: other.key, label: pending.label });
 	try {
 		if (!(await send(key, 'POST', 'api/2/issueLink', body, `Linking ${other.key}`))) return;
 	} catch (e) {
@@ -301,15 +359,7 @@ export async function unlink(key: string, id: string) {
 	const before = issues.get()[key];
 	const gone = before.links?.find((l) => l.id === id);
 	put({ ...before, links: before.links?.filter((l) => l.id !== id) });
-	// linked again by the kind whose side reads as it did
-	const forget = gone
-		? remember(key, `Removing the link to ${gone.issue.key}`, async () => {
-				const types = await linkTypes();
-				const out = types.find((t) => t.outward === gone.label);
-				const type = out ?? types.find((t) => t.inward === gone.label);
-				if (type) await link(key, type, !!out, gone.issue);
-			})
-		: () => {};
+	const forget = gone ? remember(key, `Removing the link to ${gone.issue.key}`, { do: 'link', key, label: gone.label, issue: gone.issue }) : () => {};
 	try {
 		await send(key, 'DELETE', `api/2/issueLink/${encodeURIComponent(id)}`, undefined, 'Removing a link');
 	} catch (e) {
@@ -325,7 +375,7 @@ export async function watch(key: string, on: boolean) {
 	const m = me.get()!;
 	put({ ...before, watching: on, watchers: Math.max(0, (before.watchers ?? 0) + (on ? 1 : -1)) });
 	const who = m.kind === 'cloud' ? `accountId=${encodeURIComponent(m.user.id)}` : `username=${encodeURIComponent(m.user.id)}`;
-	const forget = remember(key, on ? 'Watching' : 'Unwatching', () => watch(key, !on));
+	const forget = remember(key, on ? 'Watching' : 'Unwatching', { do: 'watch', key, on: !on });
 	try {
 		// Jira takes the person as a JSON string
 		await send(key, on ? 'POST' : 'DELETE', `${path(key)}/watchers${on ? '' : `?${who}`}`, on ? m.user.id : undefined, on ? 'Watching' : 'Unwatching');
@@ -361,7 +411,11 @@ export async function each(keys: string[], fn: (key: string) => Promise<unknown>
 	} finally {
 		batch = outer;
 	}
-	if (mine.length) (batch ?? undos).push({ label: `${mine.length} changes`, run: () => Promise.all(mine.map((u) => u.run())) });
+	if (mine.length) {
+		const u = { label: `${mine.length} changes`, step: { do: 'all', steps: mine.map((x) => x.step) } as Step };
+		if (batch) batch.push(u);
+		else keepUndos([...undos.get(), u]);
+	}
 	return failed.length ? `${failed.length} of ${keys.length} failed: ${failed[0]}` : '';
 }
 

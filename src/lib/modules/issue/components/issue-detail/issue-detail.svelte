@@ -11,9 +11,12 @@
 	const feed = kept<'comments' | 'activity'>('feed', 'comments');
 	/** Fields kept among the shown ones whatever the project's stats say, by field id (Jira's are the same in every project). */
 	const pinned = kept<string[]>('fields.pinned', []);
+	/** Comments begun and not sent, by issue: a document (Cloud) or wiki markup (Server/DC). */
+	const drafts = kept<Record<string, unknown>>('drafts', {});
 </script>
 
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import Check from '@lucide/svelte/icons/check';
 	import Copy from '@lucide/svelte/icons/copy';
@@ -140,10 +143,20 @@
 	// links by how they relate: "blocks", "is blocked by", "relates to"
 	const links = $derived(Object.entries(Object.groupBy(issue.links ?? [], (l) => l.label)));
 
-	let draft = $state('');
+	// the composer starts with what was left in it, here or in another tab
+	const left = untrack(() => drafts.get()[issue.key]);
+	let draft = $state(typeof left === 'string' ? left : '');
 	let doc = $state<Pm>();
 	// a refused comment's document, put back into the composer
-	let back = $state<Pm>({ type: 'doc', content: [{ type: 'paragraph' }] });
+	let back = $state<Pm>(left && typeof left === 'object' ? (left as Pm) : { type: 'doc', content: [{ type: 'paragraph' }] });
+	$effect(() => {
+		// the editor hands its document over once mounted
+		if (rich && !doc) return;
+		const now = rich ? doc && toAdf(doc) && doc : draft.trim() && draft;
+		const key = untrack(() => issue.key);
+		const { [key]: _, ...rest } = drafts.get();
+		drafts.set(now ? { ...rest, [key]: $state.snapshot(now) } : rest);
+	});
 	// remounts the composer's editor empty after sending
 	let sent = $state(0);
 

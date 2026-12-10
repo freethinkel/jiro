@@ -221,8 +221,13 @@ export async function fakeJira(page: Page) {
 					{ fieldId: 'summary', name: 'Summary', required: true, schema: { type: 'string' } },
 					{ fieldId: 'assignee', name: 'Assignee', schema: { type: 'user' } },
 					{ fieldId: 'priority', name: 'Priority', schema: { type: 'priority' }, allowedValues: PRIORITY },
-					{ fieldId: 'labels', name: 'Labels', schema: { type: 'array', items: 'string' } }
-				]
+					{ fieldId: 'labels', name: 'Labels', schema: { type: 'array', items: 'string' } },
+					// a bug goes nowhere without a reviewer and its areas
+					...(path.endsWith('/101')
+						? [
+								{ fieldId: 'customfield_9', name: 'Reviewer', required: true, schema: { type: 'user' } },
+								{ fieldId: 'customfield_8', name: 'Areas', required: true, schema: { type: 'array', items: 'string' } }
+							]
 			});
 		if (/user\/search$/.test(path)) return json(route, [ME, ANN].map((u) => ({ ...u, accountType: 'atlassian', active: true })));
 		// anything the fake doesn't know (icons, avatars): not found, and never the network

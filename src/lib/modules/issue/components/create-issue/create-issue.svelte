@@ -52,12 +52,24 @@
 	let assignee = $state<User | null>(null);
 	let priority = $state<Opt | null>(null);
 	let labels = $state<string[]>([]);
-	let picking = $state<{ what: 'assignee' | 'priority' | 'labels'; anchor: Box; owner: Element } | null>(null);
-	const pick = (what: 'assignee' | 'priority' | 'labels', e: MouseEvent) => {
+	/** Other required fields of people or labels, by field id: picked the same way. */
+	let picked = $state<Record<string, User | string[] | null>>({});
+	// `id`: one of those fields, else the form's own
+	let picking = $state<{ what: 'assignee' | 'priority' | 'labels'; id?: string; anchor: Box; owner: Element } | null>(null);
+	const pick = (what: 'assignee' | 'priority' | 'labels', e: MouseEvent, id?: string) => {
 		const el = e.currentTarget as Element;
-		picking = picking?.owner === el ? null : { what, anchor: el.getBoundingClientRect(), owner: el };
+		picking = picking?.owner === el ? null : { what, id, anchor: el.getBoundingClientRect(), owner: el };
 	};
-	const knownLabels = $derived([...new Set([...labels, ...Object.values($issues).flatMap((i) => i.labels)])].sort());
+	const userOf = (id?: string) => (id ? ((picked[id] as User | null) ?? null) : assignee);
+	const labelsOf = (id?: string) => (id ? ((picked[id] as string[]) ?? []) : labels);
+	const setUser = (u: User | null, id?: string) => (id ? (picked[id] = u) : (assignee = u));
+	const toggleLabel = (l: string, id?: string) => {
+		const ls = labelsOf(id);
+		const now = ls.includes(l) ? ls.filter((x) => x !== l) : [...ls, l];
+		if (id) picked[id] = now;
+		else labels = now;
+	};
+	const knownLabels = $derived([...new Set([...labels, ...Object.values(picked).flatMap((v) => (Array.isArray(v) ? v : [])), ...Object.values($issues).flatMap((i) => i.labels)])].sort());
 	let error = $state('');
 	let busy = $state(false);
 
@@ -113,7 +125,9 @@
 			const v = extra[id] ?? '';
 			const kind = editor(f.schema);
 			const opt = f.options?.find((o) => o.id === v) ?? null;
-			if (kind === 'option') body[id] = change.option(opt).body;
+			if (kind === 'user') body[id] = change.user(userOf(id), rich).body;
+			else if (kind === 'labels') body[id] = change.labels(labelsOf(id)).body;
+			else if (kind === 'option') body[id] = change.option(opt).body;
 			else if (kind === 'options') body[id] = change.options(opt ? [opt] : []).body;
 			else if (kind === 'date' || kind === 'number' || kind === 'text') body[id] = change[kind](v).body;
 		}
@@ -202,8 +216,16 @@
 							</select>
 						{:else if kind === 'date' || kind === 'number' || kind === 'text'}
 							<input id="new-{id}" class={control} type={kind} step="any" bind:value={extra[id]} required />
+						{:else if kind === 'user'}
+							<button id="new-{id}" type="button" class="flex h-control items-center gap-1.5 justify-self-start rounded-md border px-2 text-control hover:bg-hover" onclick={(e) => pick('assignee', e, id)}>
+								<Avatar user={userOf(id)} />{userOf(id)?.name ?? 'Pick someone'}
+							</button>
+						{:else if kind === 'labels'}
+							<button id="new-{id}" type="button" class="flex h-control max-w-full items-center justify-self-start rounded-md border px-2 text-control hover:bg-hover" onclick={(e) => pick('labels', e, id)}>
+								<span class="truncate">{labelsOf(id).join(', ') || 'Pick labels'}</span>
+							</button>
 						{:else}
-							<!-- ponytail: people, labels and Jira's special fields aren't set here; Jira says so if it minds -->
+							<!-- ponytail: Jira's special fields (teams, sprints, cascades) aren't set here; Jira says so if it minds -->
 							<span id="new-{id}" class="text-small text-text-faint">Set it in Jira after creating</span>
 						{/if}
 					{/each}
@@ -222,11 +244,11 @@
 		<Picker
 			anchor={picking.anchor}
 			owner={picking.owner}
-			current={assignee?.id ?? '-'}
+			current={userOf(picking.id)?.id ?? '-'}
 			options={[{ id: '-', label: 'No assignee', value: null as User | null }, ...$people.map((u) => ({ id: u.id, label: u.name, value: u as User | null }))]}
 			placeholder="Assign to…"
 			onquery={searchPeople}
-			onpick={(u: User | null) => (assignee = u)}
+			onpick={(u: User | null) => setUser(u, picking?.id)}
 			onclose={() => (picking = null)}
 		>
 			{#snippet icon(u: User | null)}<Avatar user={u} />{/snippet}
@@ -240,11 +262,11 @@
 			anchor={picking.anchor}
 			owner={picking.owner}
 			multi
-			current={labels}
+			current={labelsOf(picking.id)}
 			options={knownLabels.map((l) => ({ id: l, label: l, value: l }))}
 			placeholder="Labels…"
 			create={(q) => ({ id: q, label: `Add “${q.replace(/\s+/g, '-')}”`, value: q.replace(/\s+/g, '-') })}
-			onpick={(l: string) => (labels = labels.includes(l) ? labels.filter((x) => x !== l) : [...labels, l])}
+			onpick={(l: string) => toggleLabel(l, picking?.id)}
 			onclose={() => (picking = null)}
 		/>
 	{/if}

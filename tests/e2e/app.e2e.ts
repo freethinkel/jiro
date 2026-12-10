@@ -892,3 +892,70 @@ test('a row with no priority or labels still has a place to click for them', asy
 	await page.keyboard.press('Escape');
 	await expect(row(page, 'DEMO-2')).toContainText('docs');
 });
+
+test('a required person or labels of the create screen are picked in the form', async ({ page }) => {
+	const jira = await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-1').waitFor();
+	await page.keyboard.press('c');
+	const form = page.getByRole('dialog', { name: 'New issue' });
+	await form.getByLabel('Type').selectOption('101');
+	await form.getByLabel('Title').fill('Crash on start');
+	await form.getByRole('button', { name: 'Reviewer' }).click();
+	await picker(page).getByRole('option', { name: /Ann Lee/ }).click();
+	await form.getByRole('button', { name: 'Areas' }).click();
+	await page.keyboard.type('ios');
+	await page.keyboard.press('Enter');
+	await page.keyboard.press('Escape');
+	await expect(form.getByLabel('Areas')).toHaveText('ios');
+	await form.getByRole('button', { name: 'Create issue' }).click();
+	await expect(form).toBeHidden();
+	expect(jira.writes.at(-1)?.body.fields).toMatchObject({ customfield_9: { accountId: 'ann' }, customfield_8: ['ios'] });
+});
+
+test('a card’s assignee changes on the board, without opening the issue', async ({ page }) => {
+	const jira = await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-1').waitFor();
+	await page.keyboard.press('2');
+	await page.locator('main [data-key="DEMO-1"] [data-prop="assignee"]').click();
+	await expect(page).not.toHaveURL(/DEMO-1/);
+	await picker(page).getByRole('option', { name: /Ann Lee/ }).click();
+	await expect.poll(() => jira.writes.at(-1)).toMatchObject({ path: 'api/2/issue/DEMO-1', body: { fields: { assignee: { accountId: 'ann' } } } });
+});
+
+test('a comment begun and left stays the issue’s draft, across issues and a reload', async ({ page }) => {
+	await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-2').click();
+	await detail(page).locator('form .tiptap').click();
+	await page.keyboard.type('Half a thought');
+	await detail(page).getByRole('button', { name: 'Back to list' }).click();
+	await row(page, 'DEMO-1').click();
+	await expect(detail(page).locator('form .tiptap')).not.toContainText('Half a thought');
+	await detail(page).getByRole('button', { name: 'Back to list' }).click();
+	await row(page, 'DEMO-2').click();
+	await expect(detail(page).locator('form .tiptap')).toContainText('Half a thought');
+	await page.reload();
+	await expect(detail(page).locator('form .tiptap')).toContainText('Half a thought');
+	await detail(page).getByRole('button', { name: 'Comment', exact: true }).click();
+	await expect(detail(page).locator('article')).toContainText('Half a thought');
+	await page.reload();
+	await expect(detail(page).locator('article')).toContainText('Half a thought');
+	await expect(detail(page).locator('form .tiptap')).not.toContainText('Half a thought');
+});
+
+test('⌘Z still takes a change back after a reload', async ({ page }) => {
+	const jira = await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-1').click();
+	const assignee = detail(page).locator('[data-edit="assignee"]');
+	await expect(assignee).toContainText('Egor Tester');
+	await page.keyboard.press('a');
+	await picker(page).getByRole('option', { name: /Ann Lee/ }).click();
+	await expect.poll(() => jira.writes.length).toBe(1);
+	await page.reload();
+	await expect(assignee).toContainText('Ann Lee');
+	await page.keyboard.press('ControlOrMeta+z');
+	await expect.poll(() => jira.writes.at(-1)?.body).toEqual({ fields: { assignee: { accountId: 'me' } } });
+});

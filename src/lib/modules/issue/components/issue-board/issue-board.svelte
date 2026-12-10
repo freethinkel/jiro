@@ -5,6 +5,7 @@
 	import { linked, loadMr, moveTo, mrsOf, transitionsOf } from '#lib/modules/issue/model/index.ts';
 	import { MrStatus } from '#lib/modules/issue/components/mr-status/index.ts';
 	import { Avatar } from '#lib/shared/components/avatar/index.ts';
+	import type { Prop } from '#lib/modules/issue/components/prop-picker/index.ts';
 	import { color, day } from '#lib/shared/helpers/ui.ts';
 	import { JiraIcon } from '#lib/shared/components/jira-icon/index.ts';
 	import { StatusIcon } from '#lib/modules/issue/components/status-icon/index.ts';
@@ -19,8 +20,10 @@
 		oncreate,
 		onerror,
 		marked = [],
-		onmark
-	}: { issues: Issue[]; /** Updated since last looked at: a dot. */ unread: (i: Issue) => boolean; /** The properties a card shows (Display). */ show: string[]; /** Jira's columns, on a board view. */ config?: BoardColumn[]; selected: string | null; onselect: (key: string) => void; /** + on a column: a new issue that lands in it. */ oncreate?: (c: Column) => void; onerror: (e: unknown) => void; /** The cards marked for a change to all of them. */ marked?: string[]; /** ⌘/Ctrl-click marks a card or unmarks it, ⇧-click marks up to it (`range`). */ onmark?: (key: string, range: boolean) => void } = $props();
+		onmark,
+		onprop
+	}: { issues: Issue[]; /** Updated since last looked at: a dot. */ unread: (i: Issue) => boolean; /** The properties a card shows (Display). */ show: string[]; /** Jira's columns, on a board view. */ config?: BoardColumn[]; selected: string | null; onselect: (key: string) => void; /** + on a column: a new issue that lands in it. */ oncreate?: (c: Column) => void; onerror: (e: unknown) => void; /** The cards marked for a change to all of them. */ marked?: string[]; /** ⌘/Ctrl-click marks a card or unmarks it, ⇧-click marks up to it (`range`). */ onmark?: (key: string, range: boolean) => void; /** A click on a card's assignee, priority or labels: a picker for it under `el`. */ onprop?: (el: HTMLElement, issue: Issue, prop: Prop) => void } = $props();
+	const prop = (e: MouseEvent) => (e.target as Element).closest<HTMLElement>('[data-prop]');
 
 	// the cards' MRs, as the list asks for them
 	$effect(() => {
@@ -76,7 +79,12 @@
 						ondragstart={(e) => dragstart(e, i)}
 						ondragend={() => (drag = over = null)}
 						aria-pressed={marked.includes(i.key) || undefined}
-						onclick={(e) => (onmark && (e.metaKey || e.ctrlKey || e.shiftKey) ? onmark(i.key, e.shiftKey) : onselect(i.key))}
+						onclick={(e) => {
+							const p = onprop && prop(e);
+							if (onmark && (e.metaKey || e.ctrlKey || e.shiftKey)) onmark(i.key, e.shiftKey);
+							else if (p) onprop!(p, i, p.dataset.prop as Prop);
+							else onselect(i.key);
+						}}
 					>
 						<!-- Linear's card: the key, when and who; the title; the properties only if there are any -->
 						<span class="flex min-w-0 flex-col gap-1">
@@ -85,7 +93,7 @@
 									{#if show.includes('key')}<span class="text-small text-text-muted tabular-nums">{i.key}</span>{/if}
 									{#if unread(i)}<span class="size-1.5 shrink-0 rounded-full bg-accent" title="Updated since you looked"></span>{/if}
 									{#if show.includes('updated')}<span class="text-small text-text-faint" title="Updated {new Date(i.updated).toLocaleString()}">{show.includes('key') ? '· ' : ''}{day(i.updated)}</span>{/if}
-									{#if show.includes('assignee')}<span class="ml-auto"><Avatar user={i.assignee} /></span>{/if}
+									{#if show.includes('assignee')}<span class="-m-0.5 ml-auto rounded-full p-0.5 hover:bg-hover" data-prop="assignee"><Avatar user={i.assignee} /></span>{/if}
 								</span>
 							{/if}
 							<span class="flex min-w-0 items-start gap-2">
@@ -97,10 +105,10 @@
 						<!-- a chip only around an icon Jira has: a priority without one would be an empty frame -->
 						{#if (show.includes('priority') && i.priorityIcon) || (show.includes('type') && i.typeIcon) || (show.includes('labels') && i.labels.length) || (show.includes('mrs') && mrsOf(i, $linked).length)}
 							<span class="flex min-w-0 items-center gap-1">
-								{#if show.includes('priority') && i.priorityIcon}<span class="grid size-5 shrink-0 place-items-center rounded-full border"><JiraIcon url={i.priorityIcon} title={i.priority ?? ''} /></span>{/if}
+								{#if show.includes('priority') && i.priorityIcon}<span class="grid size-5 shrink-0 place-items-center rounded-full border hover:bg-hover" data-prop="priority"><JiraIcon url={i.priorityIcon} title={i.priority ?? ''} /></span>{/if}
 								{#if show.includes('type') && i.typeIcon}<span class="grid size-5 shrink-0 place-items-center rounded-full border"><JiraIcon url={i.typeIcon} title={i.type} /></span>{/if}
-								{#if show.includes('labels')}
-									{#each i.labels.slice(0, 2) as l (l)}<span class="flex h-5 max-w-28 min-w-0 items-center gap-1.5 rounded-full border px-2 text-tiny text-text-muted"><span class="size-1.5 shrink-0 rounded-full" style:background={color(l)}></span><span class="truncate">{l}</span></span>{/each}
+								{#if show.includes('labels') && i.labels.length}
+									<span class="flex min-w-0 gap-1" data-prop="labels">{#each i.labels.slice(0, 2) as l (l)}<span class="flex h-5 max-w-28 min-w-0 items-center gap-1.5 rounded-full border px-2 text-tiny text-text-muted hover:bg-hover"><span class="size-1.5 shrink-0 rounded-full" style:background={color(l)}></span><span class="truncate">{l}</span></span>{/each}</span>
 								{/if}
 								{#if show.includes('mrs')}{#each mrsOf(i, $linked) as u (u)}<MrStatus url={u} compact />{/each}{/if}
 							</span>

@@ -545,7 +545,7 @@
 					{:else if mode === 'insights'}
 						<IssueInsights issues={counted} {show} {capped} days={done ? DONE_DAYS : 0} onopen={openIssue} onfilter={(by, id) => (by === 'assignee' ? choose(view.id, [id]) : setFacets(view.id, [...facets.filter((f) => !f.startsWith('t:')), `t:${id}`]), setMode('list'))} />
 					{:else if mode === 'board'}
-						<IssueBoard issues={shown} {show} unread={(i) => unread($seen, i)} config={view.board?.columns} selected={peek ?? cursor} onselect={openIssue} oncreate={(c) => (creating = c)} onerror={report} {marked} onmark={mark} />
+						<IssueBoard issues={shown} {show} unread={(i) => unread($seen, i)} config={view.board?.columns} selected={peek ?? cursor} onselect={openIssue} oncreate={(c) => (creating = c)} onerror={report} {marked} onmark={mark} onprop={pickProp} />
 					{:else}
 						<IssueList {groups} {show} unread={(i) => unread($seen, i)} selected={peek ?? cursor} onselect={openIssue} onstatus={pickStatus} onmove={display.group === 'none' ? undefined : (k, g) => moveToGroup(k, display.group ?? 'cat', g).catch(report)} {marked} onmark={mark} onprop={pickProp} more={capped} onend={() => more(view)} />
 					{/if}

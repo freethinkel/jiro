@@ -6,6 +6,7 @@ import { kept } from '#lib/shared/helpers/ui.ts';
 import { accounts, me } from '#lib/modules/session/model/session.model.ts';
 import { fieldMeta, issues, known, restoreEditable, seen } from '#lib/modules/issue/model/issue.model.ts';
 import { queue } from '#lib/modules/issue/model/queue.model.ts';
+import { undos } from '#lib/modules/issue/model/edit.model.ts';
 import { pipelineEvents } from '#lib/modules/issue/model/mr.model.ts';
 import { adoptViews, boards, filters, inboxSince, lists, teamField, type List } from '#lib/modules/views/model/views.model.ts';
 
@@ -46,6 +47,7 @@ export async function load() {
 	inboxSince.set(kv.inboxSince ?? Date.now());
 	if (shown && !kv.inboxSince) db.set('inboxSince', inboxSince.get());
 	queue.set(kv.queue ?? []);
+	undos.set(kv.undo ?? []);
 	pipelineEvents.set(kv.pipelines ?? []);
 	lists.set(current ? l : {});
 	// an issue in no list, never looked at and with nothing to send (moved out of every view, deleted) is let go
