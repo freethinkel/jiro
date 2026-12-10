@@ -215,8 +215,10 @@
 		if (what.kind === 'date' || what.kind === 'number' || what.kind === 'text') return void (typing = what.id);
 		if (picking?.owner === el) return void (picking = null);
 		picking = { what, anchor: el.getBoundingClientRect(), owner: el };
+		// the last field's choices are not this one's; the cached ones come at once, Jira's after
+		if (what.kind === 'team' || what.kind === 'sprint') teams = [];
 		if (what.kind === 'team') findTeams(what.id, '', (r) => (teams = r)).then((r) => (teams = r), onerror);
-		if (what.kind === 'sprint') findSprints(what.id).then((r) => (teams = r), onerror);
+		if (what.kind === 'sprint') findSprints(what.id, '', (r) => (teams = r)).then((r) => (teams = r), onerror);
 	}
 	const rowOf = (id: string) => [...fields.shown, ...fields.more].find((r) => r.id === id);
 	/** The field's values as text: label names, option names. */

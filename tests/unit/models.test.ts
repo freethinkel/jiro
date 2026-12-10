@@ -193,3 +193,25 @@ test('sync errors: a background board Jira refuses is no error of the page; no a
 	expect(error.get()).toBe('');
 	expect(offline.get()).toBe(false);
 });
+
+test('a Team field’s choices: the last ones at once (avatars too), then Jira’s', async () => {
+	const { findTeams } = await import('#lib/modules/issue/model/index.ts');
+	(globalThis as any).DOMParser ??= class {
+		parseFromString = (s: string) => ({ body: { textContent: s.replace(/<[^>]+>/g, '') } });
+	};
+	let up = true;
+	jiraSays = (_m, url) => {
+		if (!up) return new Response('', { status: 503 });
+		if (url.includes('autocompletedata/suggestions')) return new Response(JSON.stringify({ results: [{ value: 't1', displayName: 'Lyra' }] }));
+		if (url.endsWith('/search/jql')) return new Response(JSON.stringify({ issues: [{ fields: { customfield_9: { avatarUrl: 'lyra.png' } } }] }));
+	};
+	const early: unknown[] = [];
+	expect(await findTeams('customfield_9', '', (t) => early.push(t))).toEqual([{ id: 't1', name: 'Lyra', icon: 'lyra.png' }]);
+	expect(early).toEqual([[{ id: 't1', name: 'Lyra', icon: undefined }]]); // nothing cached yet
+
+	up = false;
+	early.length = 0;
+	await findTeams('customfield_9', '', (t) => early.push(t)).catch(() => null);
+	expect(early).toEqual([[{ id: 't1', name: 'Lyra', icon: 'lyra.png' }]]);
+	jiraSays = undefined;
+});

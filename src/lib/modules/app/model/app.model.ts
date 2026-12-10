@@ -4,7 +4,7 @@ import * as db from '#lib/shared/db/db.ts';
 import { useSite, type Me } from '#lib/shared/jira/api.ts';
 import { kept } from '#lib/shared/helpers/ui.ts';
 import { accounts, me } from '#lib/modules/session/model/session.model.ts';
-import { fieldMeta, issues, known, restoreEditable, seen } from '#lib/modules/issue/model/issue.model.ts';
+import { choices, fieldMeta, issues, known, restoreEditable, seen } from '#lib/modules/issue/model/issue.model.ts';
 import { queue } from '#lib/modules/issue/model/queue.model.ts';
 import { undos } from '#lib/modules/issue/model/edit.model.ts';
 import { pipelineEvents } from '#lib/modules/issue/model/mr.model.ts';
@@ -43,6 +43,7 @@ export async function load() {
 	restoreEditable((current && kv.editmeta) || {});
 	seen.set(kv.seen ?? {});
 	known.set(kv.people ?? {});
+	choices.set(kv.choices ?? {});
 	// Inbox's first run here: what came before it is read
 	inboxSince.set(kv.inboxSince ?? Date.now());
 	if (shown && !kv.inboxSince) db.set('inboxSince', inboxSince.get());

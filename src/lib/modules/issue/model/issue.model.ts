@@ -184,19 +184,37 @@ async function suggestions(id: string, query: string): Promise<Opt[]> {
 	return (r.results ?? []).map((t: { value: string; displayName: string }) => ({ id: t.value, name: new DOMParser().parseFromString(t.displayName, 'text/html').body.textContent ?? t.displayName }));
 }
 
-/** The sprints a Sprint field can take, as Jira's JQL suggestions have them. */
-export const findSprints = (id: string, query = '') => suggestions(id, query);
+/**
+ * A Team or Sprint field's last unfiltered choices, by field id, with the teams' avatars: a picker shows them at once
+ * (`early`) while Jira is asked again, and they outlive a reload.
+ */
+export const choices = atom<Record<string, Opt[]>>({});
+function remember(id: string, query: string, opts: Opt[]) {
+	if (query) return opts;
+	choices.set({ ...choices.get(), [id]: opts });
+	db.set('choices', choices.get());
+	return opts;
+}
+
+/** The sprints a Sprint field can take, as Jira's JQL suggestions have them. `early`: the cached ones, at once. */
+export async function findSprints(id: string, query = '', early?: (sprints: Opt[]) => void): Promise<Opt[]> {
+	if (!query && choices.get()[id]) early?.(choices.get()[id]);
+	return remember(id, query, await suggestions(id, query));
+}
 
 /**
  * The Atlassian teams a Team field (`id`: customfield_N) can take, as Jira's JQL suggestions have them: the first ones,
- * or those matching `query`. The suggestions have no avatars: `early` gets the teams with the ones the cached issues
- * show, the answer has each team's from one of its issues.
+ * or those matching `query`. `early` gets the cached choices at once, then the suggestions with the avatars known so far
+ * (the cached choices', the cached issues'); the answer has each team's from one of its issues.
  * ponytail: a search per team not seen yet, once a session; Atlassian's Teams API if teams without issues need theirs.
  */
 export async function findTeams(id: string, query = '', early?: (teams: Opt[]) => void): Promise<Opt[]> {
 	const field = `cf[${id.replace('customfield_', '')}]`;
+	const last = choices.get()[id];
+	if (!query && last) early?.(last);
+	const before = new Map(last?.filter((t) => t.icon).map((t) => [t.id, t.icon]));
 	const cached = new Map(Object.values(issues.get()).flatMap((i) => i.props?.[id]?.items ?? []).map((it) => [it.text, it.icon]));
-	const teams = (await suggestions(id, query)).map((t) => ({ ...t, icon: teamIcons.get(t.id) ?? cached.get(t.name) }));
+	const teams = (await suggestions(id, query)).map((t) => ({ ...t, icon: teamIcons.get(t.id) ?? before.get(t.id) ?? cached.get(t.name) }));
 	early?.(teams);
 	await Promise.all(
 		teams
@@ -207,7 +225,7 @@ export async function findTeams(id: string, query = '', early?: (teams: Opt[]) =
 				if (found) teamIcons.set(t.id, typeof icon === 'string' ? icon : null);
 			})
 	);
-	return teams.map((t) => ({ ...t, icon: t.icon ?? teamIcons.get(t.id) ?? undefined }));
+	return remember(id, query, teams.map((t) => ({ ...t, icon: t.icon ?? teamIcons.get(t.id) ?? undefined })));
 }
 
 const KEY = /^[A-Z][A-Z0-9_]+-\d+$/i;
