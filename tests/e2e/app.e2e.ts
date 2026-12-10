@@ -732,6 +732,17 @@ test('marked rows: ⌘-click and ⇧-click mark several, the bar assigns them al
 	await expect(bar).toHaveCount(0);
 });
 
+test("insights: G I counts the view; an assignee's bar shows their issues", async ({ page }) => {
+	await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-1').waitFor();
+	await page.keyboard.press('g');
+	await page.keyboard.press('i');
+	await expect(page.getByRole('heading', { name: /Overdue/ })).toContainText('1');
+	await page.getByRole('button', { name: /Egor Tester 3/ }).click();
+	await expect(page.locator('main [data-key]')).toHaveCount(3);
+});
+
 test('? lists the keys', async ({ page }) => {
 	await fakeJira(page);
 	await signIn(page);

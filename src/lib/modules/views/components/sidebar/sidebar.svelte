@@ -56,7 +56,7 @@
 	const fresh = (id: string) => listed($issues, $lists, id).filter((i) => unread($seen, i)).length;
 	const ICONS: Record<string, typeof Inbox> = { mine: Inbox, reported: PenLine, recent: Clock };
 	// the views a shade quieter than the page, the current one full strength: the sidebar doesn't compete with the list
-	const item = (on: boolean) => `group flex h-control w-full items-center gap-2 rounded-md px-2 text-left max-md:gap-3 max-md:px-3 ${on ? "bg-selected text-text" : "text-text-muted max-md:text-text hover:bg-hover hover:text-text"}`;
+	const item = (on: boolean) => `pressable group flex h-control w-full items-center gap-2 rounded-md px-2 text-left max-md:gap-3 max-md:px-3 ${on ? "bg-selected text-text" : "text-text-muted max-md:text-text hover:bg-hover hover:text-text"}`;
 	// the site's first label names the workspace, as Atlassian does: acme.atlassian.net is "acme"
 	const host = (site: string) => new URL(site).hostname.split('.')[0];
 	const workspace = $derived($me ? host($me.site) : '');
@@ -86,7 +86,8 @@
 			{name}<Triangle class="size-1.5 fill-current transition-transform {$closed[name] ? 'rotate-90' : 'rotate-180'}" />
 		</button>
 		{#if add}
-			<button class="ml-auto hidden size-5 place-items-center rounded group-hover/s:grid hover:bg-hover hover:text-text pointer-coarse:grid max-md:size-8" aria-label="New view" title="New view: search, then save" onclick={add}><Plus class="size-icon-sm" /></button>
+			<!-- shown on hover, always while the section is empty: then it is the only way to fill it -->
+			<button class="ml-auto size-5 place-items-center rounded {views.length ? 'hidden group-hover/s:grid' : 'grid'} hover:bg-hover hover:text-text pointer-coarse:grid max-md:size-8" aria-label="New view" title="New view: search, then save" onclick={add}><Plus class="size-icon-sm" /></button>
 		{/if}
 	</div>
 	{#if !$closed[name]}{#each views as v (v.id)}{@render entry(v)}{/each}{/if}
@@ -147,9 +148,8 @@
 	{@render entry({ id: 'search', name: 'Search', jql: '' }, Search)}
 
 	{@render section('Views', $custom, newView)}
-	{#if !$custom.length && !$closed.Views}
-		<button class="flex h-control items-center gap-2 rounded-md px-2 text-text-faint hover:bg-hover hover:text-text max-md:gap-3 max-md:px-3" onclick={newView}><Plus class="size-icon" />New view</button>
-	{/if}
+	<!-- the section's + makes one -->
+	{#if !$custom.length && !$closed.Views}<p class="flex h-control items-center px-2 text-text-faint max-md:px-3">No views</p>{/if}
 	{#if $filters.length}{@render section('Filters', $filters)}{/if}
 	{#if $boards.length}{@render section('Boards', $boards)}{/if}
 	{#if $projects.length}{@render section('Projects', $projects)}{/if}

@@ -175,6 +175,15 @@
 
 /* a row inside a rounded box, inset by its padding: its corners run alongside the box's (the box's radius less the
    inset). A rounded-lg p-1 box by default; another sets --outer and --inset */
+/* a row that gives a little when pressed: a row shrinks less than a button, or it reads as the page jumping */
+@utility pressable {
+	transition: scale var(--spring-transition);
+	-webkit-tap-highlight-color: transparent;
+	&:active {
+		scale: 0.97;
+	}
+}
+
 @utility rounded-inner {
 	border-radius: calc(var(--outer, var(--radius-lg)) - var(--inset, 0.25rem));
 }

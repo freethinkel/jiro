@@ -6,7 +6,8 @@ import { kept } from '#lib/shared/helpers/ui.ts';
 import type { Grouping, Ordering } from '#lib/modules/issue/model/grouping.ts';
 
 /** `mrs`: the issue's merge requests and their pipelines; on by default but on a phone, apart from `show` so a saved choice keeps it. */
-export type Display = { mode?: 'list' | 'board'; group?: Grouping; order?: Ordering; show?: string[]; mrs?: boolean };
+export type Mode = 'list' | 'board' | 'insights';
+export type Display = { mode?: Mode; group?: Grouping; order?: Ordering; show?: string[]; mrs?: boolean };
 /** The properties a row or card can show. */
 export const PROPS = ['priority', 'key', 'type', 'labels', 'status', 'assignee', 'updated'] as const;
 

@@ -15,7 +15,7 @@ export const ready = atom(false);
 export const lastSite = kept('site', '');
 
 // bumped when an Issue gains fields: the delta sync never refetches an unchanged issue, so the cached ones are dropped
-const SCHEMA = 6;
+const SCHEMA = 7;
 
 export async function load() {
 	// the site last picked here, or any signed in to

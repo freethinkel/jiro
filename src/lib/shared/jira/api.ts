@@ -60,6 +60,9 @@ export type Issue = {
   labels: string[];
   created: string;
   updated: string;
+  /** When it was resolved, and its due date (a day, `2026-12-10`); null when not. */
+  resolved?: string | null;
+  due?: string | null;
   // only after the issue was opened
   description?: Rich;
   attachments?: Attachment[];
@@ -110,7 +113,7 @@ export function and(jql: string, extra: string) {
   return `${where.trim() ? `(${where.trim()}) AND ` : ""}(${extra})${order && ` ${order.trim()}`}`;
 }
 
-export const FIELDS = [
+const LISTED = [
   "summary",
   "status",
   "issuetype",
@@ -122,11 +125,13 @@ export const FIELDS = [
   "created",
   "updated",
 ];
+/** What a list fetches of an issue: the above, and the dates Insights counts (they still show as an opened issue's fields). */
+export const FIELDS = [...LISTED, "resolutiondate", "duedate"];
 /** An opened issue's fields: all of them, the custom ones too (fields.ts picks what shows). */
 export const DETAIL = ["*all"];
 
 // fields Jiro shows in its own places; the rest become `props`
-export const OWN = new Set([...FIELDS, "description", "comment", "attachment", "parent", "subtasks", "issuelinks", "timetracking", "worklog", "watches"]);
+export const OWN = new Set([...LISTED, "description", "comment", "attachment", "parent", "subtasks", "issuelinks", "timetracking", "worklog", "watches"]);
 
 // Jira's working time: a week of 5 days, a day of 8 hours (its defaults; a site may set others)
 const UNITS: Record<string, number> = { w: 5 * 8 * 3600, d: 8 * 3600, h: 3600, m: 60 };
@@ -271,6 +276,8 @@ export function normalize(raw: any): Issue {
     labels: f.labels ?? [],
     created: f.created,
     updated: f.updated,
+    resolved: f.resolutiondate ?? null,
+    due: f.duedate ?? null,
   };
   if ("description" in f) issue.description = f.description;
   if ("parent" in f) issue.parent = f.parent ? ref(f.parent) : null;
