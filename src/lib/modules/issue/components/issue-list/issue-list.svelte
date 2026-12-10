@@ -122,7 +122,7 @@
 							     text clipped, the title down to a few words -->
 							<span class="min-w-24 flex-auto truncate text-text {unread(i) ? 'font-medium' : ''}">{i.summary}</span>
 							{#if unread(i)}<span class="size-1.5 shrink-0 rounded-full bg-accent" title="Updated since you looked"></span>{/if}
-							<span class="flex min-w-0 items-center justify-end gap-1 overflow-hidden">
+							<span class="flex min-w-0 items-center justify-end gap-1 overflow-x-clip"><!-- clipped sideways only: a chip stands a little above and below the row's text -->
 								{#if has('labels') && !i.labels.length && onprop}
 									<!-- no labels: a faint tag on the row's hover, to add the first -->
 									<span class="grid size-5 place-items-center rounded-full text-text-faint opacity-0 group-hover/row:opacity-100 pointer-coarse:hidden hover:bg-selected hover:text-text" data-prop="labels" title="Add labels (L)"><Tag class="size-icon-sm" /></span>
