@@ -1,5 +1,5 @@
 import { json } from '@sveltejs/kit';
-import { saveToken } from '#lib/server/gitlab.ts';
+import { reachable, saveToken } from '#lib/server/gitlab.ts';
 import type { RequestHandler } from './$types';
 
 /** { url: any URL on the GitLab, token }: checks the token against /user and keeps it for that GitLab's host. */
@@ -13,6 +13,8 @@ export const POST: RequestHandler = async ({ request, cookies }) => {
 	} catch {
 		return json({ error: 'Not a GitLab address' }, { status: 400 });
 	}
+	// before anything is fetched: the server calls no host its owner didn't list
+	if (!reachable(host)) return json({ error: `This Jiro isn’t set up to reach ${host}: whoever runs it adds the host to JIRO_HOSTS` }, { status: 400 });
 	const token = String(b.token ?? '').trim();
 	if (!token) return json({ error: 'Paste a token' }, { status: 400 });
 	let res: Response;

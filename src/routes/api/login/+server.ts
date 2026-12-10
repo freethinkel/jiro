@@ -1,5 +1,5 @@
 import { json } from '@sveltejs/kit';
-import { authorization, save, type Session } from '#lib/server/session.ts';
+import { authorization, reachable, save, type Session } from '#lib/server/session.ts';
 import type { RequestHandler } from './$types';
 
 /** Checks the credentials against Jira's /myself and keeps them in the session cookie; answers who signed in. */
@@ -13,6 +13,8 @@ export const POST: RequestHandler = async ({ request, cookies }) => {
 		return json({ error: 'Enter Jira’s address, like https://acme.atlassian.net' }, { status: 400 });
 	}
 	if (url.protocol !== 'https:') return json({ error: 'Jira must be on https' }, { status: 400 });
+	// before anything is fetched: the server calls no host its owner didn't list
+	if (!reachable(url)) return json({ error: `This Jiro isn’t set up to reach ${url.host}: whoever runs it adds the host to JIRO_HOSTS` }, { status: 400 });
 
 	// Server/DC may live under a path (https://host/jira)
 	const s: Session = {

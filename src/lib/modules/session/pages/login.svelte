@@ -58,7 +58,7 @@
 			{:else}
 				Jira › Profile › Personal Access Tokens.
 			{/if}
-			Jiro keeps it in an httpOnly cookie and sends it only to Jira.
+			It reaches Jira through Jiro’s server, which stores nothing: the token stays in an httpOnly cookie in this browser.
 		</p>
 
 		{#if error}<p class="text-small text-danger">{error}</p>{/if}

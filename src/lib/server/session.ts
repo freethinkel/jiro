@@ -1,5 +1,6 @@
 import type { Cookies } from '@sveltejs/kit';
-import { JIRO_SECRET } from '$app/env/private';
+import { JIRO_HOSTS, JIRO_SECRET } from '$app/env/private';
+import { listed } from './guard.ts';
 import { seal, unseal } from './seal.ts';
 
 /** Where Jira is and how to sign in to it: Cloud takes an email and an API token, Server/DC a personal access token. */
@@ -8,12 +9,22 @@ export type Session = { site: string; kind: 'cloud' | 'server'; email?: string; 
 // httpOnly, same site, and sealed with JIRO_SECRET when it is set (seal.ts). A cookie holds 4 KB: about eight sites.
 const COOKIE = 'jiro';
 
-/** Every site signed in to. */
+/** Whether `site` is one the proxy may call: https, on a listed host (guard.ts). */
+export function reachable(site: unknown): boolean {
+	try {
+		const u = new URL(String(site));
+		return u.protocol === 'https:' && listed(u.host, JIRO_HOSTS);
+	} catch {
+		return false;
+	}
+}
+
+/** Every site signed in to. The cookie is the browser's to write: a site in it the proxy may not call is not one. */
 export async function all(cookies: Cookies): Promise<Session[]> {
 	try {
 		const s = JSON.parse(await unseal(cookies.get(COOKIE) ?? '', JIRO_SECRET) || '[]');
 		// the cookie of one site, before there were several
-		return Array.isArray(s) ? s : [s];
+		return (Array.isArray(s) ? s : [s]).filter((x) => reachable(x?.site));
 	} catch {
 		return [];
 	}

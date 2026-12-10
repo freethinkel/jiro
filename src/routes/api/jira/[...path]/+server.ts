@@ -1,5 +1,6 @@
 import { json } from '@sveltejs/kit';
 import { JIRO_READONLY } from '$app/env/private';
+import { inert } from '#lib/server/guard.ts';
 import { authorization, read } from '#lib/server/session.ts';
 import type { RequestHandler } from './$types';
 
@@ -40,9 +41,11 @@ const proxy: RequestHandler = async ({ params: p, url, request, cookies }) => {
 		const headers = new Headers({
 			'Content-Type': type,
 			// data is IndexedDB's to keep; files (attachments, avatars, icons) never change under their URL: kept a day
-			'Cache-Control': res.ok && !type.includes('json') ? 'private, max-age=86400' : 'no-store'
+			'Cache-Control': res.ok && !type.includes('json') ? 'private, max-age=86400' : 'no-store',
+			// an attachment opens under Jiro's address: an HTML or SVG one must run nothing here
+			...inert(type)
 		});
-		for (const h of ['Content-Length', 'Content-Range', 'Accept-Ranges']) if (res.headers.has(h)) headers.set(h, res.headers.get(h)!);
+		for (const h of ['Content-Length', 'Content-Range', 'Accept-Ranges', 'Retry-After']) if (res.headers.has(h)) headers.set(h, res.headers.get(h)!);
 		// where Jira sent the request on: an attachment's content redirects to its media file, whose id an ADF media node needs
 		if (res.redirected) headers.set('X-Jira-Location', res.url);
 		return new Response(res.body, { status: res.status, headers });
