@@ -10,7 +10,7 @@
 	import { me } from '#lib/modules/session/model/index.ts';
 	import { choices, findTeams, issues, people as known, searchPeople } from '#lib/modules/issue/model/index.ts';
 	import type { Opt } from '#lib/shared/jira/fields.ts';
-	import { catalog, criteria, loadCatalog, searchFor, teamField, type Criteria } from '#lib/modules/views/model/index.ts';
+	import { catalog, criteria, loadCatalog, searched, searchFor, teamField, valuesOf, withValues, type Criteria } from '#lib/modules/views/model/index.ts';
 
 	/** Search's JQL as the fields make it, shown under them. */
 	let { jql }: { jql: string } = $props();
@@ -64,13 +64,21 @@
 	});
 
 	const named = (f: Field, v: string) => options[f].find((o) => o.id === v)?.label ?? v;
-	const chosen = (f: Field) => $criteria[f] ?? [];
-	const any = $derived(Object.values($criteria).some((v) => v?.length));
+	// the fields write their JQL into Search's text and read what is chosen back from it: the text is the one truth,
+	// edited by hand or by a field
+	const chosen = (f: Field) => valuesOf($searched, f);
+	const any = $derived(fields.some(([f]) => chosen(f).length));
+	const set = (q: string) => searchFor(q, {});
 
 	function toggle(f: Field, v: string) {
 		const now = chosen(f);
-		searchFor(undefined, { ...$criteria, [f]: now.includes(v) ? now.filter((x) => x !== v) : [...now, v] });
+		set(withValues($searched, f, now.includes(v) ? now.filter((x) => x !== v) : [...now, v]));
 	}
+	const clear = () => set(fields.reduce((q, [f]) => withValues(q, f, []), $searched));
+
+	// fields chosen before they wrote into the text: into it, once
+	const old = Object.entries(criteria.get()).filter(([, v]) => v?.length) as Array<[Field, string[]]>;
+	if (old.length) set(old.reduce((q, [f, v]) => withValues(q, f, v), searched.get()));
 
 	function show(f: Field, e: MouseEvent) {
 		const owner = e.currentTarget as Element;
@@ -90,7 +98,7 @@
 			<ChevronDown class="size-3 shrink-0 text-text-faint" />
 		</button>
 	{/each}
-	{#if any}<button class="h-control rounded-md px-2 text-control text-text-faint hover:bg-hover hover:text-text" onclick={() => searchFor(undefined, {})}>Clear</button>{/if}
+	{#if any}<button class="h-control rounded-md px-2 text-control text-text-faint hover:bg-hover hover:text-text" onclick={clear}>Clear</button>{/if}
 	{#if jql}<code class="w-full truncate pt-0.5 font-mono text-tiny text-text-faint select-all" title={jql}>{jql}</code>{/if}
 </div>
 

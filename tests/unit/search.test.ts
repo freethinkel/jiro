@@ -20,3 +20,29 @@ test('the fields make JQL: any of a field, every field; typed JQL in brackets, i
 	expect(searchView('a = 1 OR b = 2 order by created', { labels: ['x'] }).jql).toBe('(a = 1 OR b = 2) AND labels in ("x") ORDER BY created');
 	expect(searchView('', { status: [] }).jql).toBe('');
 });
+
+test('Search’s fields write into the text and read from it', async () => {
+	const { valuesOf, withValues, teamField } = await import('#lib/modules/views/model/views.model.ts');
+	// added, then changed where it stands, then taken out
+	let q = withValues('', 'status', ['Open']);
+	expect(q).toBe('status in ("Open")');
+	q = withValues(`project = VN AND ${q} ORDER BY created`, 'status', ['Open', 'In Review']);
+	expect(q).toBe('project = VN AND status in ("Open", "In Review") ORDER BY created');
+	expect(valuesOf(q, 'status')).toEqual(['Open', 'In Review']);
+	expect(withValues(q, 'status', [])).toBe('project = VN ORDER BY created');
+	// words become text search; a top-level OR goes in brackets, once
+	expect(withValues('login bug', 'assignee', ['me', 'none'])).toBe('text ~ "login bug*" AND assignee in (currentUser(), EMPTY)');
+	expect(valuesOf('assignee in (currentUser(), EMPTY)', 'assignee')).toEqual(['me', 'none']);
+	const or = withValues('a = 1 OR b = 2', 'labels', ['ui']);
+	expect(or).toBe('(a = 1 OR b = 2) AND labels in ("ui")');
+	expect(withValues(or, 'issuetype', ['Bug'])).toBe('(a = 1 OR b = 2) AND labels in ("ui") AND issuetype in ("Bug")');
+	// a value with a quote and a comma survives the round trip
+	expect(valuesOf(withValues('', 'labels', ['a "b", c']), 'labels')).toEqual(['a "b", c']);
+	// Team by the site's field; none: the text as it was
+	teamField.set('customfield_10001');
+	expect(withValues('', 'team', ['t-1'])).toBe('cf[10001] in ("t-1")');
+	expect(valuesOf('cf[10001] in ("t-1")', 'team')).toEqual(['t-1']);
+	teamField.set(null);
+	expect(withValues('x = 1', 'team', ['t-1'])).toBe('x = 1');
+	teamField.set(undefined);
+});

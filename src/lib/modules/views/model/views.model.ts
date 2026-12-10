@@ -171,6 +171,50 @@ export function searchView(q: string, c: Criteria = {}): View {
 	return { id: 'search', name: 'Search', jql: jql && `${jql} ORDER BY ${order?.trim() || 'updated DESC'}` };
 }
 
+type Field = keyof Criteria;
+/** A Search field's name in JQL: the Team field by its id (none where the site has no Team field). */
+const jqlName = (f: Field) => (f !== 'team' ? f : teamField.get() ? `cf[${teamField.get()!.replace('customfield_', '')}]` : null);
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// `name in (…)`: its list may hold a quoted ")" or a call (currentUser())
+const clauseOf = (name: string) => new RegExp(`(?<![\\w\\[])${escape(name)}\\s+in\\s*\\(((?:"(?:[^"\\\\]|\\\\.)*"|\\w+\\(\\)|[^)"])*)\\)`, 'i');
+// an OR outside any brackets: what an AND added after it would split
+function topOr(s: string) {
+	let depth = 0;
+	for (const [t] of s.matchAll(/\(|\)|\bOR\b/gi)) if (t === '(') depth++; else if (t === ')') depth--; else if (!depth) return true;
+	return false;
+}
+
+/**
+ * The values a Search field has in the typed JQL, as its `field in (…)` lists them: the fields' buttons read the text.
+ * ponytail: only `in (…)`, the form the fields write; `status = Open` typed by hand shows as nothing chosen.
+ */
+export function valuesOf(q: string, f: Field): string[] {
+	const name = jqlName(f);
+	const m = name && q.match(clauseOf(name));
+	if (!m) return [];
+	return [...m[1].matchAll(/"((?:[^"\\]|\\.)*)"|([^,\s][^,]*)/g)]
+		.map((x) => (x[1] !== undefined ? x[1].replace(/\\(.)/g, '$1') : x[2].trim()))
+		.map((v) => (f === 'assignee' && /^currentUser\(\)$/i.test(v) ? 'me' : f === 'assignee' && /^EMPTY$/i.test(v) ? 'none' : v));
+}
+
+/**
+ * Search's text with a field's values set: its `field in (…)` replaced where it stands, added at the end with AND, or
+ * taken out. Words typed become Jira's text search first; a typed OR goes in brackets, so the field narrows all of it.
+ */
+export function withValues(q: string, f: Field, values: string[]): string {
+	const name = jqlName(f);
+	if (!name) return q;
+	let t = q.trim();
+	if (t && !JQL.test(t)) t = `text ~ ${quote(`${t}*`)}`;
+	const [w, order] = t.split(/\border\s+by\b/i);
+	const clause = values.length ? `${name} in (${values.map((v) => value(f, v)).join(', ')})` : '';
+	let where = w.trim();
+	if (clauseOf(name).test(where)) where = where.replace(clauseOf(name), clause);
+	else if (clause) where = where ? `${topOr(where) ? `(${where})` : where} AND ${clause}` : clause;
+	where = where.replace(/\s+AND\s+AND\s+/gi, ' AND ').replace(/^\s*AND\s+|\s+AND\s*$/gi, '').trim();
+	return [where, order && `ORDER BY ${order.trim()}`].filter(Boolean).join(' ');
+}
+
 /** Searches again: the last search's list goes, so a refused JQL shows Jira's error, not the old results. */
 export function searchFor(q = searched.get(), c = criteria.get()) {
 	searched.set(q);

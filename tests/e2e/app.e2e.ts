@@ -490,6 +490,15 @@ test('Search’s fields make JQL, as Jira’s basic search does', async ({ page 
 	// open again: what is chosen comes first
 	await page.getByRole('button', { name: 'Status' }).click();
 	await expect(page.getByRole('option').first()).toContainText('In Development');
+	await page.keyboard.press('Escape');
+	// the field wrote its JQL into the text, and reads the text back: edited by hand, the button follows
+	const text = page.getByRole('searchbox', { name: 'Search Jira' });
+	await expect(text).toHaveValue('status in ("In Development")');
+	await text.fill('status in ("Open")');
+	await text.press('Enter');
+	await expect(page.getByRole('button', { name: 'Status' })).toContainText('Status: Open');
+	await page.getByRole('button', { name: 'Clear' }).click();
+	await expect(text).toHaveValue('');
 });
 
 test('Search’s fields show what each value is: a type’s icon, a status, a person', async ({ page }) => {
