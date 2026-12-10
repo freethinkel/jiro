@@ -5,7 +5,7 @@ A fast, local-first Jira client for the web, meant for [jiro.freethinkel.dev](ht
 ## How it works
 
 - **State.** The app's logic is in nanostores (each feature's `model/` under `src/lib/modules/`) with no Svelte in it, and components read the stores as `$issues`, `$me` and so on.
-- **Local-first.** Issues, view results and custom views live in SQLite in the browser (OPFS). A page renders from it at once, and Jira syncs in the background: when the app loads, when you open a view or an issue, when you return to the tab, and every minute.
+- **Local-first.** Issues and view results live in SQLite in the browser (OPFS). A page renders from it at once, and Jira syncs in the background: when the app loads, when you open a view or an issue, when you return to the tab, and every minute.
 - **Delta sync.** A view's sync first asks Jira only for keys and `updated` times, then fetches in full just the issues that changed. A quiet sync is one small request.
 - **Optimistic writes.** A status change, comment, title or property edit shows at once. If Jira refuses it, the change is rolled back and a toast explains why.
 - **Offline.** The service worker caches the app shell, so the app opens with no network and shows the cache. A change made with no Jira to reach is queued in that database (the header shows how many are unsent) and sent in order when Jira answers again; one Jira then refuses is dropped with a message.

@@ -149,3 +149,32 @@ export const change = {
 	number: (v: string): Change => (v.trim() === '' || isNaN(Number(v)) ? { body: null, items: [] } : { body: Number(v), items: [{ text: String(Number(v)) }] }),
 	text: (v: string): Change => ({ body: v.trim() || null, items: items(v.trim()) })
 };
+
+/**
+ * The change that puts a field back to `items`, as it showed before an edit: options found again by name among
+ * `options`. Null where the items don't say enough (a team or sprint is set by an id they don't keep).
+ */
+export function rebuild(kind: Editor, items: Item[], options: Opt[] = [], cloud = true): Change | null {
+	const first = items[0];
+	const byName = (it: Item) => options.find((o) => o.name === it.text);
+	switch (kind) {
+		case 'text':
+			return change.text(first?.text ?? first?.key ?? '');
+		case 'number':
+			return change.number(first?.text ?? '');
+		case 'date':
+			return change.date(first?.at?.slice(0, 10) ?? '');
+		case 'user':
+			return change.user(first?.user ?? null, cloud);
+		case 'labels':
+			return change.labels(items.map((i) => i.text ?? ''));
+		case 'option':
+			return first && !byName(first) ? null : change.option(first ? byName(first)! : null);
+		case 'options': {
+			const found = items.map(byName);
+			return found.every(Boolean) ? change.options(found as Opt[]) : null;
+		}
+		default:
+			return null;
+	}
+}

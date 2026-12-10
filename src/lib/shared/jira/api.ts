@@ -60,6 +60,13 @@ export type Issue = {
   labels: string[];
   created: string;
   updated: string;
+  /** When it was resolved (else when a Done one got there), and its due date (a day, `2026-12-10`); null when not. */
+  resolved?: string | null;
+  due?: string | null;
+  /** The site's Atlassian Team field's team, by name: only from a view's sync (it knows the field's id). */
+  team?: string | null;
+  /** Jira's resolution ("Done", "Won't Do"); null when the workflow sets none. */
+  resolution?: string | null;
   // only after the issue was opened
   description?: Rich;
   attachments?: Attachment[];
@@ -84,14 +91,13 @@ export type Me = { user: User; site: string; kind: Kind };
 /** A board's column as Jira configures it: a name over one or more statuses. */
 export type BoardColumn = { name: string; statuses: string[] };
 /**
- * Something that lists issues by JQL: a built-in or custom view, a Jira filter, a project, a board. A board's JQL and
+ * Something that lists issues by JQL: a built-in view, a Jira filter, a project, a board. A board's JQL and
  * columns come from its configuration, fetched the first time it is synced.
  */
 export type View = {
   id: string;
   name: string;
   jql: string;
-  custom?: boolean;
   avatar?: string;
   board?: {
     id: number;
@@ -110,7 +116,7 @@ export function and(jql: string, extra: string) {
   return `${where.trim() ? `(${where.trim()}) AND ` : ""}(${extra})${order && ` ${order.trim()}`}`;
 }
 
-export const FIELDS = [
+const LISTED = [
   "summary",
   "status",
   "issuetype",
@@ -122,11 +128,13 @@ export const FIELDS = [
   "created",
   "updated",
 ];
+/** What a list fetches of an issue: the above, and the dates Insights counts (they still show as an opened issue's fields). */
+export const FIELDS = [...LISTED, "resolutiondate", "statuscategorychangedate", "duedate", "resolution", "parent"];
 /** An opened issue's fields: all of them, the custom ones too (fields.ts picks what shows). */
 export const DETAIL = ["*all"];
 
 // fields Jiro shows in its own places; the rest become `props`
-export const OWN = new Set([...FIELDS, "description", "comment", "attachment", "parent", "subtasks", "issuelinks", "timetracking", "worklog", "watches"]);
+export const OWN = new Set([...LISTED, "description", "comment", "attachment", "parent", "subtasks", "issuelinks", "timetracking", "worklog", "watches"]);
 
 // Jira's working time: a week of 5 days, a day of 8 hours (its defaults; a site may set others)
 const UNITS: Record<string, number> = { w: 5 * 8 * 3600, d: 8 * 3600, h: 3600, m: 60 };
@@ -271,6 +279,10 @@ export function normalize(raw: any): Issue {
     labels: f.labels ?? [],
     created: f.created,
     updated: f.updated,
+    // a workflow that never sets a resolution: when it went to Done (Cloud only)
+    resolved: f.resolutiondate ?? (f.status?.statusCategory?.key === "done" ? f.statuscategorychangedate : null) ?? null,
+    due: f.duedate ?? null,
+    resolution: f.resolution?.name ?? null,
   };
   if ("description" in f) issue.description = f.description;
   if ("parent" in f) issue.parent = f.parent ? ref(f.parent) : null;

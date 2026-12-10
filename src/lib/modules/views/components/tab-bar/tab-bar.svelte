@@ -9,7 +9,7 @@
 	import { Sheet } from '#lib/shared/components/sheet/index.ts';
 
 	// a phone's way around, as Linear's iOS tab bar: the views used every day, Inbox in a sheet, New issue apart.
-	// The rest (custom views, boards, projects) stays in the menu
+	// The rest (filters, boards, projects) stays in the menu
 	let { current, onpick, onissue, onnew }: { current: string; onpick: (id: string) => void; /** An issue picked in Inbox. */ onissue: (key: string) => void; onnew: () => void } = $props();
 
 	let inbox = $state(false);

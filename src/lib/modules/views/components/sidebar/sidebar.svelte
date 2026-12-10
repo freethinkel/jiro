@@ -21,10 +21,10 @@
 	import SquarePen from '@lucide/svelte/icons/square-pen';
 	import Triangle from '@lucide/svelte/icons/triangle';
 	import type { View } from '#lib/shared/jira/api.ts';
-	import { boards, BUILTIN, custom, fillInbox, filters, INBOX, listed, lists, notifyInbox, projects, saveViews, searchFor, sync, unreadInbox } from '#lib/modules/views/model/index.ts';
+	import { boards, BUILTIN, fillInbox, filters, INBOX, listed, lists, notifyInbox, projects, searchFor, sync, unfavourite, unreadInbox } from '#lib/modules/views/model/index.ts';
 	import { InboxList } from '#lib/modules/views/components/inbox-list/index.ts';
 	import { issues, seen, unread } from '#lib/modules/issue/model/index.ts';
-	import { accounts, error, me, offline } from '#lib/modules/session/model/index.ts';
+	import { accounts, error, fail, me, offline } from '#lib/modules/session/model/index.ts';
 	import { switchTo } from '#lib/modules/app/model/index.ts';
 	import { Avatar } from '#lib/shared/components/avatar/index.ts';
 	import { ProjectIcon } from '#lib/shared/components/project-icon/index.ts';
@@ -63,8 +63,8 @@
 
 	const toggle = (name: string) => closed.set({ ...$closed, [name]: !$closed[name] });
 
-	// a view is made in Search: find the issues, then Save as view
-	const newView = () => (searchFor('', {}), onpick('search'));
+	// a filter is made in Search: find the issues, then Save as filter
+	const newFilter = () => (searchFor('', {}), onpick('search'));
 </script>
 
 {#snippet entry(v: View, Icon?: typeof Inbox)}
@@ -73,8 +73,9 @@
 		{#if Icon}<Icon class="size-icon shrink-0 text-text-muted" />{:else if v.id.startsWith('p-')}<span class="grid size-icon shrink-0 place-items-center"><ProjectIcon name={v.name} avatar={v.avatar} /></span>{:else if v.board}<Kanban class="size-icon shrink-0 text-text-muted" />{:else}<Filter class="size-icon shrink-0 text-text-muted" />{/if}
 		<span class="flex-1 truncate">{v.name}</span>
 		{#if fresh(v.id)}<span class="text-tiny font-medium text-accent tabular-nums" title="Updated since you looked">{fresh(v.id)}</span>{/if}
-		{#if v.custom}
-			<button class="hidden size-4 place-items-center rounded text-text-faint group-hover:grid hover:text-text pointer-coarse:grid max-md:size-8" aria-label="Remove view" onclick={(e) => (e.stopPropagation(), saveViews($custom.filter((c) => c.id !== v.id)))}><X class="size-3" /></button>
+		{#if v.id.startsWith('f-')}
+			<!-- off the favourites, not deleted: the filter may be the team's, or a board's -->
+			<button class="hidden size-4 place-items-center rounded text-text-faint group-hover:grid hover:text-text pointer-coarse:grid max-md:size-8" aria-label="Remove from favourites" title="Remove from favourites (the filter stays in Jira)" onclick={(e) => (e.stopPropagation(), unfavourite(v.id).catch(fail))}><X class="size-3" /></button>
 		{/if}
 	</div>
 {/snippet}
@@ -87,7 +88,7 @@
 		</button>
 		{#if add}
 			<!-- shown on hover, always while the section is empty: then it is the only way to fill it -->
-			<button class="ml-auto size-5 place-items-center rounded {views.length ? 'hidden group-hover/s:grid' : 'grid'} hover:bg-hover hover:text-text pointer-coarse:grid max-md:size-8" aria-label="New view" title="New view: search, then save" onclick={add}><Plus class="size-icon-sm" /></button>
+			<button class="ml-auto size-5 place-items-center rounded {views.length ? 'hidden group-hover/s:grid' : 'grid'} hover:bg-hover hover:text-text pointer-coarse:grid max-md:size-8" aria-label="New filter" title="New filter: search, then save" onclick={add}><Plus class="size-icon-sm" /></button>
 		{/if}
 	</div>
 	{#if !$closed[name]}{#each views as v (v.id)}{@render entry(v)}{/each}{/if}
@@ -147,10 +148,9 @@
 	{#each BUILTIN as v (v.id)}{@render entry(v, ICONS[v.id])}{/each}
 	{@render entry({ id: 'search', name: 'Search', jql: '' }, Search)}
 
-	{@render section('Views', $custom, newView)}
+	{@render section('Filters', $filters, newFilter)}
 	<!-- the section's + makes one -->
-	{#if !$custom.length && !$closed.Views}<p class="flex h-control items-center px-2 text-text-faint max-md:px-3">No views</p>{/if}
-	{#if $filters.length}{@render section('Filters', $filters)}{/if}
+	{#if !$filters.length && !$closed.Filters}<p class="flex h-control items-center px-2 text-text-faint max-md:px-3">No favourite filters</p>{/if}
 	{#if $boards.length}{@render section('Boards', $boards)}{/if}
 	{#if $projects.length}{@render section('Projects', $projects)}{/if}
 </nav>

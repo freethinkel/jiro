@@ -8,21 +8,38 @@
 
 <script lang="ts">
 	import { toAdf, type Pm } from '#lib/shared/jira/adf.ts';
+	import type { Box } from '#lib/shared/helpers/ui.ts';
+	import type { User } from '#lib/shared/jira/api.ts';
+	import { Avatar } from '#lib/shared/components/avatar/index.ts';
+	import { JiraIcon } from '#lib/shared/components/jira-icon/index.ts';
+	import { Picker } from '#lib/shared/components/picker/index.ts';
 	import { Editor } from '#lib/shared/components/editor/index.ts';
 	import { change, editor, type Opt } from '#lib/shared/jira/fields.ts';
-	import { create, createFields, findPeople, issueTypes, type Editable } from '#lib/modules/issue/model/index.ts';
+	import { create, createFields, findPeople, issues, issueTypes, people, searchPeople, type Editable } from '#lib/modules/issue/model/index.ts';
 	import { me } from '#lib/modules/session/model/index.ts';
 	import { projects } from '#lib/modules/views/model/index.ts';
 
-	let { project: wanted, into, onclose, oncreated }: { /** The project to start in: the view's or the open issue's. */ project?: string; /** The board column it goes to once created, to say so. */ into?: string; onclose: () => void; oncreated: (key: string) => void } = $props();
+	let {
+		project: wanted,
+		into,
+		parent,
+		onclose,
+		oncreated
+	}: {
+		/** The project to start in: the view's or the open issue's. */ project?: string;
+		/** The board column it goes to once created, to say so. */ into?: string;
+		/** A sub-issue of this one: in its project, a sub-task type first. */ parent?: string;
+		onclose: () => void;
+		oncreated: (key: string) => void;
+	} = $props();
 
 	// the fields this form has itself; the create screen's other required fields follow them
-	const OWN = ['project', 'issuetype', 'summary', 'description', 'reporter'];
+	const OWN = ['project', 'issuetype', 'summary', 'description', 'reporter', 'parent', 'assignee', 'priority', 'labels'];
 
 	const rich = $derived($me?.kind === 'cloud');
 	let dialog = $state<HTMLDialogElement>();
 	// svelte-ignore state_referenced_locally
-	let project = $state(wanted ?? lastProject.get());
+	let project = $state((parent && $issues[parent]?.project.key) || wanted || lastProject.get());
 	let types = $state<Opt[]>([]);
 	let type = $state('');
 	let summary = $state('');
@@ -31,6 +48,16 @@
 	let fields = $state<Record<string, Editable>>({});
 	/** The other required fields' values, as their controls give them. */
 	let extra = $state<Record<string, string>>({});
+	// Assignee, priority, labels: set as the issue page sets them, by pickers, when the create screen has them
+	let assignee = $state<User | null>(null);
+	let priority = $state<Opt | null>(null);
+	let labels = $state<string[]>([]);
+	let picking = $state<{ what: 'assignee' | 'priority' | 'labels'; anchor: Box; owner: Element } | null>(null);
+	const pick = (what: 'assignee' | 'priority' | 'labels', e: MouseEvent) => {
+		const el = e.currentTarget as Element;
+		picking = picking?.owner === el ? null : { what, anchor: el.getBoundingClientRect(), owner: el };
+	};
+	const knownLabels = $derived([...new Set([...labels, ...Object.values($issues).flatMap((i) => i.labels)])].sort());
 	let error = $state('');
 	let busy = $state(false);
 
@@ -47,11 +74,12 @@
 		const p = project;
 		if (!p) return;
 		types = [];
-		issueTypes(p).then(
+		issueTypes(p, !!parent).then(
 			(t) => {
 				if (p !== project) return;
 				types = t;
-				type = t.find((x) => x.id === lastTypes.get()[p])?.id ?? t[0]?.id ?? '';
+				// a sub-issue: the first type, a sub-task one
+				type = (parent ? undefined : t.find((x) => x.id === lastTypes.get()[p])?.id) ?? t[0]?.id ?? '';
 			},
 			(e) => (error = e.message)
 		);
@@ -59,7 +87,16 @@
 	$effect(() => {
 		const [p, t] = [project, type];
 		fields = {};
-		if (p && t) createFields(p, t).then((f) => p === project && t === type && (fields = f), () => {});
+		if (p && t)
+			createFields(p, t).then(
+				(f) => {
+					if (p !== project || t !== type) return;
+					fields = f;
+					// the default priority, as Jira would give it
+					priority ??= f.priority?.options?.find((o) => o.name === 'Medium' || o.name === 'Normal') ?? null;
+				},
+				() => {}
+			);
 	});
 
 	async function submit(e?: Event) {
@@ -68,6 +105,10 @@
 		const body: Record<string, unknown> = { project: { key: project }, issuetype: { id: type }, summary: summary.trim() };
 		const description = rich ? (doc ? toAdf(doc) : null) : draft.trim();
 		if (description) body.description = description;
+		if (parent) body.parent = { key: parent };
+		if (assignee && fields.assignee) body.assignee = change.user(assignee, rich).body;
+		if (priority && fields.priority) body.priority = { id: priority.id };
+		if (labels.length && fields.labels) body.labels = labels;
 		for (const [id, f] of required) {
 			const v = extra[id] ?? '';
 			const kind = editor(f.schema);
@@ -80,8 +121,10 @@
 		error = '';
 		try {
 			const key = await create(body);
-			lastProject.set(project);
-			lastTypes.set({ ...lastTypes.get(), [project]: type });
+			if (!parent) {
+				lastProject.set(project);
+				lastTypes.set({ ...lastTypes.get(), [project]: type });
+			}
 			oncreated(key);
 			dialog?.close();
 		} catch (e) {
@@ -103,14 +146,14 @@
 >
 	<form class="flex min-h-0 flex-1 flex-col" onsubmit={submit}>
 		<div class="flex shrink-0 items-center gap-2 px-4 pt-3">
-			<select class={control} aria-label="Project" bind:value={project}>
+			<select class={control} aria-label="Project" bind:value={project} disabled={!!parent}>
 				{#each $projects as p (p.id)}<option value={p.id.slice(2)}>{p.name}</option>{/each}
 				{#if project && !$projects.some((p) => p.id.slice(2) === project)}<option value={project}>{project}</option>{/if}
 			</select>
 			<select class={control} aria-label="Type" bind:value={type} disabled={!types.length}>
 				{#each types as t (t.id)}<option value={t.id}>{t.name}</option>{/each}
 			</select>
-			<span class="ml-auto truncate text-small text-text-faint">New issue{#if into}{' '}in <span class="text-text-muted">{into}</span>{/if}</span>
+			<span class="ml-auto truncate text-small text-text-faint">{#if parent}Sub-issue of <span class="text-text-muted">{parent}</span>{:else}New issue{#if into}{' '}in <span class="text-text-muted">{into}</span>{/if}{/if}</span>
 		</div>
 		<div class="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-4 py-3">
 			<!-- svelte-ignore a11y_autofocus -->
@@ -125,6 +168,26 @@
 					bind:value={draft}
 					onkeydown={(e) => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && submit(e)}
 				></textarea>
+			{/if}
+			{#if fields.assignee || fields.priority || fields.labels}
+				<!-- Linear's chips under the text: each a picker -->
+				<div class="mt-1 flex flex-wrap gap-1.5">
+					{#if fields.assignee}
+						<button type="button" class="flex h-control items-center gap-1.5 rounded-md border px-2 text-control hover:bg-hover" onclick={(e) => pick('assignee', e)}>
+							<Avatar user={assignee} />{assignee?.name ?? 'Assignee'}
+						</button>
+					{/if}
+					{#if fields.priority}
+						<button type="button" class="flex h-control items-center gap-1.5 rounded-md border px-2 text-control hover:bg-hover" onclick={(e) => pick('priority', e)}>
+							{#if priority}<JiraIcon url={priority.icon} title="" />{/if}{priority?.name ?? 'Priority'}
+						</button>
+					{/if}
+					{#if fields.labels}
+						<button type="button" class="flex h-control max-w-full items-center gap-1.5 rounded-md border px-2 text-control hover:bg-hover" onclick={(e) => pick('labels', e)}>
+							<span class="truncate">{labels.length ? labels.join(', ') : 'Labels'}</span>
+						</button>
+					{/if}
+				</div>
 			{/if}
 			{#if required.length}
 				<!-- what the project's create screen won't go without -->
@@ -153,4 +216,36 @@
 			<button class="h-control rounded-md bg-accent px-3 text-on-accent hover:opacity-90 disabled:opacity-50" disabled={busy || !summary.trim() || !type} title="⌘↩">{busy ? 'Creating…' : 'Create issue'}</button>
 		</div>
 	</form>
+
+	<!-- inside the dialog: a modal one makes the rest of the page inert -->
+	{#if picking?.what === 'assignee'}
+		<Picker
+			anchor={picking.anchor}
+			owner={picking.owner}
+			current={assignee?.id ?? '-'}
+			options={[{ id: '-', label: 'No assignee', value: null as User | null }, ...$people.map((u) => ({ id: u.id, label: u.name, value: u as User | null }))]}
+			placeholder="Assign to…"
+			onquery={searchPeople}
+			onpick={(u: User | null) => (assignee = u)}
+			onclose={() => (picking = null)}
+		>
+			{#snippet icon(u: User | null)}<Avatar user={u} />{/snippet}
+		</Picker>
+	{:else if picking?.what === 'priority'}
+		<Picker anchor={picking.anchor} owner={picking.owner} current={priority?.id} options={(fields.priority?.options ?? []).map((o) => ({ id: o.id, label: o.name, value: o }))} placeholder="Priority…" onpick={(o: Opt) => (priority = o)} onclose={() => (picking = null)}>
+			{#snippet icon(o: Opt)}<JiraIcon url={o.icon} title="" />{/snippet}
+		</Picker>
+	{:else if picking?.what === 'labels'}
+		<Picker
+			anchor={picking.anchor}
+			owner={picking.owner}
+			multi
+			current={labels}
+			options={knownLabels.map((l) => ({ id: l, label: l, value: l }))}
+			placeholder="Labels…"
+			create={(q) => ({ id: q, label: `Add “${q.replace(/\s+/g, '-')}”`, value: q.replace(/\s+/g, '-') })}
+			onpick={(l: string) => (labels = labels.includes(l) ? labels.filter((x) => x !== l) : [...labels, l])}
+			onclose={() => (picking = null)}
+		/>
+	{/if}
 </dialog>

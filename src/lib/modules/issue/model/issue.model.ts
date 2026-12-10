@@ -56,6 +56,8 @@ async function fetchIssue(key: string) {
 		const issue = normalize(raw);
 		// until the rest arrives: the last known changes, and transitions while the status is the same
 		issue.history = cached?.history;
+		// the team comes with a view's sync, which knows the Team field's id
+		issue.team = cached?.team;
 		if (cached?.status.id === issue.status.id) issue.transitions = cached.transitions;
 		// the files the text and comments showed, by the names Jira's rendering gave them last time: without them they'd
 		// show as missing till it comes again, and a video would load anew

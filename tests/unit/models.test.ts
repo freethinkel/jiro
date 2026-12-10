@@ -23,6 +23,8 @@ let jiraSays: ((method: string, url: string, body: any, init?: RequestInit) => R
 globalThis.fetch = (async (url: string, init?: RequestInit) => {
 	const mine = jiraSays?.(init?.method ?? 'GET', url, typeof init?.body === 'string' ? JSON.parse(init.body) : init?.body, init);
 	if (mine) return mine;
+	// the site's fields, asked once before the first sync: no Team field here
+	if (url.endsWith('/api/2/field')) return new Response('[]');
 	const body = typeof init?.body === 'string' ? JSON.parse(init.body) : {};
 	calls.push(`${init?.method} ${url} ${body.jql ?? ''}`);
 	if (url.includes('/issue/A-5?')) {

@@ -24,8 +24,10 @@
 	import { Shortcuts } from '#lib/modules/app/components/shortcuts/index.ts';
 	import { CreateIssue } from '#lib/modules/issue/components/create-issue/index.ts';
 	import { IssueBoard } from '#lib/modules/issue/components/issue-board/index.ts';
+	import { IssueInsights } from '#lib/modules/issue/components/issue-insights/index.ts';
 	import { IssueList } from '#lib/modules/issue/components/issue-list/index.ts';
 	import { IssueMenu } from '#lib/modules/issue/components/issue-menu/index.ts';
+	import { PropPicker, type Prop } from '#lib/modules/issue/components/prop-picker/index.ts';
 	import { Picker } from '#lib/shared/components/picker/index.ts';
 	import { DisplayMenu } from '#lib/modules/views/components/display-menu/index.ts';
 	import { FilterPicker } from '#lib/modules/views/components/filter-picker/index.ts';
@@ -36,9 +38,9 @@
 	import { columns, group } from '#lib/modules/issue/model/grouping.ts';
 	import { people, UNASSIGNED } from '#lib/shared/helpers/people.ts';
 	import type { Issue, Transition } from '#lib/shared/jira/api.ts';
-	import { flush, issues, look, moveTo, moveToGroup, notice as told, open, queue, seen, transition, unread } from '#lib/modules/issue/model/index.ts';
+	import { flush, issues, look, moveTo, moveToGroup, notice as told, open, queue, seen, transition, undo, unread } from '#lib/modules/issue/model/index.ts';
 	import type { Column } from '#lib/modules/issue/model/index.ts';
-	import { boards, BUILTIN, chosenFacets, chosenPeople, choose, custom, displays, listed, lists, matches, oldModes, projects, saveViews, criteria, searched, searchFor, searchView, setDisplay, setFacets, shownProps, sync, syncing, viewFor, views, warm } from '#lib/modules/views/model/index.ts';
+	import { boards, BUILTIN, chosenFacets, cut, extent, more, chosenPeople, choose, displays, listed, lists, matches, oldModes, projects, saveFilter, criteria, searched, searchFor, searchView, setDisplay, setFacets, shownProps, sync, syncing, viewFor, views, warm, withFilter, type Mode } from '#lib/modules/views/model/index.ts';
 	import { error, me } from '#lib/modules/session/model/index.ts';
 	import { load, ready, signOut } from '#lib/modules/app/model/index.ts';
 	import type { Box } from '#lib/shared/helpers/ui.ts';
@@ -77,20 +79,24 @@
 	const show = $derived(shownProps(display));
 	const groups = $derived(group(shown, display.group ?? 'cat', display.order ?? 'jira'));
 	// the rows in the order on screen: J/K step through them
-	const order = $derived(mode === 'list' ? groups.flatMap((g) => g.issues) : columns(shown, [], view.board?.columns).flatMap((c) => c.issues));
-	const setMode = (m: 'list' | 'board') => setDisplay(view.id, { mode: m });
+	const order = $derived(mode !== 'board' ? groups.flatMap((g) => g.issues) : columns(shown, [], view.board?.columns).flatMap((c) => c.issues));
+	const setMode = (m: Mode) => setDisplay(view.id, { mode: m });
 	const clearFilter = () => (choose(view.id, []), setFacets(view.id, []));
-	/** Saves the view as it is now (its JQL, filter and display) as a custom view, and goes there. */
-	function saveAs(name: string) {
-		const v = { id: `v-${Date.now().toString(36)}`, name, jql: view.jql, custom: true };
-		saveViews([...$custom, v]);
-		choose(v.id, chosen);
-		setFacets(v.id, facets);
-		setDisplay(v.id, { ...display, mode });
+	/** Saves the view as it is now as a favourite Jira filter (its Filter folded into the JQL, its Display kept here), and goes there. */
+	async function saveAs(name: string) {
 		displayMenu = null;
-		go(v.id, null);
+		try {
+			const v = await saveFilter(name, withFilter(view.jql, chosen, facets));
+			setDisplay(v.id, { ...display, mode });
+			go(v.id, null);
+		} catch (e) {
+			report(e);
+		}
 	}
 	const firstLoad = $derived(!$lists[view.id]);
+	// the sync stopped at its limit: the view has more in Jira than here
+	// Jira has more than the view's list: the list loads them as its end is scrolled to; the board and Insights say so
+	const capped = $derived(cut($lists, $extent, view.id));
 
 	const media = matchMedia('(max-width: 767px)');
 	let narrow = $state(media.matches);
@@ -113,6 +119,8 @@
 		noticeTimer = setTimeout(() => (notice = null), ok ? 2000 : 6000);
 	}
 	const report = (e: unknown) => say((e as Error).message);
+	/** ⌘Z: the last change to an issue taken back, and said so. */
+	const takeBack = () => undo().then((what) => say(what ? `Undone: ${what}` : 'Nothing to undo', !!what), report);
 	// what the store has to say on its own: a queued change Jira refused once it was back
 	$effect(() => {
 		if (!$told) return;
@@ -164,6 +172,14 @@
 
 	// right click on a row or card: its actions at the pointer (Shift keeps the browser's own menu)
 	let menu = $state<{ anchor: Box; owner: Element; issue: Issue } | null>(null);
+
+	// a row's property clicked (or A/P/L on the highlighted row): its picker; a marked row's changes every marked one
+	let rowProp = $state<{ what: Prop; keys: string[]; anchor: Box; owner: Element } | null>(null);
+	function pickProp(el: Element, issue: Issue, what: Prop) {
+		if (rowProp?.owner === el) return void (rowProp = null);
+		const keys = marked.includes(issue.key) ? marked : [issue.key];
+		rowProp = { what, keys, anchor: el.getBoundingClientRect(), owner: el };
+	}
 	function contextmenu(e: MouseEvent) {
 		const el = (e.target as Element).closest<HTMLElement>('[data-key]');
 		const issue = el && $issues[el.dataset.key!];
@@ -205,10 +221,12 @@
 				{ id: 'watch', label: `${t.watching ? 'Stop watching' : 'Watch'} ${t.key}`, hint: 'W', run: () => document.querySelector<HTMLElement>('[data-watch]')?.click() }
 			);
 		out.push({ id: 'new', label: 'New issue…', hint: 'C', run: () => (creating = true) });
+		out.push({ id: 'undo', label: 'Undo the last change', hint: '⌘Z', run: takeBack });
 		out.push({ id: 'keys', label: 'Keyboard shortcuts', hint: '?', run: () => (help = true) });
 		out.push(
 			{ id: 'list', label: 'Show as list', hint: 'G L', run: () => setMode('list') },
 			{ id: 'board', label: 'Show as board', hint: 'G B', run: () => setMode('board') },
+			{ id: 'insights', label: 'Show insights', hint: 'G I', run: () => setMode('insights') },
 			{ id: 'sync', label: 'Sync now', run: () => sync(view, true) }
 		);
 		return out;
@@ -296,14 +314,20 @@
 			copyLink(target.key);
 			return;
 		}
+		// ⌘Z in a field is the field's own; elsewhere it takes the last change to an issue back
+		if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !typing && !document.querySelector('[role=dialog], dialog[open]')) {
+			e.preventDefault();
+			takeBack();
+			return;
+		}
 		if (e.key === 'Escape' && displayMenu) return void (displayMenu = null);
 		if (e.metaKey || e.ctrlKey || e.altKey || typing || document.querySelector('[role=dialog], dialog[open]')) return;
 		const k = e.key.toLowerCase();
-		if (Date.now() - gAt < 1000 && (k === 'l' || k === 'b')) {
+		if (Date.now() - gAt < 1000 && (k === 'l' || k === 'b' || k === 'i')) {
 			gAt = 0;
-			setMode(k === 'l' ? 'list' : 'board');
+			setMode(k === 'l' ? 'list' : k === 'b' ? 'board' : 'insights');
 		} else if (k === 'g') gAt = Date.now();
-		else if (e.key === '1' || e.key === '2') setMode(e.key === '1' ? 'list' : 'board');
+		else if (e.key === '1' || e.key === '2' || e.key === '3') setMode((['list', 'board', 'insights'] as const)[+e.key - 1]);
 		else if (e.key === '/') {
 			e.preventDefault();
 			document.querySelector<HTMLInputElement>('input[type=search]')?.focus();
@@ -327,6 +351,13 @@
 		} else if ((k === 'a' || k === 'p' || k === 'l') && (key || peek)) {
 			e.preventDefault();
 			editProp(k === 'a' ? 'assignee' : k === 'p' ? 'priority' : 'labels');
+		} else if ((k === 'a' || k === 'p' || k === 'l') && cursor && $issues[cursor]) {
+			// the highlighted row: under its value, or the row where it doesn't show one
+			e.preventDefault();
+			const what: Prop = k === 'a' ? 'assignee' : k === 'p' ? 'priority' : 'labels';
+			const row = document.querySelector(`main [data-key="${CSS.escape(cursor)}"]`);
+			const el = row?.querySelector(`[data-prop="${what}"]`) ?? row;
+			if (el) pickProp(el, $issues[cursor], what);
 		}
 		else if (e.key === 'Enter' && !key && (peek ?? cursor)) openIssue((peek ?? cursor)!);
 		else if (e.key === ' ' && !key && (peek ?? cursor)) {
@@ -422,11 +453,11 @@
 							</form>
 							{#if view.jql}
 								{#if naming === null}
-									<button class="h-control shrink-0 rounded-md px-2 text-control text-text-muted hover:bg-hover hover:text-text" onclick={() => (naming = $searched.trim())}>Save as view</button>
+									<button class="h-control shrink-0 rounded-md px-2 text-control text-text-muted hover:bg-hover hover:text-text" onclick={() => (naming = $searched.trim())}>Save as filter</button>
 								{:else}
 									<form class="shrink-0" onsubmit={(e) => (e.preventDefault(), naming?.trim() && saveAs(naming.trim()), (naming = null))}>
 										<!-- svelte-ignore a11y_autofocus -->
-										<input class="h-control w-40 rounded-md border bg-card px-2" aria-label="View name" placeholder="Name" bind:value={naming} autofocus onkeydown={(e) => e.key === 'Escape' && (e.stopPropagation(), (naming = null))} onblur={() => (naming = null)} />
+										<input class="h-control w-40 rounded-md border bg-card px-2" aria-label="Filter name" placeholder="Name" bind:value={naming} autofocus onkeydown={(e) => e.key === 'Escape' && (e.stopPropagation(), (naming = null))} onblur={() => (naming = null)} />
 									</form>
 								{/if}
 							{/if}
@@ -434,7 +465,15 @@
 							<h1 class="min-w-0 truncate text-title font-medium text-text max-md:font-bold">{view.name}</h1>
 						{/if}
 						<!-- Search: what it found, said so; nothing before it was asked -->
-						{#if view.id !== 'search' || view.jql}<span class="shrink-0 text-small text-text-faint tabular-nums max-md:text-title">{shown.length}{view.id === 'search' ? ' found' : ''}</span>{/if}
+						{#if capped}
+							<!-- Jira has more than is synced: "+", said on hover; a click brings 1000 more (the list does it on its own as it scrolls) -->
+							<button
+								class="shrink-0 rounded-md px-1 text-small text-text-faint tabular-nums hover:bg-hover hover:text-text disabled:opacity-60 max-md:text-title"
+								data-tip="Only the first {$lists[view.id]?.keys.length} issues of this view are synced. Click to load 1000 more{mode === 'list' ? ', or scroll to the end' : ''}"
+								disabled={busy}
+								onclick={() => more(view).catch(report)}>{shown.length}+{view.id === 'search' ? ' found' : ''}</button
+							>
+						{:else if view.id !== 'search' || view.jql}<span class="shrink-0 text-small text-text-faint tabular-nums max-md:text-title">{shown.length}{view.id === 'search' ? ' found' : ''}</span>{/if}
 						<button
 							class="grid size-6 shrink-0 max-md:size-control place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text"
 							aria-label="Sync"
@@ -491,10 +530,12 @@
 							{#if filterCount && all.length}<button class="h-control rounded-md border px-2 text-text-muted hover:bg-hover hover:text-text" onclick={clearFilter}>Clear filter</button>
 							{:else if !query && !all.length && view.id !== 'search'}<button class="h-control rounded-md border px-2 text-text-muted hover:bg-hover hover:text-text" onclick={() => (creating = true)}>New issue</button>{/if}
 						</div>
+					{:else if mode === 'insights'}
+						<IssueInsights issues={shown} {show} {capped} onopen={openIssue} onfilter={(by, id) => (by === 'assignee' ? choose(view.id, [id]) : setFacets(view.id, [...facets.filter((f) => !f.startsWith('t:')), `t:${id}`]), setMode('list'))} />
 					{:else if mode === 'board'}
-						<IssueBoard issues={shown} {show} unread={(i) => unread($seen, i)} config={view.board?.columns} selected={peek ?? cursor} onselect={openIssue} oncreate={(c) => (creating = c)} onerror={report} />
+						<IssueBoard issues={shown} {show} unread={(i) => unread($seen, i)} config={view.board?.columns} selected={peek ?? cursor} onselect={openIssue} oncreate={(c) => (creating = c)} onerror={report} {marked} onmark={mark} />
 					{:else}
-						<IssueList {groups} {show} unread={(i) => unread($seen, i)} selected={peek ?? cursor} onselect={openIssue} onstatus={pickStatus} onmove={display.group === 'none' ? undefined : (k, g) => moveToGroup(k, display.group ?? 'cat', g).catch(report)} {marked} onmark={mark} />
+						<IssueList {groups} {show} unread={(i) => unread($seen, i)} selected={peek ?? cursor} onselect={openIssue} onstatus={pickStatus} onmove={display.group === 'none' ? undefined : (k, g) => moveToGroup(k, display.group ?? 'cat', g).catch(report)} {marked} onmark={mark} onprop={pickProp} more={capped} onend={() => more(view)} />
 					{/if}
 				{/if}
 			</main>
@@ -526,6 +567,10 @@
 		>
 			{#snippet icon(t: Transition)}<StatusIcon cat={t.to.cat} name={t.to.name} />{/snippet}
 		</Picker>
+	{/if}
+
+	{#if rowProp}
+		<PropPicker what={rowProp.what} keys={rowProp.keys} anchor={rowProp.anchor} owner={rowProp.owner} onclose={() => (rowProp = null)} onerror={report} />
 	{/if}
 
 	{#if menu}

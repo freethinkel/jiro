@@ -8,8 +8,9 @@
 			[
 				['⌘ K', 'Command palette'],
 				['C', 'New issue'],
+				['⌘ Z', 'Undo the last change'],
 				['/', 'Search the list'],
-				['G L · G B', 'List · board (1 · 2)'],
+				['G L · G B · G I', 'List · board · insights (1 · 2 · 3)'],
 				['?', 'This list']
 			]
 		],
@@ -19,6 +20,7 @@
 				['J · K', 'Next · previous'],
 				['Enter', 'Open'],
 				['Space', 'Quick look'],
+				['A · P · L', 'Assignee · priority · labels of the row'],
 				['X', 'Mark for a change to several'],
 				['⌘-click · ⇧-click', 'Mark one · up to here'],
 				['Esc', 'Unmark all, close']

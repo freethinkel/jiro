@@ -17,8 +17,10 @@
 		selected,
 		onselect,
 		oncreate,
-		onerror
-	}: { issues: Issue[]; /** Updated since last looked at: a dot. */ unread: (i: Issue) => boolean; /** The properties a card shows (Display). */ show: string[]; /** Jira's columns, on a board view. */ config?: BoardColumn[]; selected: string | null; onselect: (key: string) => void; /** + on a column: a new issue that lands in it. */ oncreate?: (c: Column) => void; onerror: (e: unknown) => void } = $props();
+		onerror,
+		marked = [],
+		onmark
+	}: { issues: Issue[]; /** Updated since last looked at: a dot. */ unread: (i: Issue) => boolean; /** The properties a card shows (Display). */ show: string[]; /** Jira's columns, on a board view. */ config?: BoardColumn[]; selected: string | null; onselect: (key: string) => void; /** + on a column: a new issue that lands in it. */ oncreate?: (c: Column) => void; onerror: (e: unknown) => void; /** The cards marked for a change to all of them. */ marked?: string[]; /** ⌘/Ctrl-click marks a card or unmarks it, ⇧-click marks up to it (`range`). */ onmark?: (key: string, range: boolean) => void } = $props();
 
 	// the cards' MRs, as the list asks for them
 	$effect(() => {
@@ -68,12 +70,13 @@
 			<div class="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto px-2 pb-[calc(0.5rem+var(--page-bottom))]">
 				{#each c.issues as i (i.key)}
 					<button
-						class="flex cursor-grab flex-col gap-2 rounded-lg border border-transparent bg-raised px-3 py-2.5 text-left active:cursor-grabbing shadow-[0_0_0_1px_var(--raised-edge),0_1px_3px_rgb(0_0_0/0.08)] [contain-intrinsic-size:auto_5rem] [content-visibility:auto] {selected === i.key ? 'border-accent' : 'mouse-hover:bg-raised-hover'} {drag?.key === i.key ? 'opacity-40' : ''}"
+						class="flex cursor-grab flex-col gap-2 rounded-lg border border-transparent bg-raised px-3 py-2.5 text-left active:cursor-grabbing shadow-[0_0_0_1px_var(--raised-edge),0_1px_3px_rgb(0_0_0/0.08)] [contain-intrinsic-size:auto_5rem] [content-visibility:auto] {marked.includes(i.key) ? 'border-accent bg-selected' : selected === i.key ? 'border-accent' : 'mouse-hover:bg-raised-hover'} {drag?.key === i.key ? 'opacity-40' : ''}"
 						data-key={i.key}
 						draggable="true"
 						ondragstart={(e) => dragstart(e, i)}
 						ondragend={() => (drag = over = null)}
-						onclick={() => onselect(i.key)}
+						aria-pressed={marked.includes(i.key) || undefined}
+						onclick={(e) => (onmark && (e.metaKey || e.ctrlKey || e.shiftKey) ? onmark(i.key, e.shiftKey) : onselect(i.key))}
 					>
 						<!-- Linear's card: the key, when and who; the title; the properties only if there are any -->
 						<span class="flex min-w-0 flex-col gap-1">

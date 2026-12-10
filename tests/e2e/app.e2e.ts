@@ -34,7 +34,7 @@ test('list and board, Display grouping, Filter', async ({ page }) => {
 	await page.getByLabel('Grouping').selectOption('cat');
 	await page.keyboard.press('Escape');
 
-	await page.getByRole('button', { name: 'Filter' }).click();
+	await page.getByRole('button', { name: 'Filter', exact: true }).click();
 	await picker(page).getByRole('option', { name: 'Status' }).click();
 	await picker(page).getByRole('option', { name: /In Development/ }).click();
 	await expect(page.locator('main [data-key]')).toHaveCount(2);
@@ -425,8 +425,8 @@ test('the sidebar drags wider, no narrower than its least, is kept on reload and
 	await expect(edge).toHaveAttribute('aria-valuenow', '14');
 });
 
-test('Search: words or JQL, then saved as a view', async ({ page }) => {
-	await fakeJira(page);
+test('Search: words or JQL, then saved as a favourite Jira filter; × takes it off the favourites', async ({ page }) => {
+	const jira = await fakeJira(page);
 	await signIn(page);
 	await page.getByRole('button', { name: 'Search', exact: true }).click();
 	const box = page.getByRole('searchbox', { name: 'Search Jira' });
@@ -435,12 +435,19 @@ test('Search: words or JQL, then saved as a view', async ({ page }) => {
 	await expect(row(page, 'DEMO-2')).toBeVisible();
 	await expect(row(page, 'DEMO-1')).toHaveCount(0);
 
-	await page.getByRole('button', { name: 'Save as view' }).click();
-	await page.getByRole('textbox', { name: 'View name' }).fill('Exports');
+	await page.getByRole('button', { name: 'Save as filter' }).click();
+	await page.getByRole('textbox', { name: 'Filter name' }).fill('Exports');
 	await page.keyboard.press('Enter');
 	await expect(page.getByRole('heading', { name: 'Exports' })).toBeVisible();
 	await expect(row(page, 'DEMO-2')).toBeVisible();
-	await expect(page.locator('nav').getByRole('button', { name: 'Exports' })).toBeVisible();
+	const entry = page.locator('nav').getByRole('button', { name: 'Exports' });
+	await expect(entry).toBeVisible();
+	expect(jira.filters).toEqual([{ id: '500', name: 'Exports', jql: 'text ~ "export*" ORDER BY updated DESC' }]);
+
+	await entry.hover();
+	await entry.getByRole('button', { name: 'Remove from favourites' }).click();
+	await expect(entry).toHaveCount(0);
+	expect(jira.filters).toEqual([]);
 });
 
 test('Search’s fields make JQL, as Jira’s basic search does', async ({ page }) => {
@@ -467,14 +474,14 @@ test('Search’s fields show what each value is: a type’s icon, a status, a pe
 	await expect(page.getByRole('option', { name: /Ann Lee/ })).toContainText('AL');
 });
 
-test('New view opens an empty Search', async ({ page }) => {
+test('New filter opens an empty Search', async ({ page }) => {
 	await fakeJira(page);
 	await signIn(page);
 	await page.getByRole('button', { name: 'Search', exact: true }).click();
 	await page.getByRole('searchbox', { name: 'Search Jira' }).fill('export');
 	await page.keyboard.press('Enter');
 	await row(page, 'DEMO-2').waitFor();
-	await page.locator('nav').getByRole('button', { name: 'New view' }).click();
+	await page.locator('nav').getByRole('button', { name: 'New filter' }).click();
 	await expect(page.getByRole('searchbox', { name: 'Search Jira' })).toHaveValue('');
 	await expect(row(page, 'DEMO-2')).toHaveCount(0);
 });
@@ -727,9 +734,29 @@ test('marked rows: ⌘-click and ⇧-click mark several, the bar assigns them al
 	await expect(bar).toContainText('4 marked');
 	await bar.getByRole('button', { name: 'Assignee' }).click();
 	await picker(page).getByRole('option', { name: /Ann Lee/ }).click();
-	await expect.poll(() => jira.writes.filter((w) => w.body?.fields?.assignee?.accountId === 'ann').length).toBe(4);
+	// DEMO-3 is Ann's already: nothing sent for it
+	await expect.poll(() => jira.writes.filter((w) => w.body?.fields?.assignee?.accountId === 'ann').map((w) => w.path).sort()).toEqual(['api/2/issue/DEMO-1', 'api/2/issue/DEMO-2', 'api/2/issue/DEMO-4']);
 	await page.keyboard.press('Escape');
 	await expect(bar).toHaveCount(0);
+});
+
+test("insights: G I counts the view; an assignee's bar shows their issues", async ({ page }) => {
+	await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-1').waitFor();
+	await page.keyboard.press('g');
+	await page.keyboard.press('i');
+	await expect(page.getByRole('heading', { name: /overdue/i })).toContainText('1');
+	// the site's Team field, found by its type, splits the view too
+	await expect(page.locator('section').filter({ has: page.getByRole('heading', { name: /By team/ }) })).toContainText('Lyra');
+	// the eye folds a card to its title, and unfolds it
+	const due = page.locator('section').filter({ has: page.getByRole('heading', { name: /overdue/i }) });
+	await due.getByRole('button', { name: 'Fold' }).click();
+	await expect(due.getByRole('button', { name: /DEMO-2/ })).toHaveCount(0);
+	await due.getByRole('button', { name: 'Unfold' }).click();
+	await expect(due.getByRole('button', { name: /DEMO-2/ })).toBeVisible();
+	await page.getByRole('button', { name: /Egor Tester 3/ }).click();
+	await expect(page.locator('main [data-key]')).toHaveCount(3);
 });
 
 test('? lists the keys', async ({ page }) => {
@@ -749,4 +776,119 @@ test('the assignee picker: no assignee, then me, then the people known, at once;
 	await page.keyboard.type('an');
 	await expect(picker(page).getByRole('option')).toHaveText([/Ann Lee/]);
 	await expect.poll(() => jira.writes.length).toBe(0);
+});
+
+test('a new issue takes its assignee, priority and labels from the chips under the text', async ({ page }) => {
+	const jira = await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-1').waitFor();
+	await page.keyboard.press('c');
+	const form = page.getByRole('dialog', { name: 'New issue' });
+	await form.getByLabel('Title').fill('Cache the avatars');
+	await form.getByRole('button', { name: 'Assignee' }).click();
+	await picker(page).getByRole('option', { name: /Ann Lee/ }).click();
+	await form.getByRole('button', { name: 'Normal' }).click();
+	await picker(page).getByRole('option', { name: /High/ }).click();
+	await form.getByRole('button', { name: 'Labels' }).click();
+	await page.keyboard.type('perf');
+	await page.keyboard.press('Enter');
+	await page.keyboard.press('Escape');
+	await expect(form).toBeVisible();
+	await form.getByRole('button', { name: 'Create issue' }).click();
+	await expect(page).toHaveURL(/\/mine\/DEMO-6$/);
+	expect(jira.writes.at(-1)?.body.fields).toMatchObject({ assignee: { accountId: 'ann' }, priority: { id: '1' }, labels: ['perf'] });
+});
+
+test('a sub-issue from the issue: a sub-task type first, its parent set, then on the list', async ({ page }) => {
+	const jira = await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-1').click();
+	await detail(page).getByRole('button', { name: 'Add sub-issue' }).click();
+	const form = page.getByRole('dialog', { name: 'New issue' });
+	await expect(form).toContainText('Sub-issue of DEMO-1');
+	await expect(form.getByLabel('Type')).toHaveValue('102');
+	await form.getByLabel('Title').fill('Write the test');
+	await form.getByRole('button', { name: 'Create issue' }).click();
+	await expect(detail(page).getByRole('heading', { name: /Sub-issues/ })).toBeVisible();
+	await expect(detail(page)).toContainText('Write the test');
+	expect(jira.writes.at(-1)?.body.fields).toMatchObject({ parent: { key: 'DEMO-1' }, issuetype: { id: '102' } });
+});
+
+test('a file deletes from its card, once confirmed', async ({ page }) => {
+	const jira = await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-2').click();
+	page.once('dialog', (d) => d.accept());
+	await detail(page).getByRole('button', { name: 'Delete before.png' }).click();
+	await expect(detail(page).getByRole('link', { name: /before\.png/ })).toHaveCount(0);
+	await expect.poll(() => jira.writes.at(-1)).toMatchObject({ method: 'DELETE', path: 'api/2/attachment/a0' });
+});
+
+test('⌘Z takes back the last change: an assignee, then several at once', async ({ page }) => {
+	const jira = await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-1').click();
+	const assignee = detail(page).locator('[data-edit="assignee"]');
+	await expect(assignee).toContainText('Egor Tester');
+	await page.keyboard.press('a');
+	await picker(page).getByRole('option', { name: /Ann Lee/ }).click();
+	await expect(assignee).toContainText('Ann Lee');
+	await page.keyboard.press('ControlOrMeta+z');
+	await expect(assignee).toContainText('Egor Tester');
+	await expect.poll(() => jira.writes.at(-1)?.body).toEqual({ fields: { assignee: { accountId: 'me' } } });
+	await expect(page.getByRole('status')).toContainText('Undone: Assigning (DEMO-1)');
+
+	// several, marked on the board: one undo
+	await page.keyboard.press('Escape');
+	await page.keyboard.press('2');
+	await page.locator('main [data-key="DEMO-1"]').click({ modifiers: ['ControlOrMeta'] });
+	await page.locator('main [data-key="DEMO-4"]').click({ modifiers: ['ControlOrMeta'] });
+	const bar = page.getByRole('toolbar', { name: 'Marked issues' });
+	await expect(bar).toContainText('2 marked');
+	await bar.getByRole('button', { name: 'Priority' }).click();
+	await picker(page).getByRole('option', { name: /High/ }).click();
+	await expect.poll(() => jira.writes.filter((w) => w.body?.fields?.priority?.id === '1').length).toBe(2);
+	await page.locator('body').click({ position: { x: 5, y: 5 } });
+	await page.keyboard.press('ControlOrMeta+z');
+	await expect.poll(() => jira.writes.filter((w) => w.body?.fields?.priority?.id === '2').length).toBe(2);
+});
+
+test('a row’s assignee, priority and labels change in the list; a marked row’s change every marked one', async ({ page }) => {
+	const jira = await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-1').locator('[data-prop="assignee"]').click();
+	// the picker, not the issue
+	await expect(page).not.toHaveURL(/DEMO-1/);
+	await picker(page).getByRole('option', { name: /Ann Lee/ }).click();
+	await expect.poll(() => jira.writes.at(-1)).toMatchObject({ path: 'api/2/issue/DEMO-1', body: { fields: { assignee: { accountId: 'ann' } } } });
+
+	await row(page, 'DEMO-1').locator('[data-prop="labels"]').click();
+	await page.keyboard.type('backend');
+	await page.keyboard.press('Enter');
+	await page.keyboard.press('Escape');
+	await expect(row(page, 'DEMO-1')).toContainText('backend');
+
+	// marked: one row's priority picker changes both
+	await row(page, 'DEMO-2').click({ modifiers: ['ControlOrMeta'] });
+	await row(page, 'DEMO-4').click({ modifiers: ['ControlOrMeta'] });
+	await row(page, 'DEMO-4').locator('[data-prop="priority"]').click();
+	await expect(picker(page).getByPlaceholder('Priority of 2 issues…')).toBeVisible();
+	await picker(page).getByRole('option', { name: /High/ }).click();
+	await expect.poll(() => jira.writes.filter((w) => w.body?.fields?.priority?.id === '1').map((w) => w.path).sort()).toEqual(['api/2/issue/DEMO-2', 'api/2/issue/DEMO-4']);
+});
+
+test('a row with no priority or labels still has a place to click for them', async ({ page }) => {
+	const jira = await fakeJira(page);
+	(jira.issues.find((i) => i.key === 'DEMO-4')!.fields as { priority: unknown }).priority = null;
+	await signIn(page);
+	await row(page, 'DEMO-4').getByLabel('No priority').click();
+	await picker(page).getByRole('option', { name: /High/ }).click();
+	await expect.poll(() => jira.writes.at(-1)).toMatchObject({ path: 'api/2/issue/DEMO-4', body: { fields: { priority: { id: '1' } } } });
+
+	await row(page, 'DEMO-2').hover();
+	await row(page, 'DEMO-2').locator('[data-prop="labels"]').click();
+	await page.keyboard.type('docs');
+	await page.keyboard.press('Enter');
+	await page.keyboard.press('Escape');
+	await expect(row(page, 'DEMO-2')).toContainText('docs');
 });

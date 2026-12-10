@@ -1,6 +1,9 @@
 <script lang="ts">
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import Ellipsis from '@lucide/svelte/icons/ellipsis';
+	import Tag from '@lucide/svelte/icons/tag';
 	import type { Group } from '#lib/modules/issue/model/grouping.ts';
+	import type { Prop } from '#lib/modules/issue/components/prop-picker/index.ts';
 	import type { Issue } from '#lib/shared/jira/api.ts';
 	import { color, day } from '#lib/shared/helpers/ui.ts';
 	import { Avatar } from '#lib/shared/components/avatar/index.ts';
@@ -18,8 +21,32 @@
 		onstatus,
 		onmove,
 		marked = [],
-		onmark
-	}: { groups: Group[]; /** Updated since last looked at: a dot. */ unread: (i: Issue) => boolean; /** The properties a row shows (Display). */ show: string[]; selected: string | null; onselect: (key: string) => void; onstatus: (el: Element, issue: Issue) => void; /** A row dropped on another group; none: rows stay put. */ onmove?: (key: string, g: Group) => void; /** The rows marked for a change to all of them. */ marked?: string[]; /** ⌘/Ctrl-click marks a row or unmarks it, ⇧-click marks up to it (`range`). */ onmark?: (key: string, range: boolean) => void } = $props();
+		onmark,
+		onprop,
+		more = false,
+		onend
+	}: { groups: Group[]; /** Updated since last looked at: a dot. */ unread: (i: Issue) => boolean; /** The properties a row shows (Display). */ show: string[]; selected: string | null; onselect: (key: string) => void; onstatus: (el: Element, issue: Issue) => void; /** A row dropped on another group; none: rows stay put. */ onmove?: (key: string, g: Group) => void; /** The rows marked for a change to all of them. */ marked?: string[]; /** ⌘/Ctrl-click marks a row or unmarks it, ⇧-click marks up to it (`range`). */ onmark?: (key: string, range: boolean) => void; /** A row's assignee, priority or labels clicked: their picker, under it. */ onprop?: (el: Element, issue: Issue, prop: Prop) => void; /** Jira has more issues than the list: its end, scrolled to, asks for them. */ more?: boolean; /** The next issues; true when some came. */ onend?: () => Promise<boolean> } = $props();
+
+	// the list's end, near the screen: the next issues, again while it stays in sight and some keep coming (a filter may
+	// hide most of them); none came (offline, the end): no more till it comes into sight again
+	let end = $state<HTMLElement>();
+	$effect(() => {
+		if (!end || !onend) return;
+		let visible = false;
+		let busy = false;
+		const go = async () => {
+			if (busy) return;
+			busy = true;
+			try {
+				while (visible && (await onend()));
+			} finally {
+				busy = false;
+			}
+		};
+		const io = new IntersectionObserver(([e]) => ((visible = e.isIntersecting), visible && go()), { rootMargin: '600px' });
+		io.observe(end);
+		return () => io.disconnect();
+	});
 
 	// the row being dragged to another group, and the group under it. ponytail: HTML drag and drop, as the board: a long
 	// press on iOS; a pointer-driven drag if a phone needs it to feel native
@@ -46,7 +73,9 @@
 
 	function click(e: MouseEvent, issue: Issue) {
 		const icon = (e.target as Element).closest('[data-status]');
+		const prop = (e.target as Element).closest<HTMLElement>('[data-prop]');
 		if (onmark && (e.metaKey || e.ctrlKey || e.shiftKey)) onmark(issue.key, e.shiftKey);
+		else if (prop && onprop) onprop(prop, issue, prop.dataset.prop as Prop);
 		else if (icon) onstatus(icon, issue);
 		else onselect(issue.key);
 	}
@@ -77,7 +106,7 @@
 				{#if !collapsed[g.id]}
 					{#each g.issues as i (i.key)}
 						<button
-							class="flex h-9 w-full items-center gap-3 rounded-md pr-3 pl-4 max-md:px-3.5 [contain-intrinsic-size:auto_2.25rem] [content-visibility:auto] text-left max-md:h-12 {marked.includes(i.key) ? 'bg-selected' : selected === i.key ? 'bg-accent-tint' : 'mouse-hover:bg-hover'} {drag === i.key ? 'opacity-40' : ''}"
+							class="group/row flex h-9 w-full items-center gap-3 rounded-md pr-3 pl-4 max-md:px-3.5 [contain-intrinsic-size:auto_2.25rem] [content-visibility:auto] text-left max-md:h-12 {marked.includes(i.key) ? 'bg-selected' : selected === i.key ? 'bg-accent-tint' : 'mouse-hover:bg-hover'} {drag === i.key ? 'opacity-40' : ''}"
 							data-key={i.key}
 							aria-pressed={marked.includes(i.key) || undefined}
 							draggable={!!onmove}
@@ -85,7 +114,7 @@
 							ondragend={() => (drag = over = null)}
 							onclick={(e) => click(e, i)}
 						>
-							{#if has('priority')}<span class="grid w-4 shrink-0 place-items-center">{#if i.priority}<JiraIcon url={i.priorityIcon} title={i.priority} />{/if}</span>{/if}
+							{#if has('priority')}<span class="-m-1 grid w-6 shrink-0 place-items-center rounded p-1 {onprop ? 'hover:bg-selected' : ''}" data-prop="priority" title="Change priority (P)">{#if i.priority}<JiraIcon url={i.priorityIcon} title={i.priority} />{:else}<Ellipsis class="size-icon-sm text-text-faint" aria-label="No priority" />{/if}</span>{/if}
 							{#if has('key')}<span class="shrink-0 truncate text-text-muted tabular-nums @max-sm:hidden" style:width="{keyWidth}ch">{i.key}</span>{/if}
 							<span class="-m-1 grid place-items-center rounded p-1 hover:bg-selected" data-status title="Change status (S)"><StatusIcon cat={i.status.cat} name={i.status.name} /></span>
 							{#if has('type')}<JiraIcon url={i.typeIcon} title={i.type} />{/if}
@@ -94,20 +123,26 @@
 							<span class="min-w-24 flex-auto truncate text-text {unread(i) ? 'font-medium' : ''}">{i.summary}</span>
 							{#if unread(i)}<span class="size-1.5 shrink-0 rounded-full bg-accent" title="Updated since you looked"></span>{/if}
 							<span class="flex min-w-0 items-center justify-end gap-1 overflow-hidden">
-								{#if has('labels')}
-									{#each i.labels.slice(0, 2) as l (l)}
-										<span class="flex h-5 max-w-32 min-w-5.5 items-center gap-1.5 overflow-hidden rounded-full border px-2 text-tiny text-text-muted" title={l}><span class="size-1.5 shrink-0 rounded-full" style:background={color(l)}></span><span class="min-w-0 overflow-hidden whitespace-nowrap">{l}</span></span>
-									{/each}
+								{#if has('labels') && !i.labels.length && onprop}
+									<!-- no labels: a faint tag on the row's hover, to add the first -->
+									<span class="grid size-5 place-items-center rounded-full text-text-faint opacity-0 group-hover/row:opacity-100 pointer-coarse:hidden hover:bg-selected hover:text-text" data-prop="labels" title="Add labels (L)"><Tag class="size-icon-sm" /></span>
+								{:else if has('labels') && i.labels.length}
+									<span class="-my-1 flex min-w-0 items-center gap-1 overflow-hidden rounded-full p-0.5 {onprop ? 'hover:bg-selected' : ''}" data-prop="labels" title="Change labels (L)">
+										{#each i.labels.slice(0, 2) as l (l)}
+											<span class="flex h-5 max-w-32 min-w-5.5 items-center gap-1.5 overflow-hidden rounded-full border px-2 text-tiny text-text-muted" title={l}><span class="size-1.5 shrink-0 rounded-full" style:background={color(l)}></span><span class="min-w-0 overflow-hidden whitespace-nowrap">{l}</span></span>
+										{/each}
+									</span>
 								{/if}
 								{#if has('mrs')}{#each mrsOf(i, $linked) as u (u)}<MrStatus url={u} compact />{/each}{/if}
 							</span>
 							{#if has('status')}<span class="shrink-0 truncate text-small text-text-faint @max-xl:hidden">{i.status.name}</span>{/if}
-							{#if has('assignee')}<Avatar user={i.assignee} />{/if}
+							{#if has('assignee')}<span class="-m-1 grid shrink-0 place-items-center rounded-full p-1 {onprop ? 'hover:bg-selected' : ''}" data-prop="assignee" title="Assign (A)"><Avatar user={i.assignee} /></span>{/if}
 							{#if has('updated')}<span class="w-12 shrink-0 text-right text-small text-text-faint @max-md:hidden">{day(i.updated)}</span>{/if}
 						</button>
 					{/each}
 				{/if}
 			</section>
 		{/each}
+		{#if more}<p bind:this={end} class="flex h-9 shrink-0 items-center px-4 text-small text-text-faint" role="status">Loading more issues…</p>{/if}
 	</div>
 </div>

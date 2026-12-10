@@ -36,9 +36,10 @@
 	import { arrange, change, editor, quiet, sig, type Editor as Kind, type Opt, type Row } from '#lib/shared/jira/fields.ts';
 	import { wiki } from '#lib/shared/jira/wiki.ts';
 	import { dur, rest, secs, type Attachment, type Change, type Comment, type Issue, type Item, type LinkType, type Ref, type Rich, type User } from '#lib/shared/jira/api.ts';
-	import { assign, attach, comment, deleteComment, describe, editComment, editable, estimate, fieldMeta, findIssues, findPeople, findSprints, people, searchPeople, findTeams, issues, link, linkTypes, logWork, metaKey, mrs, mrUrl, prioritize, rename, retype, setField, setLabels, unlink, watch, type Editable } from '#lib/modules/issue/model/index.ts';
+	import { assign, attach, comment, deleteComment, describe, detach, editComment, editable, estimate, fieldMeta, findIssues, findPeople, findSprints, people, searchPeople, findTeams, issues, link, linkTypes, logWork, metaKey, mrs, mrUrl, open, prioritize, rename, retype, setField, setLabels, unlink, watch, type Editable } from '#lib/modules/issue/model/index.ts';
 	import { me } from '#lib/modules/session/model/index.ts';
 	import { ago, color, day, rem, type Box } from '#lib/shared/helpers/ui.ts';
+	import { CreateIssue } from '#lib/modules/issue/components/create-issue/index.ts';
 	import { ImageViewer } from '#lib/modules/issue/components/image-viewer/index.ts';
 	import { Picker } from '#lib/shared/components/picker/index.ts';
 	import { Avatar } from '#lib/shared/components/avatar/index.ts';
@@ -270,6 +271,9 @@
 	}
 	const sideLabel = (s: Side) => (s.outward ? s.type.outward : s.type.inward);
 
+	/** The new-issue form, for a sub-issue of this one. */
+	let adding = $state(false);
+
 	/** Time typed: logged (Enter), or the estimate; nothing that isn't a duration. */
 	function timed(kind: 'log' | 'estimate', value: string) {
 		if (typing !== kind) return;
@@ -487,6 +491,13 @@
 				{#if issue.attachments?.length}
 					<div class="mt-2 flex flex-wrap gap-2">
 						{#each issue.attachments as a (a.id)}
+							<div class="group/file relative flex max-w-60 min-w-0">
+							<button
+								class="absolute -top-1.5 -right-1.5 z-[1] grid size-5 place-items-center rounded-full border bg-card text-text-faint opacity-0 shadow-sm group-hover/file:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 hover:text-danger"
+								aria-label="Delete {a.name}"
+								title="Delete file"
+								onclick={() => confirm(`Delete ${a.name}?`) && detach(issue.key, a.id).catch(onerror)}><X class="size-3" /></button
+							>
 							<a class="flex h-12 max-w-60 min-w-0 items-center gap-2.5 overflow-hidden rounded-md border bg-card pr-3 hover:bg-hover" href={url(a)} target="_blank" rel="noreferrer" title={a.name} data-image={rich && a.mime.startsWith('image/') ? a.name : undefined}>
 								{#if rich && a.mime.startsWith('image/')}
 									<img class="h-full w-12 shrink-0 border-r object-cover" src={rest(`api/3/attachment/thumbnail/${encodeURIComponent(a.id)}`)} alt="" loading="lazy" />
@@ -500,6 +511,7 @@
 									<span class="text-small text-text-faint">{size(a.size)} · {ago(a.created)}</span>
 								</span>
 							</a>
+							</div>
 						{/each}
 					</div>
 				{/if}
@@ -511,9 +523,12 @@
 						Sub-issues
 						<span class="text-small font-normal text-text-faint tabular-nums">{done}/{issue.subtasks.length}</span>
 						<span class="h-1 w-16 overflow-hidden rounded-full bg-hover"><span class="block h-full bg-[var(--st-done)]" style:width="{(done / issue.subtasks.length) * 100}%"></span></span>
+						<button class="ml-auto grid size-6 place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text" aria-label="Add sub-issue" title="Add sub-issue" onclick={() => (adding = true)}><Plus class="size-icon-sm" /></button>
 					</h2>
 					<div class="-mx-2 flex flex-col">{#each issue.subtasks as s (s.key)}{@render ref(s)}{/each}</div>
 				</section>
+			{:else if loaded}
+				<button class="mx-auto -mb-4 flex h-control w-full max-w-[46rem] items-center gap-1.5 rounded-md text-control text-text-faint hover:text-text" onclick={() => (adding = true)}><Plus class="size-icon-sm" />Add sub-issue</button>
 			{/if}
 
 			{#if loaded}
@@ -761,6 +776,10 @@
 			{#snippet icon(r: Ref)}<StatusIcon cat={r.status.cat} name={r.status.name} />{/snippet}
 		</Picker>
 	{/if}
+{/if}
+
+{#if adding}
+	<CreateIssue parent={issue.key} onclose={() => (adding = false)} oncreated={() => open(issue.key, true)} />
 {/if}
 
 {#if viewing}

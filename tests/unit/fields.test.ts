@@ -1,6 +1,6 @@
 // bun test: which fields show, from Jira's shapes and a project's fill, with no field names
 import { expect, test } from 'bun:test';
-import { arrange, pinsOf, quiet, stats } from '#lib/shared/jira/fields.ts';
+import { arrange, pinsOf, quiet, rebuild, stats } from '#lib/shared/jira/fields.ts';
 import { items, normalize } from '#lib/shared/jira/api.ts';
 
 test('items reads any field by its shape', () => {
@@ -136,4 +136,20 @@ test("pinsOf reads Jira's pinned-fields preference in any shape it comes", () =>
 test("arrange: a field pinned in Jira shows like one pinned in Jiro", () => {
 	const meta = { at: 0, n: 20, fields: { due: { name: 'Due date', schema: { type: 'date' }, fill: 0.1, distinct: 2 } }, pinned: ['due'] };
 	expect(arrange({}, meta).shown.map((r) => r.id)).toEqual(['due']);
+});
+
+test('rebuild: a field is put back from what it showed; options by name, a team not at all', () => {
+	const opts = [
+		{ id: '1', name: 'Lyra' },
+		{ id: '2', name: 'Orion' }
+	];
+	expect(rebuild('option', [{ text: 'Orion' }], opts)?.body).toEqual({ id: '2' });
+	expect(rebuild('option', [], opts)?.body).toBeNull();
+	expect(rebuild('option', [{ text: 'Gone' }], opts)).toBeNull();
+	expect(rebuild('options', [{ text: 'Lyra' }, { text: 'Orion' }], opts)?.body).toEqual([{ id: '1' }, { id: '2' }]);
+	expect(rebuild('labels', [{ text: 'a' }, { text: 'b' }])?.body).toEqual(['a', 'b']);
+	expect(rebuild('date', [{ at: '2026-12-10' }])?.body).toBe('2026-12-10');
+	expect(rebuild('user', [{ user: { id: 'u1', name: 'Ann' } }], [], false)?.body).toEqual({ name: 'u1' });
+	expect(rebuild('text', [{ key: 'A-1' }])?.body).toBe('A-1');
+	expect(rebuild('team', [{ text: 'Lyra' }])).toBeNull();
 });

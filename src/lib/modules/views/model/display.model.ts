@@ -1,12 +1,14 @@
 // What a view shows, per view and remembered in this browser: whose issues and which statuses, types and labels
 // (Filter), and list or board, grouping, order and the properties a row shows (Display).
 import type { WritableAtom } from 'nanostores';
-import type { Issue } from '#lib/shared/jira/api.ts';
+import { and, type Issue } from '#lib/shared/jira/api.ts';
+import { UNASSIGNED } from '#lib/shared/helpers/people.ts';
 import { kept } from '#lib/shared/helpers/ui.ts';
 import type { Grouping, Ordering } from '#lib/modules/issue/model/grouping.ts';
 
 /** `mrs`: the issue's merge requests and their pipelines; on by default but on a phone, apart from `show` so a saved choice keeps it. */
-export type Display = { mode?: 'list' | 'board'; group?: Grouping; order?: Ordering; show?: string[]; mrs?: boolean };
+export type Mode = 'list' | 'board' | 'insights';
+export type Display = { mode?: Mode; group?: Grouping; order?: Ordering; show?: string[]; mrs?: boolean };
 /** The properties a row or card can show. */
 export const PROPS = ['priority', 'key', 'type', 'labels', 'status', 'assignee', 'updated'] as const;
 
@@ -39,4 +41,16 @@ const facetsOf = (i: Issue) => [`s:${i.status.name}`, `t:${i.type}`, ...i.labels
 export function matches(facets: string[], i: Issue) {
 	const has = new Set(facetsOf(i));
 	return ['s:', 't:', 'l:'].every((k) => !facets.some((f) => f.startsWith(k)) || facets.some((f) => f.startsWith(k) && has.has(f)));
+}
+
+const quote = (s: string) => `"${s.replace(/["\\]/g, '\\$&')}"`;
+
+/** `jql` narrowed by Filter's people and facets, so a Jira filter saved from it lists what the view shows here. */
+export function withFilter(jql: string, people: string[], facets: string[]) {
+	const any = (field: string, values: string[]) => values.length && `${field} in (${values.map(quote).join(', ')})`;
+	const ids = people.filter((p) => p !== UNASSIGNED);
+	const who = [any('assignee', ids), people.includes(UNASSIGNED) && 'assignee is EMPTY'].filter(Boolean);
+	const of = (k: string) => facets.filter((f) => f.startsWith(k)).map((f) => f.slice(2));
+	const parts = [who.length > 1 ? `(${who.join(' OR ')})` : who[0], any('status', of('s:')), any('issuetype', of('t:')), any('labels', of('l:'))].filter(Boolean);
+	return parts.length ? and(jql, parts.join(' AND ')) : jql;
 }

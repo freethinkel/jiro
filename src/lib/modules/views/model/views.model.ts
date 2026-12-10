@@ -1,4 +1,4 @@
-// What lists issues (built-in and custom views, Jira filters, projects, boards) and keeping their lists in sync: the page
+// What lists issues (built-in views, Jira filters, projects, boards) and keeping their lists in sync: the page
 // renders from the cache at once and syncs with Jira behind it.
 import { atom, computed } from 'nanostores';
 import * as db from '#lib/shared/db/db.ts';
@@ -9,6 +9,7 @@ import { issues, open, seen } from '#lib/modules/issue/model/issue.model.ts';
 import { eventsOf, type Event } from '#lib/modules/issue/model/events.ts';
 import { flush } from '#lib/modules/issue/model/queue.model.ts';
 import { linked, mrFields, mrsIn, pipelineEvents } from '#lib/modules/issue/model/mr.model.ts';
+import { chosenFacets, chosenPeople, displays, setDisplay, withFilter } from './display.model.ts';
 
 export const BUILTIN: View[] = [
 	{ id: 'mine', name: 'My issues', jql: 'assignee = currentUser() AND resolution = Unresolved ORDER BY updated DESC' },
@@ -33,20 +34,60 @@ const projectView = (key: string, name = key, avatar?: string): View => ({
 /** A view's result as last synced: its issues in Jira's order. */
 export type List = { keys: string[]; at: number };
 
+/** The site's Atlassian Team field (`customfield_N`), found once; null where it has none, undefined till asked. */
+export const teamField = atom<string | null | undefined>(undefined);
+
+/** The Team field's id, asked of Jira the first time: a view's sync fetches it with the rest. */
+async function findTeamField() {
+	if (teamField.get() !== undefined) return teamField.get();
+	try {
+		const all: any[] = await api('GET', 'api/2/field');
+		teamField.set(all.find((f) => f.schema?.type === 'team')?.id ?? null);
+		db.set('teamField', teamField.get());
+	} catch (e) {
+		// Jira refused (no such API): no team field; no answer at all: asked again on the next sync
+		if (e instanceof JiraError) teamField.set(null);
+	}
+	return teamField.get();
+}
+
+/** The most issues a view syncs at first: a list this long was cut there, and grows as its end is scrolled to. */
+export const CAP = 5000;
+/** How many more issues each scroll to a cut list's end brings. */
+const STEP = 1000;
+/**
+ * How far each view's list reaches in this tab: CAP, and STEP more each time its end comes into view. A reload starts
+ * at CAP again. ponytail: each sync asks again from the top to the reach (a light page per 100): a cursor kept per
+ * view, if lists of tens of thousands come
+ */
+export const extent = atom<Record<string, number>>({});
+const reach = (id: string) => extent.get()[id] ?? CAP;
+/** Whether the view's list stopped at its reach: Jira has more. */
+export const cut = (l: Record<string, List>, ext: Record<string, number>, id: string) => (l[id]?.keys.length ?? 0) >= (ext[id] ?? CAP);
+
+/** The next STEP issues of a cut view, once its sync now running is done; true when the list grew. */
+export async function more(view: View): Promise<boolean> {
+	await inflight.get(view.id);
+	const had = lists.get()[view.id]?.keys.length ?? 0;
+	if (!cut(lists.get(), extent.get(), view.id)) return false;
+	extent.set({ ...extent.get(), [view.id]: reach(view.id) + STEP });
+	await sync(view, true);
+	return (lists.get()[view.id]?.keys.length ?? 0) > had;
+}
+
 // a view synced this recently is not asked again on focus or on opening it
 const FRESH = 30_000;
 
 export const lists = atom<Record<string, List>>({});
-export const custom = atom<View[]>([]);
-/** The user's favourite Jira filters, as views. */
+/** The user's favourite Jira filters, as views: what the user saves in Jiro too. */
 export const filters = atom<View[]>([]);
 /** The Jira boards of the projects the user's issues are in, favourites first. */
 export const boards = atom<View[]>([]);
 /** Ids of the views being synced now. */
 export const syncing = atom<string[]>([]);
 
-// the views kept warm first: built-in, custom and favourite filters
-export const views = computed([custom, filters], (c, f) => [...BUILTIN, INBOX, ...c, ...f]);
+// the views kept warm first: built-in and favourite filters
+export const views = computed(filters, (f) => [...BUILTIN, INBOX, ...f]);
 export const projects = computed(issues, (all) => {
 	const seen = new Map<string, Issue['project']>();
 	for (const i of Object.values(all)) seen.set(i.project.key, i.project);
@@ -173,9 +214,37 @@ export const viewFor = (id: string, ...lists: Array<readonly View[]>): View =>
 /** The issues of a view, in its order. */
 export const listed = (all: Record<string, Issue>, l: Record<string, List>, id: string): Issue[] => (l[id]?.keys ?? []).map((k) => all[k]).filter(Boolean);
 
-export function saveViews(v: View[]) {
-	custom.set(v);
-	db.set('views', v);
+const keepFilters = (f: View[]) => (filters.set(f), db.set('filters', f));
+
+/** Saves JQL as a favourite Jira filter: there on every device and in Jira, listed under Filters. Returns its view. */
+export async function saveFilter(name: string, jql: string): Promise<View> {
+	const f = await api('POST', 'api/2/filter', { name, jql, favourite: true });
+	const v = { id: `f-${f.id}`, name: f.name ?? name, jql: f.jql ?? jql };
+	keepFilters([...filters.get().filter((x) => x.id !== v.id), v]);
+	return v;
+}
+
+/** Takes a filter off the user's favourites, so off Jiro's list; the filter itself stays in Jira. */
+export async function unfavourite(id: string) {
+	const n = id.slice(2);
+	// Server/DC sets favourites on its old API only
+	await api('DELETE', me.get()?.kind === 'server' ? `api/1.0/filters/${n}/favourite` : `api/2/filter/${n}/favourite`);
+	keepFilters(filters.get().filter((f) => f.id !== id));
+}
+
+/** Views saved in this browser before Jiro kept them as Jira filters: made filters on the next discover, then dropped. */
+let legacy: View[] = [];
+export const adoptViews = (v: View[] = []) => (legacy = v);
+
+/** Each legacy view as a favourite filter, its Filter folded into its JQL and its Display carried over. */
+async function migrate() {
+	while (legacy.length) {
+		const old = legacy[0];
+		const v = await saveFilter(old.name, withFilter(old.jql, chosenPeople.get()[old.id] ?? [], chosenFacets.get()[old.id] ?? []));
+		if (displays.get()[old.id]) setDisplay(v.id, displays.get()[old.id]);
+		legacy = legacy.slice(1);
+		db.set('views', legacy);
+	}
 }
 
 const inflight = new Map<string, Promise<void>>();
@@ -208,17 +277,18 @@ async function run(view: View, quiet: boolean) {
 		await flush();
 		// a board's filter and columns change in Jira now and then: read again hourly
 		if (view.board && (!view.jql || Date.now() - (view.board.resolved ?? 0) > 3600_000)) view = await resolveBoard(view);
-		// ponytail: a view stops at 5000 issues (50 light pages, then the changed ones in full); a view past that wants
-		// paging in as it scrolls
+		// to the view's reach (`extent`): 5000 at first, more as its end is scrolled to
 		// the fields MR links were seen in: the rows show their pipelines without being opened
 		const mr = mrFields(issues.get());
-		const light = await search(kind, view.jql, ['updated', ...mr], 5000);
+		const light = await search(kind, view.jql, ['updated', ...mr], reach(view.id));
 		const keys = stale(issues.get(), light.map((r) => ({ key: r.key, updated: r.fields.updated })));
 		const fresh: Record<string, Issue> = {};
+		const team = await findTeamField();
 		for (let i = 0; i < keys.length; i += 100) {
-			for (const r of await search(kind, `key in (${keys.slice(i, i + 100).join(',')})`, FIELDS)) {
+			for (const r of await search(kind, `key in (${keys.slice(i, i + 100).join(',')})`, team ? [...FIELDS, team] : FIELDS)) {
 				// comments and transitions stay from the last time it was opened, until it is opened again
 				fresh[r.key] = { ...issues.get()[r.key], ...normalize(r) };
+				if (team) fresh[r.key].team = r.fields[team]?.name ?? r.fields[team]?.title ?? r.fields[team]?.value ?? null;
 			}
 		}
 		const list = { keys: light.map((r) => r.key), at: Date.now() };
@@ -272,9 +342,9 @@ async function discover() {
 			me.set({ ...m, user: u });
 			db.set('me', me.get());
 		}
+		await migrate();
 		const fav: any[] = await api('GET', 'api/2/filter/favourite');
-		filters.set(fav.map((f) => ({ id: `f-${f.id}`, name: f.name, jql: f.jql })));
-		db.set('filters', filters.get());
+		keepFilters(fav.map((f) => ({ id: `f-${f.id}`, name: f.name, jql: f.jql })));
 
 		const known = new Map(boards.get().map((b) => [b.id, b]));
 		const found = new Map<string, View>();

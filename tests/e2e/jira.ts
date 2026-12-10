@@ -38,6 +38,8 @@ const issue = (n: number, summary: string, status: keyof typeof STATUS, assignee
 		// as in Jira: updated is the latest of everything below
 		created: '2026-11-30T10:00:00.000+0000',
 		updated: `2026-12-0${n}T10:00:00.000+0000`,
+		duedate: n === 2 ? '2026-12-01' : null,
+		resolutiondate: status === 'done' ? `2026-12-0${n}T10:00:00.000+0000` : null,
 		description: doc(`Steps to reproduce ${summary}`),
 		comment: { comments: n === 1 ? [{ id: 'c1', author: ANN, body: doc('Looks good to me'), created: '2026-12-01T09:00:00.000+0000' }] : [] },
 		attachment: [],
@@ -88,7 +90,9 @@ export async function fakeJira(page: Page) {
 		gitlab: false,
 		pipeline: 'failed',
 		/** The fields pinned in Jira's issue view, per project key: its preference, a JSON list as text. */
-		pinned: {} as Record<string, string[]>
+		pinned: {} as Record<string, string[]>,
+		/** The user's favourite filters. */
+		filters: [] as Array<{ id: string; name: string; jql: string }>
 	};
 	const find = (key: string) => jira.issues.find((i) => i.key === key);
 	const json = (route: Route, data: unknown, status = 200) => route.fulfill({ status, json: data });
@@ -137,7 +141,14 @@ export async function fakeJira(page: Page) {
 			const key = path.match(/issue\/([A-Z]+-\d+)/)?.[1];
 			const i = key ? find(key) : undefined;
 			if (i) i.fields.updated = new Date().toISOString();
-			if (path.endsWith('/transitions') && i) i.fields.status = Object.values(STATUS).find((s) => s.id === body.transition.id)!;
+			if (path === 'api/2/filter') {
+				const f = { id: String(500 + jira.filters.length), name: body.name, jql: body.jql };
+				jira.filters.push(f);
+				return json(route, { ...f, favourite: body.favourite });
+			}
+			const unfav = path.match(/^api\/2\/filter\/(\d+)\/favourite$/)?.[1];
+			if (unfav) jira.filters = jira.filters.filter((f) => f.id !== unfav);
+			else if (path.endsWith('/transitions') && i) i.fields.status = Object.values(STATUS).find((s) => s.id === body.transition.id)!;
 			else if (path.endsWith('/comment') && i) i.fields.comment.comments.push({ id: `c${Date.now()}`, author: ME, body: body.body, created: new Date().toISOString() });
 			else if (path.endsWith('/worklog') && i) {
 				const t = i.fields.timetracking;
@@ -168,6 +179,9 @@ export async function fakeJira(page: Page) {
 			} else if (/^api\/[23]\/issue$/.test(path)) {
 				const n = jira.issues.length + 1;
 				jira.issues.unshift(issue(n, body.fields.summary, 'open', null, { description: body.fields.description ?? null }));
+				// a sub-task: on its parent's list
+				const parent = body.fields.parent && find(body.fields.parent.key);
+				if (parent) (parent.fields.subtasks as unknown[]).push({ key: `DEMO-${n}`, fields: { summary: body.fields.summary, status: STATUS.open, issuetype: { name: 'Sub-task' } } });
 				return json(route, { id: String(1000 + n), key: `DEMO-${n}` }, 201);
 			}
 			return json(route, {}, 200);
@@ -189,17 +203,27 @@ export async function fakeJira(page: Page) {
 			});
 		}
 		if (path === 'api/2/myself') return json(route, ME);
+		if (path === 'api/2/field') return json(route, [{ id: 'customfield_1', name: 'Team', schema: { type: 'team' } }]);
 		if (path === 'api/2/issueLinkType') return json(route, { issueLinkTypes: LINK_TYPES });
-		if (path === 'api/2/filter/favourite') return json(route, []);
+		if (path === 'api/2/filter/favourite') return json(route, jira.filters);
 		if (path === 'agile/1.0/board') return json(route, { values: [] });
 		if (/createmeta\/DEMO\/issuetypes$/.test(path))
 			return json(route, {
 				issueTypes: [
 					{ id: '100', name: 'Task' },
-					{ id: '101', name: 'Bug' }
+					{ id: '101', name: 'Bug' },
+					{ id: '102', name: 'Sub-task', subtask: true }
 				]
 			});
-		if (/createmeta\/DEMO\/issuetypes\/\d+$/.test(path)) return json(route, { fields: [{ fieldId: 'summary', name: 'Summary', required: true, schema: { type: 'string' } }] });
+		if (/createmeta\/DEMO\/issuetypes\/\d+$/.test(path))
+			return json(route, {
+				fields: [
+					{ fieldId: 'summary', name: 'Summary', required: true, schema: { type: 'string' } },
+					{ fieldId: 'assignee', name: 'Assignee', schema: { type: 'user' } },
+					{ fieldId: 'priority', name: 'Priority', schema: { type: 'priority' }, allowedValues: PRIORITY },
+					{ fieldId: 'labels', name: 'Labels', schema: { type: 'array', items: 'string' } }
+				]
+			});
 		if (/user\/search$/.test(path)) return json(route, [ME, ANN].map((u) => ({ ...u, accountType: 'atlassian', active: true })));
 		// anything the fake doesn't know (icons, avatars): not found, and never the network
 		return json(route, { errorMessages: [`The fake Jira has no ${path}`] }, 404);
