@@ -215,15 +215,16 @@ test('a status Jira wants a resolution for: asked in a form, then the issue move
 	await expect(status).toContainText('Open');
 });
 
-test('releases: the sidebar lists the project’s versions with their dates; one opens as all its issues', async ({ page }) => {
+test('releases: one row in the sidebar opens the page of the project’s versions; one opens as all its issues', async ({ page }) => {
 	await fakeJira(page);
 	await signIn(page);
-	const release = page.getByRole('button', { name: /^2\.0/ });
-	await expect(release).toContainText('Dec 20');
-	// the one already out is a click away
-	await expect(page.getByRole('button', { name: /^1\.9/ })).toBeHidden();
-	await page.getByRole('button', { name: 'Show 1 released' }).click();
-	await expect(page.getByRole('button', { name: /^1\.9/ })).toContainText('Nov 20');
+	await page.getByRole('button', { name: 'Releases' }).click();
+	await expect(page.getByRole('heading', { name: 'Releases', exact: true })).toBeVisible();
+	// the one to come with its dates and how much of it is done, then the one already out
+	const release = page.locator('main').getByRole('button', { name: /^2\.0/ });
+	await expect(release).toContainText('Dec 1 → Dec 20');
+	await expect(release).toContainText('0/2');
+	await expect(page.locator('main').getByRole('button', { name: /^1\.9/ })).toContainText('Nov 20');
 
 	await release.click();
 	await expect(page.getByRole('heading', { name: '2.0' })).toBeVisible();
@@ -231,6 +232,9 @@ test('releases: the sidebar lists the project’s versions with their dates; one
 	await expect(page.locator('main [data-key]')).toHaveCount(2);
 	await expect(row(page, 'DEMO-3')).toBeVisible();
 	await expect(page.locator('[data-release]')).toHaveText('DEMO · Dec 1 → Dec 20 · 0 of 2 done');
+	// and back up to the page
+	await page.locator('main').getByRole('button', { name: 'Releases' }).click();
+	await expect(page.locator('main').getByRole('button', { name: /^2\.0/ })).toBeVisible();
 });
 
 test('right click on a row: its actions, status among them', async ({ page }) => {

@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import { day, kept } from '#lib/shared/helpers/ui.ts';
+	import { kept } from '#lib/shared/helpers/ui.ts';
 
 	/** The sections folded, by name. */
 	const closed = kept<Record<string, boolean>>('sections', {});
@@ -22,7 +22,7 @@
 	import SquarePen from '@lucide/svelte/icons/square-pen';
 	import Triangle from '@lucide/svelte/icons/triangle';
 	import type { View } from '#lib/shared/jira/api.ts';
-	import { overdue, releaseLine, releases } from '#lib/modules/views/model/index.ts';
+	import { RELEASES, releases } from '#lib/modules/views/model/index.ts';
 	import { boards, BUILTIN, fillInbox, filters, INBOX, listed, lists, notifyInbox, projects, searchFor, sync, unfavourite, unreadInbox } from '#lib/modules/views/model/index.ts';
 	import { InboxList } from '#lib/modules/views/components/inbox-list/index.ts';
 	import { issues, seen, unread } from '#lib/modules/issue/model/index.ts';
@@ -63,12 +63,6 @@
 	const host = (site: string) => new URL(site).hostname.split('.')[0];
 	const workspace = $derived($me ? host($me.site) : '');
 
-	// the releases to come are listed; the last ones out, only while "N released" is open
-	const released = $derived($releases.filter((r) => r.release!.released));
-	let showReleased = $state(false);
-	// versions are named alike from project to project ("1.0"): with several projects each says whose it is
-	const several = $derived(new Set($releases.map((r) => r.release!.project)).size > 1);
-
 	const toggle = (name: string) => closed.set({ ...$closed, [name]: !$closed[name] });
 
 	// a filter is made in Search: find the issues, then Save as filter
@@ -77,14 +71,10 @@
 
 {#snippet entry(v: View, Icon?: typeof Inbox)}
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-	<div class={item(current === v.id)} role="button" tabindex="0" title={v.release ? releaseLine(v, listed($issues, $lists, v.id)) : undefined} onclick={() => onpick(v.id)} onkeydown={(e) => e.key === 'Enter' && onpick(v.id)}>
-		{#if Icon}<Icon class="size-icon shrink-0 text-text-muted" />{:else if v.id.startsWith('p-')}<span class="grid size-icon shrink-0 place-items-center"><ProjectIcon name={v.name} avatar={v.avatar} /></span>{:else if v.release}<Rocket class="size-icon shrink-0 text-text-muted" />{:else if v.board}<Kanban class="size-icon shrink-0 text-text-muted" />{:else}<Filter class="size-icon shrink-0 text-text-muted" />{/if}
+	<!-- Releases stays the place while one of its releases is open -->
+	<div class={item(current === v.id || (v.id === RELEASES.id && current.startsWith('r-')))} role="button" tabindex="0" onclick={() => onpick(v.id)} onkeydown={(e) => e.key === 'Enter' && onpick(v.id)}>
+		{#if Icon}<Icon class="size-icon shrink-0 text-text-muted" />{:else if v.id.startsWith('p-')}<span class="grid size-icon shrink-0 place-items-center"><ProjectIcon name={v.name} avatar={v.avatar} /></span>{:else if v.board}<Kanban class="size-icon shrink-0 text-text-muted" />{:else}<Filter class="size-icon shrink-0 text-text-muted" />{/if}
 		<span class="flex-1 truncate">{v.name}</span>
-		{#if v.release}
-			<!-- when it is due (red once that day has passed), or went out -->
-			{#if several}<span class="shrink-0 text-tiny text-text-faint">{v.release.project}</span>{/if}
-			{#if v.release.date}<span class="shrink-0 text-tiny tabular-nums {overdue(v) ? 'text-danger' : 'text-text-faint'}">{day(`${v.release.date}T00:00`)}</span>{/if}
-		{/if}
 		{#if fresh(v.id)}<span class="text-tiny font-medium text-accent tabular-nums" title="Updated since you looked">{fresh(v.id)}</span>{/if}
 		{#if v.id.startsWith('f-')}
 			<!-- off the favourites, not deleted: the filter may be the team's, or a board's -->
@@ -165,12 +155,7 @@
 	<!-- the section's + makes one -->
 	{#if !$filters.length && !$closed.Filters}<p class="flex h-control items-center px-2 text-text-faint max-md:px-3">No favourite filters</p>{/if}
 	{#if $boards.length}{@render section('Boards', $boards)}{/if}
-	{#if $releases.length}
-		{@render section('Releases', $releases.filter((r) => !r.release!.released))}
-		{#if released.length && !$closed.Releases}
-			<button class="flex h-control items-center px-2 text-text-faint hover:text-text-muted max-md:px-3" aria-expanded={showReleased} onclick={() => (showReleased = !showReleased)}>{showReleased ? 'Hide' : 'Show'} {released.length} released</button>
-			{#if showReleased}{#each released as v (v.id)}<div class="opacity-60">{@render entry(v)}</div>{/each}{/if}
-		{/if}
-	{/if}
 	{#if $projects.length}{@render section('Projects', $projects)}{/if}
+	<!-- one row for them all, under the sections: the page lists the releases, each opens as its issues -->
+	{#if $releases.length}<div class="mt-4">{@render entry(RELEASES, Rocket)}</div>{/if}
 </nav>

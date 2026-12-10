@@ -10,7 +10,7 @@ import { eventsOf, type Event } from '#lib/modules/issue/model/events.ts';
 import { flush } from '#lib/modules/issue/model/queue.model.ts';
 import { linked, mrFields, mrsIn, pipelineEvents } from '#lib/modules/issue/model/mr.model.ts';
 import { chosenFacets, chosenPeople, displays, setDisplay, withFilter } from './display.model.ts';
-import { findReleases, releases } from './releases.model.ts';
+import { findReleases, RELEASES, releases } from './releases.model.ts';
 
 export const BUILTIN: View[] = [
 	{ id: 'mine', name: 'My issues', jql: 'assignee = currentUser() AND resolution = Unresolved ORDER BY updated DESC' },
@@ -301,7 +301,7 @@ export async function fillInbox() {
 /** The view with that id among `lists` (a component passes `$views`, `$projects`, `$boards`, `$releases` to follow them). */
 export const viewFor = (id: string, ...lists: Array<readonly View[]>): View =>
 	(lists.length ? lists : [views.get(), projects.get(), boards.get(), releases.get()]).flat().find((v) => v.id === id) ??
-	(id === 'search' ? searchView(searched.get(), criteria.get()) : id.startsWith('p-') ? projectView(id.slice(2)) : BUILTIN[0]);
+	(id === 'search' ? searchView(searched.get(), criteria.get()) : id === RELEASES.id ? RELEASES : id.startsWith('p-') ? projectView(id.slice(2)) : BUILTIN[0]);
 
 /** The issues of a view, in its order. */
 export const listed = (all: Record<string, Issue>, l: Record<string, List>, id: string): Issue[] => (l[id]?.keys ?? []).map((k) => all[k]).filter(Boolean);

@@ -5,6 +5,9 @@ import * as db from '#lib/shared/db/db.ts';
 import { api, JiraError, type Issue, type View } from '#lib/shared/jira/api.ts';
 import { fail, me, unreachable } from '#lib/modules/session/model/session.model.ts';
 
+/** The Releases page: no issues of its own, the releases below. */
+export const RELEASES: View = { id: 'releases', name: 'Releases', jql: '' };
+
 /** The releases of the projects the user's issues are in: the ones to come by date, then the last few released. */
 export const releases = atom<View[]>([]);
 
@@ -56,11 +59,12 @@ export function releaseLine(v: View, issues: Issue[], now = today()): string {
 let found = 0;
 
 /**
- * Reads the versions of `projects` (their keys) into `releases`, once an hour: they change rarely.
+ * Reads the versions of `projects` (their keys) into `releases`, once an hour: they change rarely (`fresh`: sooner,
+ * for the page that shows them).
  * ponytail: the first 10 projects, as the boards; a picker of projects if someone works in more
  */
-export async function findReleases(projects: string[]) {
-	if (!me.get() || Date.now() - found < 3600_000) return;
+export async function findReleases(projects: string[], fresh = 3600_000) {
+	if (!me.get() || Date.now() - found < fresh) return;
 	found = Date.now();
 	const all: Array<[string, any[]]> = [];
 	for (const p of projects.slice(0, 10)) {

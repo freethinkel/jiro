@@ -41,7 +41,8 @@
 	import type { Issue, Transition } from '#lib/shared/jira/api.ts';
 	import { flush, issues, look, moveTo, moveToGroup, notice as told, open, queue, seen, transition, undo, unread } from '#lib/modules/issue/model/index.ts';
 	import type { Column } from '#lib/modules/issue/model/index.ts';
-	import { overdue, releaseLine, releases } from '#lib/modules/views/model/index.ts';
+	import { findReleases, overdue, releaseLine, RELEASES, releases } from '#lib/modules/views/model/index.ts';
+	import { ReleaseList } from '#lib/modules/views/components/release-list/index.ts';
 	import { boards, BUILTIN, chosenFacets, cut, extent, more, chosenPeople, choose, displays, listed, lists, matches, oldModes, projects, saveFilter, criteria, searched, searchFor, searchView, setDisplay, setFacets, shownProps, doneOf, DONE_DAYS, insightJql, kidsOf, sync, syncing, viewFor, views, warm, withFilter, type Mode } from '#lib/modules/views/model/index.ts';
 	import { error, me } from '#lib/modules/session/model/index.ts';
 	import { diagnostics, ISSUES, load, ready, signOut } from '#lib/modules/app/model/index.ts';
@@ -486,6 +487,8 @@
 								{/if}
 							{/if}
 						{:else}
+							<!-- a release: the way back up to the page that lists them -->
+							{#if view.release}<button class="shrink-0 rounded-md px-1 text-title text-text-faint hover:bg-hover hover:text-text" onclick={() => go(RELEASES.id, null)}>Releases</button><span class="shrink-0 text-text-faint" aria-hidden="true">›</span>{/if}
 							<h1 class="min-w-0 truncate text-title font-medium text-text max-md:font-bold">{view.name}</h1>
 							<!-- a release: whose it is, its dates, how much of it is done -->
 							{#if view.release}<span class="min-w-0 shrink truncate text-small {overdue(view) ? 'text-danger' : 'text-text-faint'}" data-release>{releaseLine(view, all)}</span>{/if}
@@ -499,12 +502,13 @@
 								disabled={busy}
 								onclick={() => more(view).catch(report)}>{shown.length}+{view.id === 'search' ? ' found' : ''}</button
 							>
+						{:else if view.id === RELEASES.id}<span class="shrink-0 text-small text-text-faint tabular-nums max-md:text-title">{$releases.length}</span>
 						{:else if view.id !== 'search' || view.jql}<span class="shrink-0 text-small text-text-faint tabular-nums max-md:text-title">{shown.length}{view.id === 'search' ? ' found' : ''}</span>{/if}
 						<button
 							class="grid size-6 shrink-0 max-md:size-control place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text"
 							aria-label="Sync"
 							title={$lists[view.id] ? `Synced ${new Date($lists[view.id].at).toLocaleTimeString()}` : 'Sync'}
-							onclick={() => sync(view, true)}
+							onclick={() => (view.id === RELEASES.id ? findReleases($projects.map((p) => p.id.slice(2)), 0) : sync(view, true))}
 						>
 							<!-- Jira's state is the dot by the workspace, top left -->
 							<RefreshCw class="size-3 max-md:size-icon-sm {busy ? 'animate-spin' : ''}" />
@@ -516,6 +520,8 @@
 							</button>
 						{/if}
 						</div>
+						<!-- the Releases page lists releases: no issues to filter or lay out -->
+						{#if view.id !== RELEASES.id}
 						<!-- one glass pill on a phone, as Linear's + and ⋯ -->
 						<div class="flex shrink-0 items-center gap-1 max-md:ml-auto max-md:glass max-md:gap-0 max-md:rounded-full max-md:*:rounded-full max-md:*:text-text">
 						<!-- Search filters in Jira, with its fields below: no filtering of its own here -->
@@ -544,9 +550,12 @@
 							<SlidersHorizontal class="size-icon" />
 						</button>
 						</div>
+						{/if}
 					</header>
 					{#if view.id === 'search'}<SearchFields jql={view.jql} />{/if}
-					{#if !view.jql && !view.board}
+					{#if view.id === RELEASES.id}
+						<ReleaseList onpick={(id) => go(id, null)} />
+					{:else if !view.jql && !view.board}
 						<p class="p-6 text-text-faint">Anything in Jira: words find issues by their text, JQL works as it is, the fields above make JQL. Save what you find as a view.</p>
 					{:else if firstLoad && !shown.length}
 						{#if busy || !$error}{@render skeletonRows()}{:else}<p class="p-6 text-text-faint">{$error}</p>{/if}
