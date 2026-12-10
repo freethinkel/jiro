@@ -169,25 +169,21 @@
    same backwards; `fade` is a short cross-fade. Only ever started on a phone with motion allowed. */
 :root[data-nav]::view-transition-old(root),
 :root[data-nav]::view-transition-new(root) {
-	animation: 0.38s cubic-bezier(0.32, 0.72, 0, 1) both;
 	mix-blend-mode: normal;
 }
+/* each a whole shorthand with its name: the build's minifier turns a nameless `animation: 0.38s … both` into `none` */
 :root[data-nav='push']::view-transition-old(root) {
-	animation-name: nav-aside;
+	animation: 0.38s cubic-bezier(0.32, 0.72, 0, 1) both nav-aside;
 }
 :root[data-nav='push']::view-transition-new(root) {
-	animation-name: nav-in;
+	animation: 0.38s cubic-bezier(0.32, 0.72, 0, 1) both nav-in;
 }
 :root[data-nav='pop']::view-transition-old(root) {
 	z-index: 1;
-	animation-name: nav-in;
-	animation-direction: reverse;
-	animation-timing-function: cubic-bezier(1, 0, 0.68, 0.28);
+	animation: 0.38s cubic-bezier(1, 0, 0.68, 0.28) both reverse nav-in;
 }
 :root[data-nav='pop']::view-transition-new(root) {
-	animation-name: nav-aside;
-	animation-direction: reverse;
-	animation-timing-function: cubic-bezier(1, 0, 0.68, 0.28);
+	animation: 0.38s cubic-bezier(1, 0, 0.68, 0.28) both reverse nav-aside;
 }
 :root[data-nav='fade']::view-transition-old(root) {
 	animation: 0.18s ease both nav-fade reverse;
