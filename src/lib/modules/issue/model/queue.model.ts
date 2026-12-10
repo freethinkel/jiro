@@ -1,8 +1,8 @@
 // Writes Jira couldn't be reached for, kept and sent again in order once it answers.
 import { atom } from 'nanostores';
 import * as db from '#lib/shared/db/db.ts';
-import { api } from '#lib/shared/jira/api.ts';
-import { me, unreachable } from '#lib/modules/session/model/session.model.ts';
+import { api, JiraError } from '#lib/shared/jira/api.ts';
+import { fail, me, unreachable } from '#lib/modules/session/model/session.model.ts';
 // a cycle, used only at run time: an issue is fetched after the writes before it, and fetched again after they are sent
 import { open } from './issue.model.ts';
 
@@ -35,8 +35,8 @@ export async function send(key: string, method: string, path: string, body: unkn
 let flushing: Promise<void> | undefined;
 
 /**
- * Sends the queued writes in order, one run at a time; stops at the first Jira still doesn't answer. A queued write
- * Jira refuses is dropped with a notice. Each issue written is then fetched again: Jira's word replaces the optimistic
+ * Sends the queued writes in order, one run at a time; stops at the first Jira still doesn't answer, or refuses the
+ * session for (they wait for the next sign-in). A queued write Jira refuses is dropped with a notice. Each issue written is then fetched again: Jira's word replaces the optimistic
  * change, so a refused one goes away.
  */
 export const flush = (): Promise<void> => (flushing ??= drain().finally(() => (flushing = undefined)));
@@ -49,6 +49,11 @@ async function drain() {
 			await api(w.method, w.path, w.body);
 		} catch (e) {
 			if (unreachable(e)) break;
+			// the session is gone, not the write refused: it waits for the next sign-in to this site
+			if (e instanceof JiraError && e.status === 401) {
+				fail(e);
+				break;
+			}
 			notice.set(`${w.label} (${w.key}) was refused: ${(e as Error).message}`);
 		}
 		touched.add(w.key);

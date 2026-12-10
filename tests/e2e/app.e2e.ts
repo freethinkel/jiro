@@ -188,6 +188,33 @@ test('status: S moves the issue; Jira’s refusal puts it back and says why', as
 	await expect(status).toContainText('In Development');
 });
 
+test('a status Jira wants a resolution for: asked in a form, then the issue moves', async ({ page }) => {
+	const jira = await fakeJira(page);
+	jira.resolve = true;
+	await signIn(page);
+	await row(page, 'DEMO-1').click();
+	const status = detail(page).locator('[data-status-button]');
+	await expect(status).toContainText('Open');
+	await page.keyboard.press('s');
+	await picker(page).getByRole('option', { name: /Done/ }).click();
+	const form = page.getByRole('dialog', { name: 'Move DEMO-1 to Done' });
+	await form.getByLabel('Resolution').selectOption({ label: 'Won’t Do' });
+	await form.getByRole('button', { name: 'Move' }).click();
+	await expect(form).toBeHidden();
+	await expect(status).toContainText('Done');
+	expect(jira.writes.at(-1)).toMatchObject({ path: 'api/2/issue/DEMO-1/transitions', body: { transition: { id: '3' }, fields: { resolution: { id: '2' } } } });
+
+	// giving up: the issue stays where it was
+	await page.keyboard.press('s');
+	await picker(page).getByRole('option', { name: /Open/ }).click();
+	await expect(status).toContainText('Open');
+	await page.keyboard.press('s');
+	await picker(page).getByRole('option', { name: /Done/ }).click();
+	await form.getByRole('button', { name: 'Cancel' }).click();
+	await expect(form).toBeHidden();
+	await expect(status).toContainText('Open');
+});
+
 test('right click on a row: its actions, status among them', async ({ page }) => {
 	const jira = await fakeJira(page);
 	await signIn(page);

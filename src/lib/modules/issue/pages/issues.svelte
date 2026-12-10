@@ -23,6 +23,7 @@
 	import { BulkBar } from '#lib/modules/issue/components/bulk-bar/index.ts';
 	import { Shortcuts } from '#lib/modules/app/components/shortcuts/index.ts';
 	import { CreateIssue } from '#lib/modules/issue/components/create-issue/index.ts';
+	import { TransitionForm } from '#lib/modules/issue/components/transition-form/index.ts';
 	import { IssueBoard } from '#lib/modules/issue/components/issue-board/index.ts';
 	import { IssueInsights } from '#lib/modules/issue/components/issue-insights/index.ts';
 	import { IssueList } from '#lib/modules/issue/components/issue-list/index.ts';
@@ -42,7 +43,7 @@
 	import type { Column } from '#lib/modules/issue/model/index.ts';
 	import { boards, BUILTIN, chosenFacets, cut, extent, more, chosenPeople, choose, displays, listed, lists, matches, oldModes, projects, saveFilter, criteria, searched, searchFor, searchView, setDisplay, setFacets, shownProps, doneOf, DONE_DAYS, insightJql, kidsOf, sync, syncing, viewFor, views, warm, withFilter, type Mode } from '#lib/modules/views/model/index.ts';
 	import { error, me } from '#lib/modules/session/model/index.ts';
-	import { load, ready, signOut } from '#lib/modules/app/model/index.ts';
+	import { diagnostics, ISSUES, load, ready, signOut } from '#lib/modules/app/model/index.ts';
 	import type { Box } from '#lib/shared/helpers/ui.ts';
 	import { Resizer } from '#lib/shared/components/resizer/index.ts';
 
@@ -247,7 +248,9 @@
 			{ id: 'list', label: 'Show as list', hint: 'G L', run: () => setMode('list') },
 			{ id: 'board', label: 'Show as board', hint: 'G B', run: () => setMode('board') },
 			{ id: 'insights', label: 'Show insights', hint: 'G I', run: () => setMode('insights') },
-			{ id: 'sync', label: 'Sync now', run: () => sync(view, true) }
+			{ id: 'sync', label: 'Sync now', run: () => sync(view, true) },
+			{ id: 'diagnostics', label: 'Copy diagnostics', run: () => navigator.clipboard.writeText(diagnostics()).then(() => say('Diagnostics copied', true), report) },
+			{ id: 'report', label: 'Report a problem…', run: () => window.open(`${ISSUES}/new?body=${encodeURIComponent(`What happened:\n\n\n${diagnostics()}`)}`, '_blank') }
 		);
 		return out;
 	});
@@ -629,6 +632,8 @@
 			}}
 		/>
 	{/if}
+
+	<TransitionForm />
 
 	{#if marked.length && !key}
 		<BulkBar keys={marked} onclear={() => (marked = [])} onerror={report} />

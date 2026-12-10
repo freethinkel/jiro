@@ -130,7 +130,7 @@ export type Opt = { id: string; name: string; icon?: string };
  */
 export type Editor = 'option' | 'options' | 'labels' | 'user' | 'date' | 'number' | 'text' | 'team' | 'sprint';
 
-const CHOICE = new Set(['option', 'priority', 'version', 'component']);
+const CHOICE = new Set(['option', 'priority', 'version', 'component', 'resolution']);
 
 /** The editor for a field's schema; null where Jiro only shows (cascading options, anything unknown). */
 export function editor(s: Field['schema']): Editor | null {

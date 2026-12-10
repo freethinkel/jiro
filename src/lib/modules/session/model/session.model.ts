@@ -11,8 +11,9 @@ export const error = atom('');
 /** That failure was no answer at all: the page shows the cache. */
 export const offline = atom(false);
 
-// no answer from Jira (offline, the proxy can't reach it), as against Jira saying no
-export const unreachable = (e: unknown) => !(e instanceof JiraError) || e.status === 502;
+// no answer from Jira (offline, the proxy can't reach it), or one that only says "not now" (its rate limit, a gateway's
+// 503 or 504), as against Jira saying no: a write is kept and sent later, not put back
+export const unreachable = (e: unknown) => !(e instanceof JiraError) || [429, 502, 503, 504].includes(e.status);
 
 /** A request that failed: a refused session signs out, anything else is shown as the error. */
 export function fail(e: unknown) {

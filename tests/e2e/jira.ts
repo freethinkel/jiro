@@ -84,6 +84,8 @@ export async function fakeJira(page: Page) {
 		writes: [] as Write[],
 		/** The answer to the next writes instead of doing them: Jira's own refusal, or the read-only proxy's. */
 		refuse: null as { status: number; body: unknown } | null,
+		/** Done's transition has a screen: Jira refuses it without a resolution. */
+		resolve: false,
 		/** No Jira: writes fail as the network does. */
 		offline: false,
 		/** The GitLab token is given: its MRs answer, their pipeline `pipeline`; a failed one's job is "unit tests". */
@@ -139,6 +141,7 @@ export async function fakeJira(page: Page) {
 		}
 		if (method !== 'GET') {
 			if (jira.refuse) return json(route, jira.refuse.body, jira.refuse.status);
+			if (jira.resolve && path.endsWith('/transitions') && body.transition.id === STATUS.done.id && !body.fields?.resolution) return json(route, { errorMessages: [], errors: { resolution: 'Resolution is required' } }, 400);
 			jira.writes.push({ method, path, body });
 			const key = path.match(/issue\/([A-Z]+-\d+)/)?.[1];
 			const i = key ? find(key) : undefined;
@@ -203,6 +206,11 @@ export async function fakeJira(page: Page) {
 					changelog: { histories: [{ id: 'h1', author: ANN, created: '2026-11-30T11:00:00.000+0000', items: [{ field: 'status', fieldId: 'status', fromString: 'Backlog', toString: 'Open' }] }] }
 				})
 			});
+		}
+		// a transition's screen, as asked for after Jira refused it: only Done's has a field, when it has one at all
+		if (path.endsWith('/transitions')) {
+			const resolution = { name: 'Resolution', required: true, schema: { type: 'resolution' }, allowedValues: [{ id: '1', name: 'Done' }, { id: '2', name: 'Won’t Do' }] };
+			return json(route, { transitions: [{ id: url.searchParams.get('transitionId'), fields: jira.resolve ? { resolution } : {} }] });
 		}
 		if (path === 'api/2/myself') return json(route, ME);
 		if (path === 'api/2/field') return json(route, [{ id: 'customfield_1', name: 'Team', schema: { type: 'team' } }]);

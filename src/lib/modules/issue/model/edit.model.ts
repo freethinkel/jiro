@@ -1,7 +1,7 @@
 // Changes to issues: shown at once, sent to Jira (or queued), put back when Jira refuses; and creating issues.
 import { atom } from 'nanostores';
 import * as db from '#lib/shared/db/db.ts';
-import { api, attachment, dur, rest, type Attachment, type Comment, type Issue, type Item, type Link, type LinkType, type Ref, type Rich, type Transition, type User } from '#lib/shared/jira/api.ts';
+import { api, attachment, dur, JiraError, rest, type Attachment, type Comment, type Issue, type Item, type Link, type LinkType, type Ref, type Rich, type Transition, type User } from '#lib/shared/jira/api.ts';
 import { change, editor, rebuild, type Change, type Opt } from '#lib/shared/jira/fields.ts';
 import { me } from '#lib/modules/session/model/session.model.ts';
 import { editable, editableOf, issues, open, path, put, type Editable } from './issue.model.ts';
@@ -136,17 +136,57 @@ async function choice(key: string, field: string, name: string | null) {
 	return opt;
 }
 
-/** Moves the issue to the transition's status at once, then tells Jira; Jira's refusal puts it back and throws. */
-export async function transition(key: string, t: Transition) {
+/**
+ * A transition Jira won't make until its screen's fields are filled ("Done" wants a resolution): the page shows them as
+ * a form and answers with their values as Jira takes them, or null when the user gives up.
+ */
+export type Asking = { key: string; to: string; fields: Array<[string, Editable]>; answer: (fields: Record<string, unknown> | null) => void };
+export const asking = atom<Asking | null>(null);
+// one form at a time. ponytail: a move of many issues asks for each; give the rest the first answer if that bites
+let asked: Promise<unknown> = Promise.resolve();
+function ask(a: Omit<Asking, 'answer'>) {
+	const next = asked.then(() => new Promise<Record<string, unknown> | null>((answer) => asking.set({ ...a, answer: (v) => (asking.set(null), answer(v)) })));
+	asked = next;
+	return next;
+}
+
+/**
+ * What Jira's refusal `e` of the transition wants filled: the fields of its screen the refusal names, and the required
+ * ones the issue has empty, of those Jiro has a control for. None: the refusal is about something else.
+ */
+async function wanted(key: string, t: Transition, e: unknown): Promise<Array<[string, Editable]>> {
+	if (!(e instanceof JiraError) || e.status !== 400) return [];
+	const named = e.fields;
+	const r = await api('GET', `${path(key)}/transitions?transitionId=${encodeURIComponent(t.id)}&expand=transitions.fields`).catch(() => null);
+	const i = issues.get()[key];
+	// a resolution is the transition's to set, whatever the issue had; a field Jiro shows itself (the title) is filled
+	const empty = (id: string) => id === 'resolution' || (id === 'assignee' ? !i.assignee : !(id in i) && !i.props?.[id]?.items.length);
+	return Object.entries<any>(r?.transitions?.[0]?.fields ?? {})
+		.map(([id, x]): [string, Editable] => [id, editableOf(x)])
+		.filter(([id, f]) => {
+			const kind = editor(f.schema);
+			return (id in named || (f.required && empty(id))) && kind && kind !== 'team' && kind !== 'sprint';
+		});
+}
+
+/**
+ * Moves the issue to the transition's status at once, then tells Jira; Jira's refusal puts it back and throws. One that
+ * wants the transition's screen filled is asked of the user (`asking`), and the move made again with the answer.
+ */
+export async function transition(key: string, t: Transition, fields?: Record<string, unknown>): Promise<void> {
 	const before = issues.get()[key];
+	const label = `Moving to ${t.to.name}`;
 	put({ ...before, status: t.to, transitions: undefined });
-	const forget = remember(key, `Moving to ${t.to.name}`, { do: 'status', key, id: before.status.id, name: before.status.name });
+	const forget = remember(key, label, { do: 'status', key, id: before.status.id, name: before.status.name });
 	try {
-		if (!(await send(key, 'POST', `${path(key)}/transitions`, { transition: { id: t.id } }, `Moving to ${t.to.name}`))) return;
+		if (!(await send(key, 'POST', `${path(key)}/transitions`, { transition: { id: t.id }, ...(fields && { fields }) }, label))) return;
 	} catch (e) {
 		forget();
 		put(before);
-		throw e;
+		const want = fields ? [] : await wanted(key, t, e);
+		if (!want.length) throw e;
+		const filled = await ask({ key, to: t.to.name, fields: want });
+		return filled ? transition(key, t, filled) : undefined;
 	}
 	await open(key, true);
 }

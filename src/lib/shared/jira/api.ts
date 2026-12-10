@@ -343,6 +343,8 @@ export class JiraError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    /** Jira's complaints by field id: what a refused write wants filled. */
+    readonly fields: Record<string, string> = {},
   ) {
     super(message);
   }
@@ -355,6 +357,9 @@ export const useSite = (site: string) => (host = new URL(site).host);
 /** The proxy's URL of `path` under the site's /rest/: a call's, or an <img>'s. */
 export const rest = (path: string) => `/api/jira/${host}/${path}`;
 
+// Jira's rate limit (429): until the time it names nothing more is asked of it, a call answers that 429 itself
+let quiet = 0;
+
 /**
  * One call to Jira's REST API (`path` after /rest/); a non-2xx answer throws Jira's own message. `body`: JSON, or a
  * form (an attachment's files), sent as it is.
@@ -365,6 +370,7 @@ export async function api<T = any>(
   body?: unknown,
 ): Promise<T> {
   const form = body instanceof FormData;
+  if (Date.now() < quiet) throw new JiraError("Jira asked for a pause: trying again shortly", 429);
   const res = await fetch(rest(path), {
     method,
     headers:
@@ -373,6 +379,11 @@ export async function api<T = any>(
         : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : form ? body : JSON.stringify(body),
   });
+  if (res.status === 429) {
+    const after = res.headers.get("Retry-After");
+    // seconds, as Jira gives them; a date or nothing: half a minute. Five minutes at most
+    quiet = Date.now() + 1000 * Math.min(300, after && isFinite(Number(after)) ? Number(after) : 30);
+  }
   const data: any = await res.json().catch(() => ({}));
   if (!res.ok) {
     const text =
@@ -380,7 +391,7 @@ export async function api<T = any>(
       [...(data.errorMessages ?? []), ...Object.values(data.errors ?? {})].join(
         ". ",
       );
-    throw new JiraError(text || `${res.status} ${res.statusText}`, res.status);
+    throw new JiraError(text || `${res.status} ${res.statusText}`, res.status, data.errors);
   }
   return data;
 }

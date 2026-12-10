@@ -2,8 +2,8 @@
 // database here (db.ts), so the cache writes do nothing.
 import { expect, test } from 'bun:test';
 import { change } from '#lib/shared/jira/fields.ts';
-import { useSite } from '#lib/shared/jira/api.ts';
-import { assign, attach, comment, create, flush, issues, notice, open, prioritize, queue, setField, setLabels, transition } from '#lib/modules/issue/model/index.ts';
+import { api, JiraError, useSite } from '#lib/shared/jira/api.ts';
+import { asking, assign, attach, comment, create, flush, issues, notice, open, prioritize, queue, setField, setLabels, transition } from '#lib/modules/issue/model/index.ts';
 import { BUILTIN, lists, sync } from '#lib/modules/views/model/index.ts';
 import { error, me, offline } from '#lib/modules/session/model/index.ts';
 
@@ -214,4 +214,78 @@ test('a Team fieldâ€™s choices: the last ones at once (avatars too), then Jiraâ€
 	await findTeams('customfield_9', '', (t) => early.push(t)).catch(() => null);
 	expect(early).toEqual([[{ id: 't1', name: 'Lyra', icon: 'lyra.png' }]]);
 	jiraSays = undefined;
+});
+
+const until = async (ready: () => boolean) => {
+	while (!ready()) await Bun.sleep(1);
+};
+
+test('a transition Jira wants a field for: asked, then made again with the answer; giving up leaves the issue', async () => {
+	me.set({ user: { id: 'u', name: 'U' }, site: 'https://x.atlassian.net', kind: 'cloud' });
+	issues.set({ 'A-7': { key: 'A-7', summary: 'x', status: { id: '1', name: 'To Do', cat: 'new' }, props: {} } as any });
+	const done = { id: '31', name: 'Done', to: { id: '9', name: 'Done', cat: 'done' as const } };
+	const sent: any[] = [];
+	jiraSays = (method, url, body) => {
+		if (url.includes('transitionId=31'))
+			return new Response(JSON.stringify({ transitions: [{ id: '31', fields: { resolution: { name: 'Resolution', required: true, schema: { type: 'resolution' }, allowedValues: [{ id: '5', name: 'Fixed' }] }, summary: { name: 'Summary', required: true, schema: { type: 'string' } } } }] }));
+		if (method === 'POST' && url.endsWith('/transitions')) {
+			sent.push(body);
+			return body.fields ? new Response('{}') : new Response(JSON.stringify({ errors: { resolution: 'Resolution is required' } }), { status: 400 });
+		}
+		if (url.includes('/issue/A-7?')) return new Response(JSON.stringify({ ...raw('A-7', 't'), names: {}, schema: {} }));
+	};
+	try {
+		const moving = transition('A-7', done);
+		await until(() => !!asking.get());
+		expect(asking.get()!.fields.map(([id]) => id)).toEqual(['resolution']);
+		// put back while it is asked
+		expect(issues.get()['A-7'].status.name).toBe('To Do');
+		asking.get()!.answer({ resolution: { id: '5' } });
+		await moving;
+		expect(sent).toEqual([{ transition: { id: '31' } }, { transition: { id: '31' }, fields: { resolution: { id: '5' } } }]);
+
+		const again = transition('A-7', done);
+		await until(() => !!asking.get());
+		asking.get()!.answer(null);
+		await again;
+		expect(sent).toHaveLength(3);
+		expect(asking.get()).toBeNull();
+	} finally {
+		jiraSays = undefined;
+	}
+});
+
+test('Jira says not now: a 503 keeps a queued write, a lost session too; a 429 pauses every call for the time it names', async () => {
+	me.set({ user: { id: 'u', name: 'U' }, site: 'https://x.atlassian.net', kind: 'cloud' });
+	issues.set({ 'A-8': { key: 'A-8', summary: 'x', labels: [], status: { id: '1', name: 'To Do', cat: 'new' } } as any });
+	let status = 503;
+	let asked = 0;
+	jiraSays = (method, url) => (url.includes('/issue/A-8') ? (asked++, method === 'PUT' ? new Response('{}', { status, headers: { 'Retry-After': '0.05' } }) : new Response(JSON.stringify({ ...raw('A-8', 't'), names: {}, schema: {} }))) : undefined);
+	try {
+		// no refusal: the change stays and waits
+		await setLabels('A-8', ['later']);
+		expect(queue.get()).toHaveLength(1);
+		expect(issues.get()['A-8'].labels).toEqual(['later']);
+		// the try the queueing itself started
+		await flush();
+		status = 401;
+		await flush();
+		expect(queue.get()).toHaveLength(1);
+		expect(me.get()).toBeNull();
+
+		me.set({ user: { id: 'u', name: 'U' }, site: 'https://x.atlassian.net', kind: 'cloud' });
+		status = 429;
+		await flush();
+		expect(queue.get()).toHaveLength(1);
+		// until that time is over nothing reaches Jira
+		asked = 0;
+		expect(await api('GET', 'api/2/issue/A-8').catch((e) => (e as JiraError).status)).toBe(429);
+		expect(asked).toBe(0);
+		await Bun.sleep(60);
+		status = 200;
+		await flush();
+		expect(queue.get()).toHaveLength(0);
+	} finally {
+		jiraSays = undefined;
+	}
 });
