@@ -271,7 +271,6 @@
 		/* the dock's content box: its height less the keyboard's padding */
 		max-height: calc(100% - var(--safe-area-top) - 1.5rem);
 		margin-inline: auto;
-		padding-bottom: max(0px, var(--safe-area-bottom) - var(--kb));
 		outline: none;
 		translate: 0 0;
 		transition: translate 0.4s cubic-bezier(0.32, 0.72, 0, 1);
@@ -308,13 +307,10 @@
 	.body {
 		flex: 1;
 		min-height: 0;
-		/* a column: content with a scroller of its own (a title over a `flex-1 overflow-y-auto` list) keeps the title
-		   put and scrolls the list; any other content scrolls here */
-		display: flex;
-		flex-direction: column;
+		/* the one scroller: it runs to the screen's bottom and pads its own end past the home indicator, so the content
+		   scrolls on under it rather than being cut above it. A title that must stay put is sticky in it, at `-top-2`: over this padding */
 		overflow-y: auto;
-		/* the sheet pads its bottom past the home indicator already */
-		padding: 0.5rem 0.5rem 1rem;
+		padding: 0.5rem 0.5rem calc(1rem + max(0px, var(--safe-area-bottom) - var(--kb)));
 
 		&.headed {
 			padding-top: 0;
