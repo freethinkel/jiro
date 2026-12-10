@@ -130,8 +130,10 @@ export async function fakeJira(page: Page) {
 			const text = jql.match(/^text ~ "(.*?)\*?"/)?.[1].toLowerCase();
 			// Search's fields: status in ("A", "B") narrows what the rest found
 			const statuses = jql.match(/status in \(([^)]*)\)/)?.[1].match(/"[^"]*"/g)?.map((s) => s.slice(1, -1));
-			const found = (keys ? jira.issues.filter((i) => keys.includes(i.key)) : text ? jira.issues.filter((i) => i.fields.summary.toLowerCase().includes(text)) : jql.startsWith('parent =') ? [] : jira.issues).filter(
-				(i) => !statuses || statuses.includes(i.fields.status.name)
+			// Insights' searches: assignee = "id"
+			const who = jql.match(/assignee = "([^"]*)"/)?.[1];
+			const found = (keys ? jira.issues.filter((i) => keys.includes(i.key)) : text ? jira.issues.filter((i) => i.fields.summary.toLowerCase().includes(text)) : /^parent (=|in)/.test(jql) ? [] : jira.issues).filter(
+				(i) => (!statuses || statuses.includes(i.fields.status.name)) && (!who || i.fields.assignee?.accountId === who)
 			);
 			return json(route, { issues: found, isLast: true });
 		}
@@ -228,6 +230,8 @@ export async function fakeJira(page: Page) {
 								{ fieldId: 'customfield_9', name: 'Reviewer', required: true, schema: { type: 'user' } },
 								{ fieldId: 'customfield_8', name: 'Areas', required: true, schema: { type: 'array', items: 'string' } }
 							]
+						: [])
+				]
 			});
 		if (/user\/search$/.test(path)) return json(route, [ME, ANN].map((u) => ({ ...u, accountType: 'atlassian', active: true })));
 		// anything the fake doesn't know (icons, avatars): not found, and never the network

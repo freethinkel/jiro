@@ -72,3 +72,23 @@ test('onTime: resolved by the end of the due day is on time; late by business da
 	expect(r).toMatchObject({ measured: 2, onTime: 1, coverage: 2 / 3 });
 	expect(r.late.map((l) => [l.issue.key, Math.round(l.by * 10) / 10])).toEqual([['A-2', 1.5]]);
 });
+
+test('clauseOf, within: a row as JQL; the done ones of the period and every open one', async () => {
+	const { clauseOf, within } = await import('#lib/modules/issue/model/insights.ts');
+	expect(clauseOf('assignee', '-')).toBe('assignee is EMPTY');
+	expect(clauseOf('type', 'Bug "big"')).toBe('issuetype = "Bug \\"big\\""');
+	const old = new Date(2026, 10, 1).toISOString();
+	const list = [issue('A-1', 'done', { resolved: old }), issue('A-2', 'done', { resolved: new Date(2026, 11, 5).toISOString() }), issue('A-3', 'new', { updated: old })];
+	expect(within(list, 14, now).map((i) => i.key)).toEqual(['A-2', 'A-3']);
+});
+
+test('digest: counts, then the overdue with their links', async () => {
+	const { digest } = await import('#lib/modules/issue/model/insights.ts');
+	const list = [issue('A-1', 'done', { summary: 'Shipped [$2K]' }), issue('A-2', 'new', { summary: 'Late', due: '2026-12-01' })];
+	const lines = digest('Team', list, list, 14, { b: (s) => `*${s}*`, issue: (i) => `<${i.key}>` }, now);
+	expect(lines[0]).toBe('*Team*, the last 14 days');
+	expect(lines[1]).toBe('• Done 1 · in progress 0 · to do 1');
+	expect(lines).toContain('• *Overdue 1*');
+	expect(lines).toContain('    ◦ <A-2>');
+	expect(lines.at(-1)).toBe('• Value: $2K shipped · $0 under way · $0 waiting');
+});

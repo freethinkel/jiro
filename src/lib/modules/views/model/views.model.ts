@@ -51,6 +51,27 @@ export function doneOf(view: View): View | null {
 	return { id: `${view.id}~done`, name: `${view.name}, done`, jql: and(open, `statusCategory = Done AND updated >= -${DONE_DAYS}d`) };
 }
 
+/**
+ * The issues of these epics, wherever they are: an epic's progress in Insights counts them all, not only those some
+ * synced view has. Null for none.
+ * ponytail: the first 100 epics, by `parent` (Cloud's; Server/DC's Epic Link is not asked, its sync just fails quietly)
+ */
+export function kidsOf(view: View, epics: string[]): View | null {
+	if (!epics.length) return null;
+	return { id: `${view.id}~kids`, name: `${view.name}, epics' issues`, jql: `parent in (${[...epics].sort().slice(0, 100).join(',')})` };
+}
+
+/**
+ * Search's JQL for the issues behind an Insights number: the view's open ones matching `clause`, and those done in the
+ * last `days` (what Insights counts), whether or not the view keeps its done ones.
+ * ponytail: done "when" is the change to the Done category in JQL, the resolution date in Insights: a reopened and
+ * redone issue can differ by a day or so
+ */
+export function insightJql(view: View, clause: string, days: number) {
+	const when = me.get()?.kind === 'server' ? 'resolved' : 'statusCategoryChangedDate';
+	return and(view.jql.replace(UNRESOLVED, ''), `${clause} AND (statusCategory != Done OR ${when} >= -${days}d)`);
+}
+
 /** The site's Atlassian Team field (`customfield_N`), found once; null where it has none, undefined till asked. */
 export const teamField = atom<string | null | undefined>(undefined);
 

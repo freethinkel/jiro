@@ -7,28 +7,54 @@
 	import EyeOff from '@lucide/svelte/icons/eye-off';
 	import { color, kept } from '#lib/shared/helpers/ui.ts';
 	import { CAT_LABEL, CATS, type Cat, type Issue } from '#lib/shared/jira/api.ts';
-	import { atStake, breakdown, money, onTime, valued, byCat, epics, issues as cached, leadTimes, overdue, stale, today, unassigned, weekly, type Split } from '#lib/modules/issue/model/index.ts';
+	import { atStake, breakdown, clauseOf, digest, money, onTime, valued, byCat, epics, issues as cached, leadTimes, overdue, stale, today, unassigned, weekly, within, type Split } from '#lib/modules/issue/model/index.ts';
+	import { me } from '#lib/modules/session/model/index.ts';
+	import Copy from '@lucide/svelte/icons/copy';
 
 	// A view's issues as numbers and charts, counted from the cache: no request to Jira
 	let {
-		issues,
+		issues: every,
+		name,
 		show,
 		capped = false,
-		days = 0,
 		onopen,
-		onfilter
+		onsearch
 	}: {
+		/** The view's open issues, and its done ones of the last 90 days at least. */
 		issues: Issue[];
+		/** The view's name, for the summary copied for Slack. */
+		name: string;
 		/** The properties Display shows on a row, as the list's rows (merge requests aside). */
 		show: string[];
 		/** The view was cut at the sync's limit: the numbers are of its first issues only. */
 		capped?: boolean;
-		/** The view keeps to open issues: its done ones are those of the last `days` days, fetched apart. 0: the view's own. */
-		days?: number;
 		onopen: (key: string) => void;
-		/** Show the list of one assignee's (account id, or '-' for no one) or one type's issues. */
-		onfilter: (by: 'assignee' | 'type', id: string) => void;
+		/** Search for the issues behind a number: the view's open ones matching `clause` and those done in the last `days`. */
+		onsearch: (clause: string, days: number) => void;
 	} = $props();
+
+	// the period done issues are counted for: two weeks, a month, a quarter (the most done ones a view of open ones syncs)
+	const PERIODS = [
+		{ days: 14, label: '2 weeks' },
+		{ days: 30, label: 'Month' },
+		{ days: 90, label: 'Quarter' }
+	];
+	const period = kept('insights.period', 90);
+	const issues = $derived(within(every, $period));
+	const MIN_LEAD = 5;
+
+	let copied = $state(false);
+	async function copySummary() {
+		const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+		const all = Object.values($cached);
+		const text = digest(name, issues, all, $period, { b: (s) => `*${s}*`, issue: (i) => `${i.key} ${i.summary}` });
+		const html = digest(esc(name), issues, all, $period, { b: (s) => `<b>${s}</b>`, issue: (i) => `<a href="${esc(`${$me?.site}/browse/${i.key}`)}">${i.key}</a> ${esc(i.summary)}` });
+		// HTML keeps the links when pasted into Slack; plain text for anything else
+		const blob = (s: string, type: string) => new Blob([s], { type });
+		await navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob(text.join('\n'), 'text/plain'), 'text/html': blob(html.join('<br>'), 'text/html') })]);
+		copied = true;
+		setTimeout(() => (copied = false), 2000);
+	}
 
 	const COLOR: Record<Cat, string> = { new: 'var(--st-new)', indeterminate: 'var(--st-progress)', done: 'var(--st-done)' };
 	const STALE = 14;
@@ -45,7 +71,8 @@
 	const dueToday = $derived(late.filter((i) => i.due === today()).length);
 	const idle = $derived(stale(issues, STALE));
 	const nobody = $derived(unassigned(issues));
-	const weeks = $derived(weekly(issues));
+	// a trend: always the last 12 weeks, whatever the period
+	const weeks = $derived(weekly(every));
 	const peak = $derived(Math.max(1, ...weeks.flatMap((w) => [w.created, w.resolved])));
 	const big = $derived(epics(issues, Object.values($cached)));
 	const stake = $derived(atStake(issues));
@@ -53,10 +80,13 @@
 	const dated = $derived(onTime(issues));
 	const pct = (n: number) => `${Math.round(n * 100)}%`;
 	const bd = (n: number) => `${+n.toFixed(1)} bd`;
-	const leads = $derived([
-		{ title: 'Lead time by priority', rows: leadTimes(issues, 'priority') },
-		{ title: 'Lead time by type', rows: leadTimes(issues, 'type') }
-	]);
+	// a median of two or three issues says nothing: such rows are left out, and said so
+	const leads = $derived(
+		[
+			{ title: 'Lead time by priority', all: leadTimes(issues, 'priority') },
+			{ title: 'Lead time by type', all: leadTimes(issues, 'type') }
+		].map((l) => ({ ...l, rows: l.all.filter((r) => r.n >= MIN_LEAD) }))
+	);
 	const splits = $derived([
 		{ by: 'assignee' as const, title: 'By assignee', rows: breakdown(issues, 'assignee') },
 		{ by: 'type' as const, title: 'By type', rows: breakdown(issues, 'type') },
@@ -138,17 +168,26 @@
 
 <div class="flex-1 overflow-y-auto">
 	<div class="mx-auto flex max-w-[60rem] flex-col gap-4 p-4 pb-[calc(1rem+var(--page-bottom)+var(--tab-bar))] md:p-6">
-		<p class="text-small text-text-faint">
-			{#if days}This view's {cats.new + cats.indeterminate} open issues and {cats.done + cats.dropped} done in the last {days} days (its JQL keeps to open ones), as filtered, counted from the cache.
-			{:else}The {issues.length} issues of this view, as filtered, counted from the cache.{/if}
-			{#if capped}<span class="text-warning">Jiro syncs a view's first {issues.length} only: the numbers leave out the rest. Narrow its JQL to see all.</span>{/if}
-		</p>
+		<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+			<p class="min-w-0 flex-1 basis-64 text-small text-text-faint">
+				This view's {cats.new + cats.indeterminate} open issues and {cats.done + cats.dropped} done in the last {$period} days, as filtered, counted from the cache.
+				{#if capped}<span class="text-warning">Jiro syncs a view's first issues only: the numbers leave out the rest. Narrow its JQL to see all.</span>{/if}
+			</p>
+			<div class="flex h-control shrink-0 items-center rounded-md border p-0.5 text-small" role="group" aria-label="Period">
+				{#each PERIODS as p (p.days)}
+					<button class="h-full rounded px-2 {$period === p.days ? 'bg-hover text-text' : 'text-text-muted hover:text-text'}" aria-pressed={$period === p.days} onclick={() => period.set(p.days)}>{p.label}</button>
+				{/each}
+			</div>
+			<button class="flex h-control shrink-0 items-center gap-1.5 rounded-md border px-2 text-small text-text-muted hover:bg-hover hover:text-text" title="Copy a summary of the period, with links, to paste into Slack" onclick={() => copySummary().catch(() => {})}>
+				<Copy class="size-icon-sm" />{copied ? 'Copied' : 'Copy for Slack'}
+			</button>
+		</div>
 
 		<div class="grid grid-cols-6 gap-2 max-lg:grid-cols-3 max-md:grid-cols-2">
 			{@render tile(CAT_LABEL.new, cats.new, 'new')}
 			{@render tile(CAT_LABEL.indeterminate, cats.indeterminate, 'indeterminate')}
-			{@render tile(days ? `Done · ${days} days` : CAT_LABEL.done, cats.done, 'done', cats.dropped ? `+${cats.dropped} dropped` : undefined)}
-			{@render tile('Unassigned', nobody.length, undefined, 'open, no one on it', nobody.length ? () => onfilter('assignee', '-') : undefined)}
+			{@render tile(`Done · ${$period} days`, cats.done, 'done', cats.dropped ? `+${cats.dropped} dropped` : undefined)}
+			{@render tile('Unassigned', nobody.length, undefined, 'open, no one on it', nobody.length ? () => onsearch('assignee is EMPTY AND statusCategory != Done', $period) : undefined)}
 			{@render tile('Due or overdue', late.length, undefined, dueToday ? `${dueToday} due today` : undefined)}
 			{@render tile(`Untouched ${STALE}+ days`, idle.length)}
 		</div>
@@ -265,9 +304,10 @@
 								<span class="w-16 shrink-0 text-right text-text-muted tabular-nums">{Math.round(r.median)} · {Math.round(r.p85)}</span>
 							</div>
 						{:else}
-							<p class="px-1 text-text-faint">Nothing resolved yet</p>
+							<p class="px-1 text-text-faint">{l.all.length ? `Fewer than ${MIN_LEAD} done of each` : 'Nothing resolved yet'}</p>
 						{/each}
 					</div>
+					{#if l.rows.length < l.all.length}<p class="px-1 text-tiny text-text-faint">{l.all.length - l.rows.length} with fewer than {MIN_LEAD} done left out</p>{/if}
 					{/if}
 				</section>
 			{/each}
@@ -277,13 +317,14 @@
 			{#each splits as s (s.by)}
 				{@const max = Math.max(1, ...s.rows.map((r) => r.total))}
 				<section class="group/card flex min-w-0 flex-col gap-1 rounded-lg border bg-card p-3">
-					<h3 class="flex items-center gap-1.5 font-medium {open(s.by) ? 'mb-1' : ''}">{s.title}{@render info("This view's issues per value by status: grey to do, amber in progress, blue done. The most open first; a row's click shows its issues as a list.")}{@render eye(s.by)}</h3>
+					<h3 class="flex items-center gap-1.5 font-medium {open(s.by) ? 'mb-1' : ''}">{s.title}{@render info("This view's issues per value by status: grey to do, amber in progress, blue done. The most open first; a row's click searches Jira for exactly its issues.")}{@render eye(s.by)}</h3>
 					<!-- every row, eight tall: the rest scrolls -->
 					{#if open(s.by)}
 					<div class="flex max-h-[calc(8*var(--h-row))] flex-col overflow-x-hidden overflow-y-auto">
 						{#each s.rows as r (r.id)}
-							{@const label = s.by === 'assignee' || s.by === 'type' ? s.by : undefined}
-							<button class="flex h-row w-full min-w-0 shrink-0 items-center gap-2 rounded-md px-1 text-left enabled:hover:bg-hover" disabled={!label} title={label ? `Show ${r.label}'s ${days ? 'open ' : ''}issues as a list` : undefined} onclick={() => label && onfilter(label, r.id)}>
+							<!-- ponytail: no click on a team: its JQL field's name differs per site -->
+							{@const by = s.by === 'team' ? undefined : s.by}
+							<button class="flex h-row w-full min-w-0 shrink-0 items-center gap-2 rounded-md px-1 text-left enabled:hover:bg-hover" disabled={!by} title={by ? `Search for these ${r.total} issues` : undefined} onclick={() => by && onsearch(clauseOf(by, r.id), $period)}>
 								{#if s.by === 'assignee'}<Avatar user={r.user ?? null} />{/if}
 								<span class="w-24 shrink-0 truncate">{r.label}</span>
 								{@render bar(r.counts, max, tip(r))}

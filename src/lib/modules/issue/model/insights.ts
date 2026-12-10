@@ -144,6 +144,42 @@ export function onTime(issues: Issue[]): OnTime {
 export const valued = (issues: Issue[]) =>
 	issues.filter((i) => !dropped(i) && money(i.summary)).sort((a, b) => money(b.summary) - money(a.summary));
 
+const quote = (s: string) => `"${s.replace(/["\\]/g, '\\$&')}"`;
+
+/** The JQL of a breakdown's row: its assignee (account id), type or priority; '-' for none. */
+export function clauseOf(by: 'assignee' | 'type' | 'priority', id: string) {
+	const field = by === 'type' ? 'issuetype' : by;
+	return id === '-' || !id ? `${field} is EMPTY` : `${field} = ${quote(id)}`;
+}
+
+/** Done issues resolved in the last `days`, and every open one: what Insights counts for that period. */
+export const within = (issues: Issue[], days: number, now = Date.now()) =>
+	issues.filter((i) => i.status.cat !== 'done' || new Date(i.resolved ?? i.updated).getTime() >= now - days * DAY);
+
+/**
+ * Insights in a few lines for a chat: what got done, what is late or stuck, the money under way. `b` makes a phrase bold,
+ * `issue` writes an issue (a link in HTML, its key and title in plain text).
+ */
+export function digest(name: string, issues: Issue[], all: Issue[], days: number, f: { b: (s: string) => string; issue: (i: Issue) => string }, now = Date.now()): string[] {
+	const n = byCat(issues);
+	const t = onTime(issues);
+	const late = overdue(issues, now);
+	const idle = stale(issues, 14, now);
+	const stuck = epics(issues, all).filter((e) => now - new Date(e.last).getTime() > 30 * DAY);
+	const stake = atStake(issues);
+	const top = (list: Issue[]) => list.slice(0, 3).map((i) => `    ◦ ${f.issue(i)}`);
+	const usd = (x: number) => `$${x >= 1e6 ? `${+(x / 1e6).toFixed(1)}M` : x >= 1e3 ? `${+(x / 1e3).toFixed(1)}K` : x}`;
+	return [
+		`${f.b(name)}, the last ${days} days`,
+		`• Done ${n.done}${n.dropped ? ` (+${n.dropped} dropped)` : ''} · in progress ${n.indeterminate} · to do ${n.new}`,
+		...(t.measured ? [`• On time ${Math.round((t.onTime / t.measured) * 100)}% (${t.onTime} of ${t.measured} with a due date)`] : []),
+		...(late.length ? [`• ${f.b(`Overdue ${late.length}`)}`, ...top(late)] : []),
+		...(idle.length ? [`• Untouched 14+ days ${idle.length}`, ...top(idle)] : []),
+		...(stuck.length ? [`• Epics still for 30+ days ${stuck.length}`, ...top(stuck.map((e) => e.issue))] : []),
+		...(stake.new + stake.indeterminate + stake.done ? [`• Value: ${usd(stake.done)} shipped · ${usd(stake.indeterminate)} under way · ${usd(stake.new)} waiting`] : [])
+	];
+}
+
 export type Epic = { issue: Issue; counts: Record<Cat, number>; total: number; last: string };
 
 /**

@@ -740,7 +740,7 @@ test('marked rows: ⌘-click and ⇧-click mark several, the bar assigns them al
 	await expect(bar).toHaveCount(0);
 });
 
-test("insights: G I counts the view; an assignee's bar shows their issues", async ({ page }) => {
+test("insights: G I counts the view; an assignee's bar searches for their issues", async ({ page }) => {
 	await fakeJira(page);
 	await signIn(page);
 	await row(page, 'DEMO-1').waitFor();
@@ -755,7 +755,13 @@ test("insights: G I counts the view; an assignee's bar shows their issues", asyn
 	await expect(due.getByRole('button', { name: /DEMO-2/ })).toHaveCount(0);
 	await due.getByRole('button', { name: 'Unfold' }).click();
 	await expect(due.getByRole('button', { name: /DEMO-2/ })).toBeVisible();
+	// the period: done issues of the last two weeks, a month or a quarter
+	await page.getByRole('group', { name: 'Period' }).getByRole('button', { name: '2 weeks' }).click();
+	await expect(page.getByRole('button', { name: /Done · 14 days/ })).toBeVisible();
 	await page.getByRole('button', { name: /Egor Tester 3/ }).click();
+	await expect(page).toHaveURL(/\/search$/);
+	await expect(page.getByRole('searchbox', { name: 'Search Jira' })).toHaveValue(/-14d/);
+	await expect(page.getByRole('searchbox', { name: 'Search Jira' })).toHaveValue(/assignee = "/);
 	await expect(page.locator('main [data-key]')).toHaveCount(3);
 });
 
