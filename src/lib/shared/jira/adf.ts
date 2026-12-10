@@ -7,8 +7,11 @@
 export type Adf = { type: string; attrs?: Record<string, any>; content?: Adf[]; marks?: Mark[]; text?: string; version?: number };
 type Mark = { type: string; attrs?: Record<string, any> };
 export type Pm = { type: string; attrs?: Record<string, any>; content?: Pm[]; marks?: Mark[]; text?: string };
-/** An issue's attachment, which an ADF `media` names by its file name. */
-export type File = { id: string; name: string; mime: string };
+/**
+ * An issue's attachment, which an ADF `media` names by `mediaId` (Cloud: the media file's id, from where the
+ * attachment's content redirects) or, failing that, by its file name.
+ */
+export type File = { id: string; name: string; mime: string; mediaId?: string };
 /** How an opaque atom shows: a file of the issue's, a link, or text. */
 export type View = { files?: File[]; href?: string; text?: string; kind?: string };
 
@@ -45,56 +48,11 @@ const para = (content: Pm[]): Pm => ({ type: 'paragraph', ...(content.length ? {
 const plain = (n: Adf): string =>
 	n.type === 'text' ? (n.text ?? '') : n.type === 'hardBreak' ? '\n' : [n.attrs?.title, ...(n.content ?? []).map(plain)].filter(Boolean).join(n.content?.some((c) => c.content) ? '\n' : '');
 
-const ENTITY: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" };
-
-/**
- * Names the document's media that came without a name (`alt`: most pasted into a comment), by Jira's own rendering of
- * the same document (`renderedFields`), which shows its files in the same order: an image or file by its attachment's
- * id, a video by its name. When the counts differ, nothing is guessed and the document stays as it is.
- */
-export function nameMedia(adf: Adf | null | undefined, html: string | undefined, files: File[]): Adf | null | undefined {
-	if (!adf || typeof adf !== 'object' || !html) return adf;
-	const media: Adf[] = [];
-	const find = (n: Adf) => (n.type === 'media' || n.type === 'mediaInline' ? media.push(n) : n.content?.forEach(find));
-	find(adf);
-	if (!media.length || media.every((m) => m.attrs?.alt)) return adf;
-	const byId = new Map(files.map((f) => [f.id, f.name]));
-	const shown: { key: string; name?: string }[] = [];
-	// ponytail: the same file twice in a row (a link around its own image) counts once
-	for (const m of html.matchAll(/attachment\/(?:content|thumbnail)\/(\d+)|Unable to embed resource: (.+?) of type/g)) {
-		const key = m[1] ?? m[2];
-		if (shown.at(-1)?.key !== key) shown.push({ key, name: m[1] ? byId.get(m[1]) : m[2].replace(/&(amp|lt|gt|quot|#39);/g, (e) => ENTITY[e]) });
-	}
-	if (shown.length !== media.length) return adf;
-	let n = 0;
-	const name = (node: Adf): Adf => {
-		if (node.type === 'media' || node.type === 'mediaInline') {
-			const alt = shown[n++].name;
-			return node.attrs?.alt || !alt ? node : { ...node, attrs: { ...node.attrs, alt } };
-		}
-		return node.content ? { ...node, content: node.content.map(name) } : node;
-	};
-	return name(adf);
-}
-
-/**
- * Puts the names the `before` documents (this issue's, named by `nameMedia` last time) gave their media on `adf`'s
- * nameless ones, by media id: a refetch shows its files at once instead of as missing until Jira's rendering comes.
- */
-export function keepNames(adf: unknown, before: unknown[]): unknown {
-	const names = new Map<string, string>();
-	const media = (n: Adf): boolean => n.type === 'media' || n.type === 'mediaInline';
-	const find = (n: Adf) => (media(n) ? n.attrs?.id && n.attrs.alt && names.set(n.attrs.id, n.attrs.alt) : n.content?.forEach(find));
-	for (const d of before) if (d && typeof d === 'object') find(d as Adf);
-	if (!names.size || !adf || typeof adf !== 'object') return adf;
-	const name = (n: Adf): Adf =>
-		media(n) ? (n.attrs?.alt || !names.has(n.attrs?.id) ? n : { ...n, attrs: { ...n.attrs, alt: names.get(n.attrs!.id) } }) : n.content ? { ...n, content: n.content.map(name) } : n;
-	return name(adf as Adf);
-}
-
 /** ADF to Tiptap JSON; `files` are the issue's attachments, which the document's media are shown from. */
 export function toPm(adf: Adf | null | undefined, files: File[] = []): Pm {
-	const media = (n: Adf): File[] => (n.type === 'media' || n.type === 'mediaInline' ? files.filter((f) => f.name === n.attrs?.alt).slice(0, 1) : (n.content ?? []).flatMap(media));
+	// by media id (most pasted media come without a name), else by name
+	const find = (a?: Record<string, any>) => (a?.id && files.find((f) => f.mediaId === a.id)) || files.find((f) => a?.alt && f.name === a.alt);
+	const media = (n: Adf): File[] => (n.type === 'media' || n.type === 'mediaInline' ? [find(n.attrs)].filter((f) => !!f) : (n.content ?? []).flatMap(media));
 
 	function view(n: Adf): View {
 		const found = media(n);

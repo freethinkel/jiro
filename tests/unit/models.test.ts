@@ -153,8 +153,8 @@ test('attach: the files go as a form; each comes back with its media id from the
 	};
 	const out = await attach('A-1', [new File(['abc'], 'a.png', { type: 'image/png' })]);
 	expect((form!.get('file') as File).name).toBe('a.png');
-	expect(out).toMatchObject([{ file: { id: '7', name: 'a.png', mime: 'image/png' }, mediaId: '3134fbe3-efd7-4c8f-9604-6bd9bf4d62a6' }]);
-	expect(issues.get()['A-1'].attachments?.at(-1)?.name).toBe('a.png');
+	expect(out).toMatchObject([{ id: '7', name: 'a.png', mime: 'image/png', mediaId: '3134fbe3-efd7-4c8f-9604-6bd9bf4d62a6' }]);
+	expect(issues.get()['A-1'].attachments?.at(-1)?.mediaId).toBe('3134fbe3-efd7-4c8f-9604-6bd9bf4d62a6');
 	jiraSays = undefined;
 });
 

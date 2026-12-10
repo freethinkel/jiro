@@ -1,10 +1,10 @@
 // Changes to issues: shown at once, sent to Jira (or queued), put back when Jira refuses; and creating issues.
 import { atom } from 'nanostores';
 import * as db from '#lib/shared/db/db.ts';
-import { api, attachment, dur, JiraError, rest, type Attachment, type Comment, type Issue, type Item, type Link, type LinkType, type Ref, type Rich, type Transition, type User } from '#lib/shared/jira/api.ts';
+import { api, attachment, dur, JiraError, type Attachment, type Comment, type Issue, type Item, type Link, type LinkType, type Ref, type Rich, type Transition, type User } from '#lib/shared/jira/api.ts';
 import { change, editor, rebuild, type Change, type Opt } from '#lib/shared/jira/fields.ts';
 import { me } from '#lib/modules/session/model/session.model.ts';
-import { editable, editableOf, issues, open, path, put, type Editable } from './issue.model.ts';
+import { editable, editableOf, issues, mediaIdOf, open, path, put, type Editable } from './issue.model.ts';
 import type { Group, Grouping } from './grouping.ts';
 import { send } from './queue.model.ts';
 
@@ -309,25 +309,17 @@ export const editComment = (key: string, id: string, body: Rich) =>
 /** Takes the comment away at once; Jira's refusal puts it back and throws. */
 export const deleteComment = (key: string, id: string) => rewrite(key, (all) => all.filter((c) => c.id !== id), 'DELETE', id, undefined, 'Deleting a comment');
 
-/**
- * Attaches files to the issue (a paste, a drop) and answers them, each with its media id on Cloud: what an ADF media
- * node names it by. Jira has the id only in where the file's content redirects to. Not queued offline.
- */
-export async function attach(key: string, files: File[]): Promise<Array<{ file: Attachment; mediaId?: string }>> {
+/** Attaches files to the issue (a paste, a drop) and answers them, each with its media id on Cloud. Not queued offline. */
+export async function attach(key: string, files: File[]): Promise<Attachment[]> {
 	const form = new FormData();
 	for (const f of files) form.append('file', f, f.name);
-	const added: Attachment[] = (await api<any[]>('POST', `${path(key)}/attachments`, form)).map(attachment);
 	const cloud = me.get()?.kind === 'cloud';
-	const out = await Promise.all(
-		added.map(async (file) => {
-			// one byte of it: only the redirect matters
-			const res = cloud ? await fetch(rest(`api/3/attachment/content/${file.id}`), { headers: { Range: 'bytes=0-0' } }).catch(() => null) : null;
-			return { file, mediaId: res?.headers.get('X-Jira-Location')?.match(/\/file\/([0-9a-f-]{36})\//)?.[1] };
-		})
+	const added = await Promise.all(
+		(await api<any[]>('POST', `${path(key)}/attachments`, form)).map(attachment).map(async (a) => ({ ...a, mediaId: cloud ? await mediaIdOf(a.id) : undefined }))
 	);
 	const i = issues.get()[key];
 	if (i) put({ ...i, attachments: [...(i.attachments ?? []), ...added] });
-	return out;
+	return added;
 }
 
 /** Takes the file off the issue at once; Jira's refusal (only its author or an admin may) puts it back and throws. */

@@ -69,30 +69,10 @@ test('mediaNode: an attached file goes to Jira as a media node by its media id, 
 	]);
 });
 
-test("a comment's unnamed media take their names from Jira's rendering of it, in order", async () => {
-	const { nameMedia } = await import('#lib/shared/jira/adf.ts');
-	const media = (alt?: string): Adf => ({ type: 'mediaSingle', content: [{ type: 'media', attrs: { type: 'file', id: crypto.randomUUID(), collection: '', ...(alt && { alt }) } }] });
-	const files: File[] = [{ id: '7', name: 'shot.png', mime: 'image/png' }, { id: '8', name: 'named.png', mime: 'image/png' }];
-	const html =
-		'<p><a href="/rest/api/3/attachment/content/7"><img src="/rest/api/3/attachment/thumbnail/7"></a></p>' +
-		'<img src="https://x.atlassian.net/rest/api/3/attachment/content/8" alt="named.png">' +
-		'<span class="error">Unable to embed resource: a&amp;b.mp4 of type video/mp4</span>';
-	const named = nameMedia(doc(media(), media('named.png'), p(t('text')), media()), html, files) as Adf;
-	expect(named.content!.map((n) => n.content?.[0].attrs?.alt)).toEqual(['shot.png', 'named.png', undefined, 'a&b.mp4']);
-	// shown as images and a video, not as missing files
-	expect(JSON.stringify(toPm(named, [...files, { id: '9', name: 'a&b.mp4', mime: 'video/mp4' }]))).not.toContain('missing');
-	// a count that doesn't add up: nothing guessed
-	const two = doc(media(), media());
-	expect(nameMedia(two, html, files)).toBe(two);
-});
-
-test('a refetched document keeps the names its media had last time, by media id', async () => {
-	const { keepNames } = await import('#lib/shared/jira/adf.ts');
+test('media show the file whose media id they name, else the file of their name', () => {
 	const media = (id: string, alt?: string): Adf => ({ type: 'mediaSingle', content: [{ type: 'media', attrs: { type: 'file', id, collection: '', ...(alt && { alt }) } }] });
-	const before = [doc(media('a', 'clip.mp4')), doc(p(t('a comment')), media('b', 'shot.png'))];
-	const kept = keepNames(doc(media('b'), media('a'), media('new')), before) as Adf;
-	expect(kept.content!.map((n) => n.content?.[0].attrs?.alt)).toEqual(['shot.png', 'clip.mp4', undefined]);
-	// nothing named before: the document as it is
-	const plain = doc(media('a'));
-	expect(keepNames(plain, [null, 'wiki'])).toBe(plain);
+	const shot = { id: '7', name: 'shot.png', mime: 'image/png', mediaId: 'uuid-7' };
+	const named = { id: '8', name: 'named.png', mime: 'image/png' };
+	const views = toPm(doc(media('uuid-7'), media('uuid-x', 'named.png'), media('uuid-gone')), [shot, named]).content!.map((n) => n.attrs?.view);
+	expect(views).toEqual([{ files: [shot] }, { files: [named] }, { text: 'attachment', kind: 'missing' }]);
 });

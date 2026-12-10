@@ -2,8 +2,7 @@
 // Components read the stores as `$issues`, `$seen`…; every change replaces the object.
 import { atom, computed } from 'nanostores';
 import * as db from '#lib/shared/db/db.ts';
-import { keepNames, nameMedia, type Adf } from '#lib/shared/jira/adf.ts';
-import { api, DETAIL, FIELDS, normalize, OWN, rest, search, user, type Issue, type Ref, type Rich, type User } from '#lib/shared/jira/api.ts';
+import { api, DETAIL, FIELDS, normalize, OWN, rest, search, user, type Issue, type Ref, type User } from '#lib/shared/jira/api.ts';
 import { pinsOf, stats, type Meta, type Opt } from '#lib/shared/jira/fields.ts';
 import { fail, me } from '#lib/modules/session/model/session.model.ts';
 import { flush } from './queue.model.ts';
@@ -26,6 +25,15 @@ export function put(issue: Issue) {
 // rich text (description, comments) goes through v3 on Cloud, where it is ADF; v2's wiki markup is all Server/DC has
 export const path = (key: string, rich = false) => `api/${rich && me.get()?.kind === 'cloud' ? 3 : 2}/issue/${encodeURIComponent(key)}`;
 
+/**
+ * Cloud: the media id of the issue's file `id`, which an ADF media node names it by. Jira has it only in where the
+ * file's content redirects to: one byte of it is asked for, only the redirect matters.
+ */
+export async function mediaIdOf(id: string): Promise<string | undefined> {
+	const res = await fetch(rest(`api/3/attachment/content/${encodeURIComponent(id)}`), { headers: { Range: 'bytes=0-0' } }).catch(() => null);
+	return res?.headers.get('X-Jira-Location')?.match(/\/file\/([0-9a-f-]{36})\//)?.[1];
+}
+
 const opening = new Map<string, Promise<void>>();
 
 /**
@@ -47,9 +55,8 @@ async function fetchIssue(key: string) {
 		await flush();
 		// transitions cost Jira the most (about half of the whole answer's time): asked apart, with the changelog, so the
 		// issue shows first and its status picker and changes follow
-		// and on Cloud, Jira's own rendering of the text, which names the files a comment shows (its ADF mostly doesn't)
 		const cloud = me.get()!.kind === 'cloud';
-		const slow = api('GET', `${path(key)}?fields=status${cloud ? ',description,comment' : ''}&expand=transitions,changelog${cloud ? ',renderedFields' : ''}`);
+		const slow = api('GET', `${path(key)}?fields=status&expand=transitions,changelog`);
 		slow.catch(() => {}); // awaited below; this only keeps an early failure from going unhandled
 		const raw = await api('GET', `${path(key, true)}?fields=${DETAIL.join(',')}&expand=names,schema`);
 		const cached = issues.get()[key];
@@ -59,34 +66,28 @@ async function fetchIssue(key: string) {
 		// the team comes with a view's sync, which knows the Team field's id
 		issue.team = cached?.team;
 		if (cached?.status.id === issue.status.id) issue.transitions = cached.transitions;
-		// the files the text and comments showed, by the names Jira's rendering gave them last time: without them they'd
-		// show as missing till it comes again, and a video would load anew
-		if (cached) {
-			const before = [cached.description, ...(cached.comments ?? []).map((c) => c.body)];
-			issue.description = keepNames(issue.description, before) as Rich;
-			issue.comments = issue.comments?.map((c) => ({ ...c, body: keepNames(c.body, before) as Rich }));
-		}
+		// the files' media ids found last time: the text shows its files at once
+		const ids = new Map(cached?.attachments?.map((a) => [a.id, a.mediaId]));
+		issue.attachments = issue.attachments?.map((a) => ({ ...a, mediaId: ids.get(a.id) }));
 		// an epic's issues come from a search below: the last ones meanwhile
 		if (raw.fields.issuetype?.hierarchyLevel > 0) issue.subtasks = cached?.subtasks;
 		put(issue);
 		learn(issue);
 		// ponytail: an epic's first 100 issues
 		const kids = raw.fields.issuetype?.hierarchyLevel > 0 ? search(me.get()!.kind, `parent = ${key} ORDER BY created ASC`, FIELDS, 100) : null;
-		const [late, children] = await Promise.all([slow, kids]);
+		// ponytail: one request per file new since last time, all at once; batch them if hundreds of files show up
+		const found = cloud ? Promise.all((issue.attachments ?? []).map(async (a) => a.mediaId ?? (await mediaIdOf(a.id)))) : null;
+		const [late, children, media] = await Promise.all([slow, kids, found]);
 		const full = normalize({ ...raw, changelog: late.changelog, transitions: late.transitions });
 		const subtasks = children?.map((r) => {
 			const c = normalize(r);
 			return { key: c.key, summary: c.summary, status: c.status, type: c.type, typeIcon: c.typeIcon };
 		});
 		const now = issues.get()[key];
-		const files = now.attachments ?? [];
-		const shown = new Map<string, string>((late.renderedFields?.comment?.comments ?? []).map((c: any) => [c.id, c.body]));
+		const byId = new Map(issue.attachments?.map((a, n) => [a.id, media?.[n]]));
 		put({
 			...now,
-			...(cloud && {
-				description: nameMedia(now.description as Adf, late.renderedFields?.description, files),
-				comments: now.comments?.map((c) => ({ ...c, body: nameMedia(c.body as Adf, shown.get(c.id), files) as Rich }))
-			}),
+			attachments: now.attachments?.map((a) => ({ ...a, mediaId: a.mediaId ?? byId.get(a.id) })),
 			history: full.history,
 			detailed: now.updated,
 			transitions: full.transitions,

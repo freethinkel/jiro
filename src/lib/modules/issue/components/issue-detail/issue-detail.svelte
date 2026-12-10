@@ -306,7 +306,7 @@
 	/** Pasted or dropped files: attached to the issue, each shown in the text where Jira gave it a media id. */
 	async function upload(files: File[]): Promise<Pm[]> {
 		try {
-			return (await attach(issue.key, files)).flatMap((a) => (a.mediaId ? [mediaNode(a.file, a.mediaId)] : []));
+			return (await attach(issue.key, files)).flatMap((a) => (a.mediaId ? [mediaNode(a, a.mediaId)] : []));
 		} catch (e) {
 			onerror(e);
 			return [];
