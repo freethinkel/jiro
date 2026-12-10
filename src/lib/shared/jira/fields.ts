@@ -74,7 +74,8 @@ const ALL = 0.9; // filled this often with one value, it is the default, not inf
  * empty ones most of the project's issues at the same stage (`cat`) have filled. Under More: the rest. Shown ones go by how often the project fills them, so
  * they keep their places from issue to issue (filled before empty). `own`: what Jiro shows itself, by name and sig, so a
  * same-named field with the same value (or none) doesn't show twice. An empty field Jiro can't edit is no invitation:
- * under More. `pinned`: fields the user keeps shown whatever the stats say. No meta yet: nothing, rather than flashing
+ * under More, and so is an empty one named as a filled one (a custom "Components" beside Jira's): two fields of one
+ * name that both show get the custom one called "(custom)". `pinned`: fields the user keeps shown whatever the stats say. No meta yet: nothing, rather than flashing
  * fields that then hide.
  */
 export function arrange(props: Record<string, Prop> = {}, meta?: Meta, own: Record<string, string> = {}, cat?: Cat, pinned: readonly string[] = []): { shown: Row[]; more: Row[] } {
@@ -85,12 +86,21 @@ export function arrange(props: Record<string, Prop> = {}, meta?: Meta, own: Reco
 	const enough = meta.n >= SAMPLE;
 	// a field under the same name with the same value as one already on screen (a custom "Labels" next to labels)
 	const seen = new Set(Object.entries(own).map(([name, v]) => `${name}\n${v}`));
+	const nameOf = (id: string) => props[id]?.name ?? meta.fields[id].name;
+	const ids = Object.keys(meta.fields);
+	const filled = new Set(ids.filter((id) => props[id]?.items.length).map(nameOf));
+	// ponytail: "(custom)" tells a custom field from Jira's own; two custom fields of one name stay alike
+	const named = (id: string) => (id.startsWith('customfield_') && ids.some((x) => x !== id && nameOf(x) === nameOf(id)) ? `${nameOf(id)} (custom)` : nameOf(id));
 	for (const [id, f] of Object.entries(meta.fields)) {
-		const row = { id, name: props[id]?.name ?? f.name, items: props[id]?.items ?? [], schema: f.schema, fill: f.fill };
-		const twin = `${row.name}\n${sig(row.items)}`;
+		const row = { id, name: named(id), items: props[id]?.items ?? [], schema: f.schema, fill: f.fill };
+		const twin = `${nameOf(id)}\n${sig(row.items)}`;
 		const pin = pinned.includes(id);
-		if (!pin && (seen.has(twin) || (!row.items.length && row.name in own))) continue;
+		if (!pin && (seen.has(twin) || (!row.items.length && nameOf(id) in own))) continue;
 		seen.add(twin);
+		if (!pin && !row.items.length && filled.has(nameOf(id))) {
+			more.push(row);
+			continue;
+		}
 		// at the issue's stage when the sample has enough issues there: a new issue has no MR url yet, a done one does
 		const usual = cat && (meta.stages?.[cat] ?? 0) >= SAMPLE ? (f.stage?.[cat] ?? 0) : f.fill;
 		const tells = row.items.length ? !(enough && f.fill >= ALL && f.distinct <= 1 && sig(row.items) === f.only) : enough && usual >= MOST && !!editor(f.schema);

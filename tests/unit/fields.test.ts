@@ -73,6 +73,16 @@ test('arrange leaves out a twin of what Jiro shows itself, same name and value',
 	expect(arrange(props, meta, { Labels: 'a' }).shown.map((r) => r.id)).toEqual(['cf']); // different value: both
 });
 
+test("arrange: two fields of one name: an empty one under More, both filled apart, the custom one called so", () => {
+	const f = (name: string) => ({ name, schema: { type: 'array', items: 'option' }, fill: 0.9, distinct: 5 });
+	const meta = { at: 0, n: 20, fields: { components: f('Components'), customfield_1: f('Components') } };
+	const a = arrange({ components: { name: 'Components', items: [{ text: 'Billing' }] } }, meta);
+	expect(a.shown.map((r) => [r.id, r.name])).toEqual([['components', 'Components']]);
+	expect(a.more.map((r) => [r.id, r.name])).toEqual([['customfield_1', 'Components (custom)']]);
+	const both = arrange({ components: { name: 'Components', items: [{ text: 'Billing' }] }, customfield_1: { name: 'Components', items: [{ text: 'CDR' }] } }, meta);
+	expect(both.shown.map((r) => r.name)).toEqual(['Components', 'Components (custom)']);
+});
+
 test('changelog items: names from `names`, dates as days, labels as added and removed', () => {
 	const i = normalize({
 		key: 'A-1',
