@@ -28,6 +28,8 @@ export function columns(issues: Issue[], extra: Status[] = [], config?: BoardCol
 
 /** How a list groups its issues, and orders them within a group. */
 export type Grouping = 'cat' | 'status' | 'assignee' | 'type' | 'priority' | 'none';
+/** A list's grouping until its Display says otherwise: by status, Done's folded (the list's own). */
+export const GROUP: Grouping = 'status';
 export type Ordering = 'jira' | 'updated' | 'created' | 'key' | 'priority' | 'status' | 'assignee' | 'type' | 'summary';
 export type Group = { id: string; label: string; cat?: Cat; issues: Issue[] };
 

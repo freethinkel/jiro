@@ -10,9 +10,9 @@ test('sign in, then the list from Jira', async ({ page }) => {
 	await fakeJira(page);
 	await signIn(page);
 	await expect(row(page, 'DEMO-1')).toContainText('Login button does nothing');
-	await expect(page.getByRole('button', { name: /To do 2/ })).toBeVisible();
-	await expect(page.getByRole('button', { name: /In progress 2/ })).toBeVisible();
-	// Done is folded
+	await expect(page.getByRole('button', { name: /Open 2/ })).toBeVisible();
+	await expect(page.getByRole('button', { name: /In Development 2/ })).toBeVisible();
+	// grouped by status; Done's are folded
 	await expect(row(page, 'DEMO-5')).toHaveCount(0);
 });
 
@@ -706,9 +706,9 @@ test('a row dragged to another group of the list takes its status, or its assign
 	await fakeJira(page);
 	await signIn(page);
 	const group = (name: RegExp) => page.locator('main section').filter({ has: page.getByRole('button', { name }) });
-	await row(page, 'DEMO-1').dragTo(group(/^In progress/));
-	await expect(group(/^In progress/).locator('[data-key="DEMO-1"]')).toBeVisible();
-	await expect(page.getByRole('button', { name: /In progress 3/ })).toBeVisible();
+	await row(page, 'DEMO-1').dragTo(group(/^In Development/));
+	await expect(group(/^In Development/).locator('[data-key="DEMO-1"]')).toBeVisible();
+	await expect(page.getByRole('button', { name: /In Development 3/ })).toBeVisible();
 
 	await page.getByRole('button', { name: 'Display' }).click();
 	await page.getByLabel('Grouping').selectOption('assignee');

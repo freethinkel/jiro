@@ -2,7 +2,7 @@
 	import ChartColumn from '@lucide/svelte/icons/chart-column';
 	import Columns3 from '@lucide/svelte/icons/columns-3';
 	import List from '@lucide/svelte/icons/list';
-	import type { Grouping, Ordering } from '#lib/modules/issue/model/grouping.ts';
+	import { GROUP, type Grouping, type Ordering } from '#lib/modules/issue/model/grouping.ts';
 	import { displays, PROPS, setDisplay, shownProps, type Mode } from '#lib/modules/views/model/display.model.ts';
 	import { dismissOn, type Box } from '#lib/shared/helpers/ui.ts';
 	import { Popup } from '#lib/shared/components/popup/index.ts';
@@ -35,7 +35,7 @@
 	{#if mode === 'list'}
 		<label class="flex items-center justify-between gap-2 text-text-muted">
 			Grouping
-			<select class="h-control rounded-md border bg-card px-1.5 text-text" value={display.group ?? 'cat'} onchange={(e) => setDisplay(view, { group: e.currentTarget.value as Grouping })}>
+			<select class="h-control rounded-md border bg-card px-1.5 text-text" value={display.group ?? GROUP} onchange={(e) => setDisplay(view, { group: e.currentTarget.value as Grouping })}>
 				<option value="cat">Status category</option>
 				<option value="status">Status</option>
 				<option value="assignee">Assignee</option>

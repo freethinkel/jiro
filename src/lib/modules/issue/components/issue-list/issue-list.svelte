@@ -60,7 +60,9 @@
 		if (key) onmove?.(key, g);
 	}
 
-	let collapsed = $state<Record<string, boolean>>({ done: true });
+	// a group folded or unfolded by hand; untouched, a Done one (the category, or a status in it) starts folded
+	let collapsed = $state<Record<string, boolean>>({});
+	const folded = (g: Group) => collapsed[g.id] ?? g.cat === 'done';
 	const has = (p: string) => show.includes(p);
 	// the key column as wide as the longest key, so the status icons line up without a gap after DEMO-1
 	const keyWidth = $derived(Math.max(0, ...groups.flatMap((g) => g.issues.map((i) => i.key.length))) + 1);
@@ -68,7 +70,7 @@
 	// the MRs the rows link to, done ones too as Linear shows them (known once an issue was opened: its fields hold the
 	// link); a folded group asks nothing (mr.model.ts asks four at a time)
 	$effect(() => {
-		if (has('mrs')) for (const g of groups) if (!collapsed[g.id]) for (const i of g.issues) for (const u of mrsOf(i, $linked)) loadMr(u, i.key);
+		if (has('mrs')) for (const g of groups) if (!folded(g)) for (const i of g.issues) for (const u of mrsOf(i, $linked)) loadMr(u, i.key);
 	});
 
 	function click(e: MouseEvent, issue: Issue) {
@@ -97,13 +99,13 @@
 			>
 				<!-- the band is opaque (hover over surface), so rows scroll under it unseen -->
 				<!-- the chevron always shows, open or folded: a touch screen has no hover to reveal it -->
-				<button class="group sticky top-0 z-[1] mt-1.5 flex h-9 max-md:mt-3 max-md:px-3.5 max-md:text-small w-full items-center gap-2 rounded-md bg-[color-mix(in_srgb,var(--hover)_80%,var(--surface))] pl-2.5 text-left text-text max-md:bg-surface max-md:text-text-muted" aria-expanded={!collapsed[g.id]} onclick={() => (collapsed[g.id] = !collapsed[g.id])}>
-					<ChevronRight class="size-3.5 text-text-faint transition max-md:order-last {collapsed[g.id] ? '' : 'rotate-90'}" />
+				<button class="group sticky top-0 z-[1] mt-1.5 flex h-9 max-md:mt-3 max-md:px-3.5 max-md:text-small w-full items-center gap-2 rounded-md bg-[color-mix(in_srgb,var(--hover)_80%,var(--surface))] pl-2.5 text-left text-text max-md:bg-surface max-md:text-text-muted" aria-expanded={!folded(g)} onclick={() => (collapsed[g.id] = !folded(g))}>
+					<ChevronRight class="size-3.5 text-text-faint transition max-md:order-last {folded(g) ? '' : 'rotate-90'}" />
 					{#if g.cat}<StatusIcon cat={g.cat} />{:else if g.issues[0]?.assignee && g.id === g.issues[0].assignee.id}<Avatar user={g.issues[0].assignee} />{/if}
 					<span class="font-medium max-md:font-semibold">{g.label}</span>
 					<span class="text-text-faint tabular-nums">{g.issues.length}</span>
 				</button>
-				{#if !collapsed[g.id]}
+				{#if !folded(g)}
 					{#each g.issues as i (i.key)}
 						<button
 							class="group/row flex h-9 w-full items-center gap-3 rounded-md pr-3 pl-4 max-md:px-3.5 [contain-intrinsic-size:auto_2.25rem] [content-visibility:auto] text-left max-md:h-12 {marked.includes(i.key) ? 'bg-selected' : selected === i.key ? 'bg-accent-tint' : 'mouse-hover:bg-hover'} {drag === i.key ? 'opacity-40' : ''}"

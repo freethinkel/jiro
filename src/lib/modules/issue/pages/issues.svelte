@@ -35,7 +35,7 @@
 	import { Sidebar } from '#lib/modules/views/components/sidebar/index.ts';
 	import { TabBar } from '#lib/modules/views/components/tab-bar/index.ts';
 	import { StatusIcon } from '#lib/modules/issue/components/status-icon/index.ts';
-	import { columns, group } from '#lib/modules/issue/model/grouping.ts';
+	import { columns, group, GROUP } from '#lib/modules/issue/model/grouping.ts';
 	import { people, UNASSIGNED } from '#lib/shared/helpers/people.ts';
 	import type { Issue, Transition } from '#lib/shared/jira/api.ts';
 	import { flush, issues, look, moveTo, moveToGroup, notice as told, open, queue, seen, transition, undo, unread } from '#lib/modules/issue/model/index.ts';
@@ -97,7 +97,7 @@
 	const display = $derived($displays[view.id] ?? {});
 	const mode = $derived(display.mode ?? oldModes[view.id] ?? (view.board ? 'board' : 'list'));
 	const show = $derived(shownProps(display));
-	const groups = $derived(group(shown, display.group ?? 'cat', display.order ?? 'jira'));
+	const groups = $derived(group(shown, display.group ?? GROUP, display.order ?? 'jira'));
 	// the rows in the order on screen: J/K step through them
 	const order = $derived(mode !== 'board' ? groups.flatMap((g) => g.issues) : columns(shown, [], view.board?.columns).flatMap((c) => c.issues));
 	const setMode = (m: Mode) => setDisplay(view.id, { mode: m });
@@ -555,7 +555,7 @@
 					{:else if mode === 'board'}
 						<IssueBoard issues={shown} {show} unread={(i) => unread($seen, i)} config={view.board?.columns} selected={peek ?? cursor} onselect={openIssue} oncreate={(c) => (creating = c)} onerror={report} {marked} onmark={mark} onprop={pickProp} />
 					{:else}
-						<IssueList {groups} {show} unread={(i) => unread($seen, i)} selected={peek ?? cursor} onselect={openIssue} onstatus={pickStatus} onmove={display.group === 'none' ? undefined : (k, g) => moveToGroup(k, display.group ?? 'cat', g).catch(report)} {marked} onmark={mark} onprop={pickProp} more={capped} onend={() => more(view)} />
+						<IssueList {groups} {show} unread={(i) => unread($seen, i)} selected={peek ?? cursor} onselect={openIssue} onstatus={pickStatus} onmove={display.group === 'none' ? undefined : (k, g) => moveToGroup(k, display.group ?? GROUP, g).catch(report)} {marked} onmark={mark} onprop={pickProp} more={capped} onend={() => more(view)} />
 					{/if}
 				{/if}
 			</main>
