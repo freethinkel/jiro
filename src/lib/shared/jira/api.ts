@@ -107,6 +107,8 @@ export type View = {
     /** When its JQL and columns were read from its configuration. */
     resolved?: number;
   };
+  /** A project's version: the view of the issues it is the fix version of. Days as Jira writes them (`2026-12-20`). */
+  release?: { project: string; start: string | null; date: string | null; released: boolean };
 };
 
 /** `jql` narrowed by `extra`, its ORDER BY kept at the end. */

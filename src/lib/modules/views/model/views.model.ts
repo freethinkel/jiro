@@ -10,6 +10,7 @@ import { eventsOf, type Event } from '#lib/modules/issue/model/events.ts';
 import { flush } from '#lib/modules/issue/model/queue.model.ts';
 import { linked, mrFields, mrsIn, pipelineEvents } from '#lib/modules/issue/model/mr.model.ts';
 import { chosenFacets, chosenPeople, displays, setDisplay, withFilter } from './display.model.ts';
+import { findReleases, releases } from './releases.model.ts';
 
 export const BUILTIN: View[] = [
 	{ id: 'mine', name: 'My issues', jql: 'assignee = currentUser() AND resolution = Unresolved ORDER BY updated DESC' },
@@ -297,9 +298,9 @@ export async function fillInbox() {
 	}
 }
 
-/** The view with that id among `lists` (a component passes `$views`, `$projects`, `$boards` to follow them). */
+/** The view with that id among `lists` (a component passes `$views`, `$projects`, `$boards`, `$releases` to follow them). */
 export const viewFor = (id: string, ...lists: Array<readonly View[]>): View =>
-	(lists.length ? lists : [views.get(), projects.get(), boards.get()]).flat().find((v) => v.id === id) ??
+	(lists.length ? lists : [views.get(), projects.get(), boards.get(), releases.get()]).flat().find((v) => v.id === id) ??
 	(id === 'search' ? searchView(searched.get(), criteria.get()) : id.startsWith('p-') ? projectView(id.slice(2)) : BUILTIN[0]);
 
 /** The issues of a view, in its order. */
@@ -413,6 +414,9 @@ async function warmAll() {
 	await fillInbox();
 	await discover();
 	for (const b of boards.get()) if (me.get()) await sync(b, false, BOARD_FRESH, true);
+	// the releases to come, as the boards: what is in each shows at once; a released one syncs when it is opened
+	await findReleases(projects.get().map((p) => p.id.slice(2)));
+	for (const r of releases.get()) if (me.get() && !r.release!.released) await sync(r, false, BOARD_FRESH, true);
 }
 
 let discovered = 0;

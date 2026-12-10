@@ -8,6 +8,7 @@ import { choices, fieldMeta, issues, known, restoreEditable, seen } from '#lib/m
 import { queue } from '#lib/modules/issue/model/queue.model.ts';
 import { undos } from '#lib/modules/issue/model/edit.model.ts';
 import { pipelineEvents } from '#lib/modules/issue/model/mr.model.ts';
+import { releases } from '#lib/modules/views/model/releases.model.ts';
 import { adoptViews, boards, filters, inboxSince, lists, teamField, type List } from '#lib/modules/views/model/views.model.ts';
 
 /** The cache is read: the page can render. */
@@ -39,6 +40,7 @@ export async function load() {
 	filters.set(kv.filters ?? []);
 	teamField.set(current ? kv.teamField : undefined);
 	boards.set(kv.boards ?? []);
+	releases.set(kv.releases ?? []);
 	fieldMeta.set((current && kv.fields) || {});
 	restoreEditable((current && kv.editmeta) || {});
 	seen.set(kv.seen ?? {});

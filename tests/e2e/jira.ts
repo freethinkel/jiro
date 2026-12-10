@@ -128,7 +128,8 @@ export async function fakeJira(page: Page) {
 		if (/^api\/[23]\/search\/jql$/.test(path)) {
 			if (host !== 'demo.atlassian.net') return json(route, { issues: [], isLast: true });
 			const jql: string = body.jql;
-			const keys = jql.match(/^key in \((.*)\)$/)?.[1].split(',') ?? (jql.match(/^key = (\S+)$/) ? [jql.slice(6)] : null);
+			// release 2.0 (fixVersion = 20) has DEMO-1 and DEMO-3
+			const keys = jql.match(/^key in \((.*)\)$/)?.[1].split(',') ?? (jql.match(/^key = (\S+)$/) ? [jql.slice(6)] : jql.startsWith('fixVersion = ') ? (jql.startsWith('fixVersion = 20 ') ? ['DEMO-1', 'DEMO-3'] : []) : null);
 			const text = jql.match(/^text ~ "(.*?)\*?"/)?.[1].toLowerCase();
 			// Search's fields: status in ("A", "B") narrows what the rest found
 			const statuses = jql.match(/status in \(([^)]*)\)/)?.[1].match(/"[^"]*"/g)?.map((s) => s.slice(1, -1));
@@ -212,6 +213,12 @@ export async function fakeJira(page: Page) {
 			const resolution = { name: 'Resolution', required: true, schema: { type: 'resolution' }, allowedValues: [{ id: '1', name: 'Done' }, { id: '2', name: 'Won’t Do' }] };
 			return json(route, { transitions: [{ id: url.searchParams.get('transitionId'), fields: jira.resolve ? { resolution } : {} }] });
 		}
+		// the project's versions: one to come (far off: never late), one out
+		if (path === 'api/2/project/DEMO/versions')
+			return json(route, [
+				{ id: '19', name: '1.9', released: true, releaseDate: '2026-11-20' },
+				{ id: '20', name: '2.0', released: false, startDate: '2099-12-01', releaseDate: '2099-12-20' }
+			]);
 		if (path === 'api/2/myself') return json(route, ME);
 		if (path === 'api/2/field') return json(route, [{ id: 'customfield_1', name: 'Team', schema: { type: 'team' } }]);
 		if (path === 'api/2/issueLinkType') return json(route, { issueLinkTypes: LINK_TYPES });

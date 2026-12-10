@@ -5,7 +5,7 @@
 <script lang="ts">
 	import Search from '@lucide/svelte/icons/search';
 	import { FIELDS, normalize, search, type Issue, type View } from '#lib/shared/jira/api.ts';
-	import { boards, projects, views } from '#lib/modules/views/model/index.ts';
+	import { boards, projects, releases, views } from '#lib/modules/views/model/index.ts';
 	import { issues } from '#lib/modules/issue/model/index.ts';
 	import { me } from '#lib/modules/session/model/index.ts';
 	import { JiraIcon } from '#lib/shared/components/jira-icon/index.ts';
@@ -51,7 +51,7 @@
 		const q = query.trim().toLowerCase();
 		const out: Entry[] = actions.filter((a) => !q || a.label.toLowerCase().includes(q)).map((a) => ({ section: 'Actions', ...a }));
 		if (q)
-			for (const v of [...$views, ...$boards, ...$projects].filter((v: View) => v.name.toLowerCase().includes(q)).slice(0, 5))
+			for (const v of [...$views, ...$boards, ...$releases, ...$projects].filter((v: View) => v.name.toLowerCase().includes(q)).slice(0, 5))
 				out.push({ section: 'Views', id: `v:${v.id}`, label: v.name, run: () => onview(v.id) });
 		const seen = new Set<string>();
 		const more = remote.q === query.trim() ? remote.issues : [];

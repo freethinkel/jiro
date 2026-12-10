@@ -41,13 +41,14 @@
 	import type { Issue, Transition } from '#lib/shared/jira/api.ts';
 	import { flush, issues, look, moveTo, moveToGroup, notice as told, open, queue, seen, transition, undo, unread } from '#lib/modules/issue/model/index.ts';
 	import type { Column } from '#lib/modules/issue/model/index.ts';
+	import { overdue, releaseLine, releases } from '#lib/modules/views/model/index.ts';
 	import { boards, BUILTIN, chosenFacets, cut, extent, more, chosenPeople, choose, displays, listed, lists, matches, oldModes, projects, saveFilter, criteria, searched, searchFor, searchView, setDisplay, setFacets, shownProps, doneOf, DONE_DAYS, insightJql, kidsOf, sync, syncing, viewFor, views, warm, withFilter, type Mode } from '#lib/modules/views/model/index.ts';
 	import { error, me } from '#lib/modules/session/model/index.ts';
 	import { diagnostics, ISSUES, load, ready, signOut } from '#lib/modules/app/model/index.ts';
 	import type { Box } from '#lib/shared/helpers/ui.ts';
 	import { Resizer } from '#lib/shared/components/resizer/index.ts';
 
-	const view = $derived(page.params.view === 'search' ? searchView($searched, $criteria) : viewFor(page.params.view ?? 'mine', $views, $projects, $boards));
+	const view = $derived(page.params.view === 'search' ? searchView($searched, $criteria) : viewFor(page.params.view ?? 'mine', $views, $projects, $boards, $releases));
 	/** Search's name for the view it is saved as; null while not saving. */
 	let naming = $state<string | null>(null);
 	/** The issue open in the main panel. */
@@ -58,7 +59,7 @@
 
 	// whose issues a view shows: by default only mine, except in the built-in views, which are about me already
 	// (Reported by me would hide what I filed for others)
-	const chosen = $derived($chosenPeople[view.id] ?? (BUILTIN.some((v) => v.id === view.id) || view.id === 'search' || !$me ? [] : [$me.user.id]));
+	const chosen = $derived($chosenPeople[view.id] ?? (BUILTIN.some((v) => v.id === view.id) || view.id === 'search' || view.release || !$me ? [] : [$me.user.id]));
 	const persons = $derived(people(all, $me?.user.id));
 	const facets = $derived($chosenFacets[view.id] ?? []);
 	const filterCount = $derived(chosen.length + facets.length);
@@ -486,6 +487,8 @@
 							{/if}
 						{:else}
 							<h1 class="min-w-0 truncate text-title font-medium text-text max-md:font-bold">{view.name}</h1>
+							<!-- a release: whose it is, its dates, how much of it is done -->
+							{#if view.release}<span class="min-w-0 shrink truncate text-small {overdue(view) ? 'text-danger' : 'text-text-faint'}" data-release>{releaseLine(view, all)}</span>{/if}
 						{/if}
 						<!-- Search: what it found, said so; nothing before it was asked -->
 						{#if capped}
