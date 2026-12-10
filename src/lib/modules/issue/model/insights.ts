@@ -32,7 +32,7 @@ export function breakdown(issues: Issue[], by: 'assignee' | 'type' | 'priority' 
 	const byId = new Map<string, Split>();
 	for (const i of issues) {
 		const [id, label] =
-			by === 'assignee' ? [i.assignee?.id ?? '-', i.assignee?.name ?? 'Unassigned'] : by === 'type' ? [i.type, i.type || 'No type'] : by === 'team' ? [i.team ?? '-', i.team ?? 'No team'] : [i.priority ?? '-', i.priority ?? 'No priority'];
+			by === 'assignee' ? [i.assignee?.id ?? '-', i.assignee?.name ?? 'Unassigned'] : by === 'type' ? [i.type, i.type || 'No type'] : by === 'team' ? [i.team || '-', i.team || 'No team'] : [i.priority ?? '-', i.priority ?? 'No priority'];
 		let s = byId.get(id);
 		if (!s) byId.set(id, (s = { id, label, user: by === 'assignee' ? i.assignee : undefined, counts: { new: 0, indeterminate: 0, done: 0 }, total: 0 }));
 		s.counts[i.status.cat]++;

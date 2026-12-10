@@ -34,6 +34,23 @@ const projectView = (key: string, name = key, avatar?: string): View => ({
 /** A view's result as last synced: its issues in Jira's order. */
 export type List = { keys: string[]; at: number };
 
+// a JQL's "open issues only": `resolution = Unresolved` or `is EMPTY`, with the AND joining it to the rest
+const UNRESOLVED = /\s+AND\s+resolution\s*(?:=\s*unresolved|is\s+empty)\b|\bresolution\s*(?:=\s*unresolved|is\s+empty)(?:\s+AND\s+|\s*(?=ORDER\s+BY\b|$))/gi;
+
+/** How far back Insights counts done issues a view of open ones leaves out. */
+export const DONE_DAYS = 90;
+
+/**
+ * The issues a view's JQL leaves out by keeping to unresolved ones, done in the last 90 days: what Insights counts as
+ * done, resolved and on time. Null for a view that keeps its done issues.
+ * ponytail: `resolution` clauses only; a view that drops Done another way (statusCategory != Done) counts no done ones
+ */
+export function doneOf(view: View): View | null {
+	const open = view.jql.replace(UNRESOLVED, '');
+	if (!view.jql || open === view.jql) return null;
+	return { id: `${view.id}~done`, name: `${view.name}, done`, jql: and(open, `statusCategory = Done AND updated >= -${DONE_DAYS}d`) };
+}
+
 /** The site's Atlassian Team field (`customfield_N`), found once; null where it has none, undefined till asked. */
 export const teamField = atom<string | null | undefined>(undefined);
 
@@ -288,7 +305,7 @@ async function run(view: View, quiet: boolean) {
 			for (const r of await search(kind, `key in (${keys.slice(i, i + 100).join(',')})`, team ? [...FIELDS, team] : FIELDS)) {
 				// comments and transitions stay from the last time it was opened, until it is opened again
 				fresh[r.key] = { ...issues.get()[r.key], ...normalize(r) };
-				if (team) fresh[r.key].team = r.fields[team]?.name ?? r.fields[team]?.title ?? r.fields[team]?.value ?? null;
+				if (team) fresh[r.key].team = r.fields[team]?.name || r.fields[team]?.title || r.fields[team]?.value || null;
 			}
 		}
 		const list = { keys: light.map((r) => r.key), at: Date.now() };

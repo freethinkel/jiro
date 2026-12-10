@@ -20,3 +20,12 @@ test('withFilter: people and facets as JQL, before ORDER BY', async () => {
 		'(project = A) AND ((assignee in ("ann") OR assignee is EMPTY) AND status in ("In Review") AND issuetype in ("Bug") AND labels in ("ui")) ORDER BY updated DESC'
 	);
 });
+
+test("doneOf: a view's JQL without its unresolved clause, narrowed to the done of 90 days; none for a view that keeps them", async () => {
+	const { doneOf } = await import('#lib/modules/views/model/views.model.ts');
+	const v = (jql: string) => doneOf({ id: 'p', name: 'P', jql })?.jql;
+	expect(v('project = "VN" AND resolution = Unresolved ORDER BY updated DESC')).toBe('(project = "VN") AND (statusCategory = Done AND updated >= -90d) ORDER BY updated DESC');
+	expect(v('resolution is EMPTY AND assignee = currentUser()')).toBe('(assignee = currentUser()) AND (statusCategory = Done AND updated >= -90d)');
+	expect(v('resolution = Unresolved ORDER BY created')).toBe('(statusCategory = Done AND updated >= -90d) ORDER BY created');
+	expect(v('project = VN ORDER BY updated DESC')).toBeUndefined();
+});

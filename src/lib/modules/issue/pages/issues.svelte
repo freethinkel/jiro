@@ -40,7 +40,7 @@
 	import type { Issue, Transition } from '#lib/shared/jira/api.ts';
 	import { flush, issues, look, moveTo, moveToGroup, notice as told, open, queue, seen, transition, undo, unread } from '#lib/modules/issue/model/index.ts';
 	import type { Column } from '#lib/modules/issue/model/index.ts';
-	import { boards, BUILTIN, chosenFacets, cut, extent, more, chosenPeople, choose, displays, listed, lists, matches, oldModes, projects, saveFilter, criteria, searched, searchFor, searchView, setDisplay, setFacets, shownProps, sync, syncing, viewFor, views, warm, withFilter, type Mode } from '#lib/modules/views/model/index.ts';
+	import { boards, BUILTIN, chosenFacets, cut, extent, more, chosenPeople, choose, displays, listed, lists, matches, oldModes, projects, saveFilter, criteria, searched, searchFor, searchView, setDisplay, setFacets, shownProps, doneOf, DONE_DAYS, sync, syncing, viewFor, views, warm, withFilter, type Mode } from '#lib/modules/views/model/index.ts';
 	import { error, me } from '#lib/modules/session/model/index.ts';
 	import { load, ready, signOut } from '#lib/modules/app/model/index.ts';
 	import type { Box } from '#lib/shared/helpers/ui.ts';
@@ -63,14 +63,26 @@
 	const filterCount = $derived(chosen.length + facets.length);
 
 	let query = $state('');
+	const passes = (i: Issue, q: string) =>
+		(!chosen.length || chosen.includes(i.assignee?.id ?? UNASSIGNED)) &&
+		matches(facets, i) &&
+		(!q || i.key.toLowerCase().includes(q) || i.summary.toLowerCase().includes(q) || i.assignee?.name.toLowerCase().includes(q));
 	const shown = $derived.by(() => {
 		const q = query.trim().toLowerCase();
-		return all.filter(
-			(i) =>
-				(!chosen.length || chosen.includes(i.assignee?.id ?? UNASSIGNED)) &&
-				matches(facets, i) &&
-				(!q || i.key.toLowerCase().includes(q) || i.summary.toLowerCase().includes(q) || i.assignee?.name.toLowerCase().includes(q))
-		);
+		return all.filter((i) => passes(i, q));
+	});
+
+	// Insights counts what a view of open issues leaves out too: its issues done in the last 90 days, synced while it shows
+	const done = $derived(doneOf(view));
+	$effect(() => void (mode === 'insights' && done && sync(done)));
+	// all its done ones of the same days, then: those the JQL keeps (Done without a resolution) too
+	const counted = $derived.by(() => {
+		if (mode !== 'insights' || !done) return shown;
+		const q = query.trim().toLowerCase();
+		const since = new Date(Date.now() - DONE_DAYS * 86_400_000).toISOString();
+		const open = shown.filter((i) => i.status.cat !== 'done' || i.updated >= since);
+		const has = new Set(open.map((i) => i.key));
+		return [...open, ...listed($issues, $lists, done.id).filter((i) => !has.has(i.key) && passes(i, q))];
 	});
 
 	// Display: list or board, grouping, order, what a row or card shows
@@ -531,7 +543,7 @@
 							{:else if !query && !all.length && view.id !== 'search'}<button class="h-control rounded-md border px-2 text-text-muted hover:bg-hover hover:text-text" onclick={() => (creating = true)}>New issue</button>{/if}
 						</div>
 					{:else if mode === 'insights'}
-						<IssueInsights issues={shown} {show} {capped} onopen={openIssue} onfilter={(by, id) => (by === 'assignee' ? choose(view.id, [id]) : setFacets(view.id, [...facets.filter((f) => !f.startsWith('t:')), `t:${id}`]), setMode('list'))} />
+						<IssueInsights issues={counted} {show} {capped} days={done ? DONE_DAYS : 0} onopen={openIssue} onfilter={(by, id) => (by === 'assignee' ? choose(view.id, [id]) : setFacets(view.id, [...facets.filter((f) => !f.startsWith('t:')), `t:${id}`]), setMode('list'))} />
 					{:else if mode === 'board'}
 						<IssueBoard issues={shown} {show} unread={(i) => unread($seen, i)} config={view.board?.columns} selected={peek ?? cursor} onselect={openIssue} oncreate={(c) => (creating = c)} onerror={report} {marked} onmark={mark} />
 					{:else}

@@ -14,6 +14,7 @@
 		issues,
 		show,
 		capped = false,
+		days = 0,
 		onopen,
 		onfilter
 	}: {
@@ -22,6 +23,8 @@
 		show: string[];
 		/** The view was cut at the sync's limit: the numbers are of its first issues only. */
 		capped?: boolean;
+		/** The view keeps to open issues: its done ones are those of the last `days` days, fetched apart. 0: the view's own. */
+		days?: number;
 		onopen: (key: string) => void;
 		/** Show the list of one assignee's (account id, or '-' for no one) or one type's issues. */
 		onfilter: (by: 'assignee' | 'type', id: string) => void;
@@ -136,14 +139,15 @@
 <div class="flex-1 overflow-y-auto">
 	<div class="mx-auto flex max-w-[60rem] flex-col gap-4 p-4 pb-[calc(1rem+var(--page-bottom)+var(--tab-bar))] md:p-6">
 		<p class="text-small text-text-faint">
-			The {issues.length} issues of this view, as filtered, counted from the cache.
+			{#if days}This view's {cats.new + cats.indeterminate} open issues and {cats.done + cats.dropped} done in the last {days} days (its JQL keeps to open ones), as filtered, counted from the cache.
+			{:else}The {issues.length} issues of this view, as filtered, counted from the cache.{/if}
 			{#if capped}<span class="text-warning">Jiro syncs a view's first {issues.length} only: the numbers leave out the rest. Narrow its JQL to see all.</span>{/if}
 		</p>
 
 		<div class="grid grid-cols-6 gap-2 max-lg:grid-cols-3 max-md:grid-cols-2">
 			{@render tile(CAT_LABEL.new, cats.new, 'new')}
 			{@render tile(CAT_LABEL.indeterminate, cats.indeterminate, 'indeterminate')}
-			{@render tile(CAT_LABEL.done, cats.done, 'done', cats.dropped ? `+${cats.dropped} dropped` : undefined)}
+			{@render tile(days ? `Done · ${days} days` : CAT_LABEL.done, cats.done, 'done', cats.dropped ? `+${cats.dropped} dropped` : undefined)}
 			{@render tile('Unassigned', nobody.length, undefined, 'open, no one on it', nobody.length ? () => onfilter('assignee', '-') : undefined)}
 			{@render tile('Due or overdue', late.length, undefined, dueToday ? `${dueToday} due today` : undefined)}
 			{@render tile(`Untouched ${STALE}+ days`, idle.length)}
@@ -279,7 +283,7 @@
 					<div class="flex max-h-[calc(8*var(--h-row))] flex-col overflow-x-hidden overflow-y-auto">
 						{#each s.rows as r (r.id)}
 							{@const label = s.by === 'assignee' || s.by === 'type' ? s.by : undefined}
-							<button class="flex h-row w-full min-w-0 shrink-0 items-center gap-2 rounded-md px-1 text-left enabled:hover:bg-hover" disabled={!label} title={label ? `Show ${r.label}'s issues` : undefined} onclick={() => label && onfilter(label, r.id)}>
+							<button class="flex h-row w-full min-w-0 shrink-0 items-center gap-2 rounded-md px-1 text-left enabled:hover:bg-hover" disabled={!label} title={label ? `Show ${r.label}'s ${days ? 'open ' : ''}issues as a list` : undefined} onclick={() => label && onfilter(label, r.id)}>
 								{#if s.by === 'assignee'}<Avatar user={r.user ?? null} />{/if}
 								<span class="w-24 shrink-0 truncate">{r.label}</span>
 								{@render bar(r.counts, max, tip(r))}
