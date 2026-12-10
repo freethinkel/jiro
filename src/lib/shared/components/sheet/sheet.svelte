@@ -9,12 +9,14 @@
 	interface Props {
 		open?: boolean;
 		onclose?: () => void;
+		/** Its name for a screen reader. */
+		label?: string;
 		/** what stays put over the body: a title and the like. It sits outside the body's scroller, so a long list
 		 *  scrolls under it instead of taking it along */
 		header?: Snippet;
 		children?: Snippet;
 	}
-	const { open = false, onclose, header, children }: Props = $props();
+	const { open = false, onclose, label, header, children }: Props = $props();
 
 	let el = $state<HTMLDialogElement>();
 	let scroller = $state<HTMLDivElement>();
@@ -137,9 +139,12 @@
 
 <!-- autofocus on the dialog itself: otherwise showModal() focuses the first button inside, and the browser then nudges
      the scroller to keep it in view, fighting the snap scroll -->
-<!-- svelte-ignore a11y_autofocus -->
+<!-- the role spelled out: what looks for an open dialog (the page's keys, the tests) asks for [role=dialog] -->
+<!-- svelte-ignore a11y_autofocus, a11y_no_redundant_roles -->
 <dialog
 	bind:this={el}
+	role="dialog"
+	aria-label={label}
 	autofocus
 	style:--travel={travel}
 	style:--kb="{kb}px"
@@ -274,6 +279,11 @@
 			translate: 0 100%;
 		}
 	}
+	@media (prefers-reduced-motion: reduce) {
+		.sheet {
+			transition: none;
+		}
+	}
 	.bleed {
 		position: absolute;
 		inset: 0 0 -50svh;
@@ -298,6 +308,10 @@
 	.body {
 		flex: 1;
 		min-height: 0;
+		/* a column: content with a scroller of its own (a title over a `flex-1 overflow-y-auto` list) keeps the title
+		   put and scrolls the list; any other content scrolls here */
+		display: flex;
+		flex-direction: column;
 		overflow-y: auto;
 		/* the sheet pads its bottom past the home indicator already */
 		padding: 0.5rem 0.5rem 1rem;

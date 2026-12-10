@@ -104,33 +104,32 @@
 	}
 </script>
 
-<!-- a new picker per level: its query, highlight and place start over -->
-{#key open}
-	<Picker
-		{anchor}
-		{owner}
-		multi
-		{options}
-		current={[...chosen.map((id) => `p:${id}`), ...facets]}
-		placeholder={open ? `${KINDS.find(([k]) => k === open)![1]}…` : 'Filter…'}
-		onquery={(q) => (query = q)}
-		onpick={pick}
-		onback={open ? () => go(null) : undefined}
-		{onclose}
-	>
-		{#snippet icon(f: F)}
-			{#if f.kind === 'clear'}<X class="size-4 text-text-muted" />
-			{:else if f.kind === 'open'}
-				{@const Icon = { person: UserIcon, s: CircleDashed, t: Shapes, l: Tag, m: Users }[f.to]}
-				<Icon class="size-icon text-text-muted" />
-			{:else if f.kind === 'person'}<Avatar user={f.user} />
-			{:else if f.cat}<StatusIcon cat={f.cat} />
-			{:else if f.id.startsWith('t:')}<span class="grid size-4 place-items-center"><JiraIcon url={f.icon} title="" /></span>
-			{:else if f.id.startsWith('m:')}<span class="grid size-4 place-items-center">{#if f.icon}<JiraIcon url={f.icon} title="" />{:else}<Users class="size-icon-sm text-text-muted" />{/if}</span>
-			{:else}<span class="grid size-4 place-items-center"><span class="size-2 rounded-full" style:background={color(f.id.slice(2))}></span></span>{/if}
-		{/snippet}
-		{#snippet trail(f: F)}
-			{#if f.kind === 'open'}<ChevronRight class="size-icon-sm text-text-faint" />{/if}
-		{/snippet}
-	</Picker>
-{/key}
+<!-- one picker for every level: a phone's sheet stays up from one to the next -->
+<Picker
+	{anchor}
+	{owner}
+	multi
+	level={open}
+	{options}
+	current={[...chosen.map((id) => `p:${id}`), ...facets]}
+	placeholder={open ? `${KINDS.find(([k]) => k === open)![1]}…` : 'Filter…'}
+	onquery={(q) => (query = q)}
+	onpick={pick}
+	onback={open ? () => go(null) : undefined}
+	{onclose}
+>
+	{#snippet icon(f: F)}
+		{#if f.kind === 'clear'}<X class="size-4 text-text-muted" />
+		{:else if f.kind === 'open'}
+			{@const Icon = { person: UserIcon, s: CircleDashed, t: Shapes, l: Tag, m: Users }[f.to]}
+			<Icon class="size-icon text-text-muted" />
+		{:else if f.kind === 'person'}<Avatar user={f.user} />
+		{:else if f.cat}<StatusIcon cat={f.cat} />
+		{:else if f.id.startsWith('t:')}<span class="grid size-4 place-items-center"><JiraIcon url={f.icon} title="" /></span>
+		{:else if f.id.startsWith('m:')}<span class="grid size-4 place-items-center">{#if f.icon}<JiraIcon url={f.icon} title="" />{:else}<Users class="size-icon-sm text-text-muted" />{/if}</span>
+		{:else}<span class="grid size-4 place-items-center"><span class="size-2 rounded-full" style:background={color(f.id.slice(2))}></span></span>{/if}
+	{/snippet}
+	{#snippet trail(f: F)}
+		{#if f.kind === 'open'}<ChevronRight class="size-icon-sm text-text-faint" />{/if}
+	{/snippet}
+</Picker>

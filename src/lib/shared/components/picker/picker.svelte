@@ -2,8 +2,8 @@
 	import Check from '@lucide/svelte/icons/check';
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import type { Snippet } from 'svelte';
-	import { dismissOn, type Box } from '#lib/shared/helpers/ui.ts';
-	import { Popup } from '#lib/shared/components/popup/index.ts';
+	import type { Box } from '#lib/shared/helpers/ui.ts';
+	import { Popover } from '#lib/shared/components/popover/index.ts';
 
 	let {
 		anchor,
@@ -12,6 +12,7 @@
 		current,
 		multi = false,
 		placeholder,
+		level,
 		icon,
 		trail,
 		create,
@@ -29,6 +30,8 @@
 		/** Picking toggles and keeps it open. */
 		multi?: boolean;
 		placeholder: string;
+		/** A menu's level, where one picker walks several: a new one starts the query and the highlight over. */
+		level?: unknown;
 		icon?: Snippet<[T]>;
 		/** Shown at an option's end, before its number: a submenu's arrow. */
 		trail?: Snippet<[T]>;
@@ -42,28 +45,36 @@
 		onclose: () => void;
 	} = $props();
 
-	let el = $state<HTMLElement>();
+	let field = $state<HTMLInputElement>();
+	let popover = $state<{ close: () => void }>();
 	let query = $state('');
 	let active = $state(0);
+	$effect(() => {
+		void level;
+		query = '';
+		active = 0;
+	});
+	// a touch screen picks with a tap: no highlight following the finger, no digits to press, and a field to type in
+	// only where there is something to look for (many options, a search of Jira's, a new label)
+	const touch = matchMedia('(pointer: coarse)').matches;
+	const typed = $derived(!touch || options.length > 8 || !!create || !!onquery || !!query);
 	const shown = $derived.by(() => {
 		const q = query.trim().toLowerCase();
 		const found = options.filter((o) => o.label.toLowerCase().includes(q));
 		return q && create && !options.some((o) => o.label.toLowerCase() === q) ? [...found, create(query.trim())] : found;
 	});
 
-	// typing at once with a keyboard; a touch screen picks with a tap, and its keyboard would cover the options
+	// typing at once with a keyboard; a touch screen's keyboard would cover the options
 	$effect(() => {
-		if (!matchMedia('(pointer: coarse)').matches) el?.querySelector('input')!.focus();
+		if (!touch) field?.focus();
 	});
-
-	$effect(() => dismissOn(() => [el, owner], onclose));
 
 	const checked = (id: string) => (Array.isArray(current) ? current.includes(id) : current === id);
 
 	function pick(o: { value: T } | undefined) {
 		if (!o) return;
 		onpick(o.value);
-		if (!multi) onclose();
+		if (!multi) popover?.close();
 	}
 
 	// Linear's property picker: ↑/↓/Enter, a number picks directly
@@ -72,7 +83,7 @@
 		if (/^[1-9]$/.test(e.key) && shown[Number(e.key) - 1]) pick(shown[Number(e.key) - 1]);
 		else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') active = (active + (e.key === 'ArrowDown' ? 1 : -1) + shown.length) % Math.max(1, shown.length);
 		else if (e.key === 'Enter') pick(shown[active]);
-		else if (e.key === 'Escape') onclose();
+		else if (e.key === 'Escape') popover?.close();
 		else if (e.key === 'Backspace' && !query && onback) onback();
 		else return;
 		e.preventDefault();
@@ -80,16 +91,12 @@
 	}
 </script>
 
-<Popup {anchor} bind:el class="z-40 flex w-60 flex-col max-md:w-72 rounded-lg border bg-card text-text shadow-xl" role="dialog">
-	<div class="flex items-center border-b">
-		{#if onback}<button class="ml-1.5 grid size-6 shrink-0 place-items-center rounded text-text-faint hover:bg-hover hover:text-text" aria-label="Back" title="Back (⌫)" onclick={onback}><ChevronLeft class="size-icon" /></button>{/if}
-		<input class="h-9 min-w-0 flex-1 bg-transparent outline-none placeholder:text-text-faint max-md:h-11 {onback ? 'px-1.5' : 'px-3'}" {placeholder} bind:value={query} oninput={() => ((active = 0), onquery?.(query))} onkeydown={keydown} aria-label={placeholder} />
-	</div>
-	<div class="flex max-h-72 flex-col overflow-y-auto p-1" role="listbox">
+<Popover bind:this={popover} {anchor} {owner} label={placeholder} class="w-60" {head} {onclose}>
+	<div class="flex max-h-72 flex-col overflow-y-auto p-1 max-md:max-h-none max-md:overflow-visible max-md:p-0" role="listbox">
 		<!-- a click keeps the focus in the field: typing and Esc go on working after a pick -->
 		{#each shown as o, i (o.id)}
 			<button
-				class="flex h-row shrink-0 items-center gap-2.5 rounded-inner px-2 text-left {i === active ? 'bg-hover' : ''}"
+				class="flex h-row shrink-0 items-center gap-2.5 rounded-inner px-2 text-left max-md:px-3 {i === active && !touch ? 'bg-hover' : ''}"
 				role="option"
 				aria-selected={checked(o.id)}
 				tabindex="-1"
@@ -101,10 +108,22 @@
 				<span class="flex-1 truncate">{o.label}</span>
 				{#if checked(o.id)}<Check class="size-icon-sm text-text-muted" />{/if}
 				{@render trail?.(o.value)}
-				{#if i < 9}<span class="w-3 text-right text-small text-text-faint tabular-nums">{i + 1}</span>{/if}
+				{#if i < 9 && !touch}<span class="w-3 text-right text-small text-text-faint tabular-nums">{i + 1}</span>{/if}
 			</button>
 		{:else}
-			<p class="px-2 py-1.5 text-text-faint">No results</p>
+			<p class="px-2 py-1.5 text-text-faint max-md:px-3">No results</p>
 		{/each}
 	</div>
-</Popup>
+</Popover>
+
+{#snippet head()}
+	<div class="flex items-center border-b max-md:-mx-2 max-md:border-0">
+		{#if onback}<button class="ml-1.5 grid size-6 shrink-0 place-items-center rounded text-text-faint hover:bg-hover hover:text-text max-md:ml-0 max-md:size-control" aria-label="Back" title="Back (⌫)" onclick={onback}><ChevronLeft class="size-icon" /></button>{/if}
+		{#if typed}
+			<input bind:this={field} class="h-9 min-w-0 flex-1 bg-transparent outline-none placeholder:text-text-faint max-md:h-control max-md:rounded-md max-md:bg-hover {onback ? 'px-1.5' : 'px-3'} max-md:px-3" {placeholder} bind:value={query} oninput={() => ((active = 0), onquery?.(query))} onkeydown={keydown} aria-label={placeholder} />
+		{:else}
+			<!-- nothing to type: the placeholder is the sheet's title -->
+			<h2 class="flex h-control min-w-0 flex-1 items-center truncate px-3 font-semibold text-text {onback ? 'pl-0' : ''}">{placeholder.replace(/…$/, '')}</h2>
+		{/if}
+	</div>
+{/snippet}

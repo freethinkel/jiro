@@ -729,19 +729,70 @@ test('a phone’s sidebar on a short screen scrolls instead of squeezing its row
 });
 
 test.describe('a touch screen', () => {
-	test.use({ viewport: { width: 393, height: 852 }, isMobile: true, hasTouch: true });
+	// no motion: a sheet still sliding in is no target for a tap (Playwright scrolls to one that moves, which swipes the sheet shut)
+	test.use({ viewport: { width: 393, height: 852 }, isMobile: true, hasTouch: true, contextOptions: { reducedMotion: 'reduce' } });
 
 	test('the status picker opens with no keyboard, and a keyboard showing (a shorter window, the document nudged) keeps it', async ({ page }) => {
 		const jira = await fakeJira(page);
 		await signIn(page);
 		await row(page, 'DEMO-1').tap();
 		await detail(page).locator('[data-status-button]').tap();
-		await expect(picker(page)).toBeVisible();
-		await expect(picker(page).getByRole('textbox')).not.toBeFocused();
+		// a bottom sheet on a phone, with a title: three statuses need no field to type in
+		await expect(picker(page).getByRole('heading', { name: 'Move to' })).toBeVisible();
+		await expect(picker(page).getByRole('textbox')).toHaveCount(0);
 		await page.setViewportSize({ width: 393, height: 500 });
 		await page.evaluate(() => document.dispatchEvent(new Event('scroll')));
 		await picker(page).getByRole('option', { name: /In Development/ }).tap();
 		await expect.poll(() => jira.writes.map((w) => `${w.method} ${w.path}`)).toEqual(['POST api/2/issue/DEMO-1/transitions']);
+		// picked: the sheet slides out
+		await expect(picker(page)).toHaveCount(0);
+	});
+
+	test('a finger held on a row opens its menu; Mark, then a tap marks another, and the bar changes both', async ({ page }) => {
+		const jira = await fakeJira(page);
+		await signIn(page);
+		const box = (await row(page, 'DEMO-2').boundingBox())!;
+		const touch = await page.context().newCDPSession(page);
+		await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + 150, y: box.y + box.height / 2 }] });
+		await expect(picker(page).getByRole('heading', { name: 'DEMO-2' })).toBeVisible();
+		await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+		// the finger lifting is no tap: the list is still there, the issue not opened
+		await expect(detail(page)).toHaveCount(0);
+		// a look beside the list is a wide screen's
+		await expect(picker(page).getByRole('option', { name: 'Quick look' })).toHaveCount(0);
+		await picker(page).getByRole('option', { name: 'Mark for a bulk change' }).tap();
+		await expect(picker(page)).toHaveCount(0);
+
+		// some marked: a tap marks, it doesn't open
+		await row(page, 'DEMO-4').tap({ position: { x: 150, y: 10 } });
+		const bar = page.getByRole('toolbar', { name: 'Marked issues' });
+		await expect(bar).toContainText('2 marked');
+		await bar.getByRole('button', { name: 'Assign to me' }).tap();
+		await expect.poll(() => jira.writes.map((w) => `${w.method} ${w.path}`).sort()).toEqual(['PUT api/2/issue/DEMO-2', 'PUT api/2/issue/DEMO-4']);
+		await bar.getByRole('button', { name: 'Unmark all' }).tap();
+		await row(page, 'DEMO-4').tap({ position: { x: 150, y: 10 } });
+		await expect(detail(page)).toContainText('Upgrade the build');
+	});
+
+	test('Filter and Display are sheets too: Filter walks its levels in one, Display switches to the board', async ({ page }) => {
+		await fakeJira(page);
+		await signIn(page);
+		await row(page, 'DEMO-1').waitFor();
+		await page.getByRole('button', { name: 'Filter', exact: true }).tap();
+		await picker(page).getByRole('option', { name: 'Status' }).tap();
+		await picker(page).getByRole('option', { name: /In Development/ }).tap();
+		await expect(page.locator('main [data-key]')).toHaveCount(2);
+		await picker(page).getByRole('button', { name: 'Back' }).tap();
+		await expect(picker(page).getByRole('option', { name: 'Status · 1 selected' })).toBeVisible();
+		await page.keyboard.press('Escape');
+		await expect(picker(page)).toHaveCount(0);
+
+		await page.getByRole('button', { name: 'Display' }).tap();
+		const display = page.getByRole('dialog', { name: 'Display' });
+		await display.getByRole('button', { name: 'Board' }).tap();
+		await expect(page.locator('section[aria-label="In Development"] [data-key]')).toHaveCount(2);
+		await page.keyboard.press('Escape');
+		await expect(display).toHaveCount(0);
 	});
 });
 

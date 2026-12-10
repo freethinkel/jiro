@@ -4,8 +4,8 @@
 	import List from '@lucide/svelte/icons/list';
 	import { GROUP, type Grouping, type Ordering } from '#lib/modules/issue/model/grouping.ts';
 	import { displays, PROPS, setDisplay, shownProps, type Mode } from '#lib/modules/views/model/display.model.ts';
-	import { dismissOn, type Box } from '#lib/shared/helpers/ui.ts';
-	import { Popup } from '#lib/shared/components/popup/index.ts';
+	import type { Box } from '#lib/shared/helpers/ui.ts';
+	import { Popover } from '#lib/shared/components/popover/index.ts';
 
 	// Display: list or board, grouping, ordering, the properties a row shows; and saving the view as it is now
 	let {
@@ -21,12 +21,11 @@
 	const show = $derived(shownProps(display));
 	const seg = 'flex h-control flex-1 items-center justify-center gap-1.5 rounded-md text-control';
 	let name = $state('');
-
-	let el = $state<HTMLElement>();
-	$effect(() => dismissOn(() => [el, owner], onclose));
 </script>
 
-<Popup {anchor} bind:el class="z-40 flex w-72 flex-col gap-3 rounded-lg border bg-card p-3 text-text shadow-xl" role="dialog" aria-label="Display">
+<Popover {anchor} {owner} label="Display" class="w-72 gap-3 p-3" {onclose}>
+<!-- display: contents in the popup, whose box lays the parts out; a column of its own in the sheet -->
+<div class="contents max-md:flex max-md:flex-col max-md:gap-4 max-md:px-2">
 	<div class="flex gap-1 rounded-lg border p-0.5">
 		{#each [{ m: 'list', label: 'List', Icon: List }, { m: 'board', label: 'Board', Icon: Columns3 }, { m: 'insights', label: 'Insights', Icon: ChartColumn }] as const as { m, label, Icon } (m)}
 			<button class="{seg} {mode === m ? 'bg-selected text-text' : 'text-text-muted hover:text-text'}" aria-pressed={mode === m} title="{label} (G {m[0].toUpperCase()})" onclick={() => setDisplay(view, { mode: m })}><Icon class="size-icon-sm" />{label}</button>
@@ -77,4 +76,5 @@
 		<input class="h-control min-w-0 flex-1 rounded-md border bg-card px-2 placeholder:text-text-faint" placeholder="Save as filter…" bind:value={name} />
 		<button class="h-control rounded-md border px-2 text-control text-text-muted hover:bg-hover hover:text-text disabled:opacity-50" disabled={!name.trim()}>Save</button>
 	</form>
-</Popup>
+</div>
+</Popover>

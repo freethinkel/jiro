@@ -417,7 +417,7 @@
 			<span class="min-w-0 flex-1 truncate text-text">{r.summary}</span>
 		</button>
 		{#if remove}
-			<button class="mr-1 grid size-6 shrink-0 place-items-center rounded-md text-text-faint opacity-0 group-hover/ref:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 hover:bg-selected hover:text-danger" aria-label="Remove link to {r.key}" title="Remove link" onclick={remove}><X class="size-icon-sm" /></button>
+			<button class="mr-1 grid size-6 shrink-0 place-items-center rounded-md text-text-faint opacity-0 max-md:size-9 group-hover/ref:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 hover:bg-selected hover:text-danger" aria-label="Remove link to {r.key}" title="Remove link" onclick={remove}><X class="size-icon-sm" /></button>
 		{/if}
 	</div>
 {/snippet}
@@ -447,7 +447,7 @@
 		<span class="group/key flex shrink-0 items-center gap-0.5">
 			<span class="text-text tabular-nums">{issue.key}</span>
 			<button
-				class="grid size-6 place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text focus-visible:opacity-100 {copied ? '' : 'opacity-0 group-hover/key:opacity-100 pointer-coarse:opacity-100'}"
+				class="grid size-6 place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text max-md:size-9 focus-visible:opacity-100 {copied ? '' : 'opacity-0 group-hover/key:opacity-100 pointer-coarse:opacity-100'}"
 				aria-label="Copy link to {issue.key}"
 				title="Copy link to Jira (⌘.)"
 				onclick={copyLink}>{#if copied}<Check class="size-icon-sm text-success" />{:else}<Copy class="size-icon-sm" />{/if}</button
@@ -674,8 +674,8 @@
 								<span class="text-small text-text-faint" title={new Date(c.created).toLocaleString()}>{c.pending ? 'sending…' : ago(c.created)}</span>
 								{#if mine(c) && editing?.id !== c.id}
 									<span class="ml-auto flex gap-0.5 opacity-0 group-hover/comment:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
-										<button class="grid size-6 place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text" aria-label="Edit comment" title="Edit" onclick={() => (editing = { id: c.id, draft: text(c.body) })}><PenLine class="size-icon-sm" /></button>
-										<button class="grid size-6 place-items-center rounded-md text-text-faint hover:bg-hover hover:text-danger" aria-label="Delete comment" title="Delete" onclick={() => remove(c)}><Trash2 class="size-3.5" /></button>
+										<button class="grid size-6 place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text max-md:size-9" aria-label="Edit comment" title="Edit" onclick={() => (editing = { id: c.id, draft: text(c.body) })}><PenLine class="size-icon-sm" /></button>
+										<button class="grid size-6 place-items-center rounded-md text-text-faint hover:bg-hover hover:text-danger max-md:size-9" aria-label="Delete comment" title="Delete" onclick={() => remove(c)}><Trash2 class="size-3.5" /></button>
 									</span>
 								{/if}
 							</div>

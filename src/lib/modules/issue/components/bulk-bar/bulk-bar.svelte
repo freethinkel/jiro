@@ -25,7 +25,8 @@
 	<button class={btn} onclick={(e) => show('priority', e)}>Priority</button>
 	<button class={btn} onclick={(e) => show('labels', e)}>Labels</button>
 	{#if $me}<button class={btn} onclick={assignMe}>Assign to me</button>{/if}
-	<button class="grid size-control shrink-0 place-items-center rounded-inner text-text-faint hover:bg-hover hover:text-text" aria-label="Unmark all" title="Unmark all (Esc)" onclick={onclear}><X class="size-icon" /></button>
+	<!-- first on a phone: the bar scrolls sideways there, and its way out must not be off screen -->
+	<button class="grid size-control shrink-0 place-items-center rounded-inner text-text-faint hover:bg-hover hover:text-text max-md:order-first" aria-label="Unmark all" title="Unmark all (Esc)" onclick={onclear}><X class="size-icon" /></button>
 </div>
 
 {#if open}

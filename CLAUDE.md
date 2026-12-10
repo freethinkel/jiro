@@ -69,6 +69,14 @@ tests/e2e/        # Playwright against the fake Jira in tests/e2e/jira.ts
   Stay in `px`: hairline borders and outlines (`1px`, `2px`), breakpoints, what measures the screen or a device
   (safe areas, Safari's toolbar, the 16px under which iOS zooms into a field) and coordinates from the DOM.
 
+## Phone
+
+- Under 768px the app is a phone's: the floating tab bar, the sidebar as a drawer, an issue over the list.
+- What a button opens (a picker, a menu) goes through `Popover` (`shared/components/popover`): a popup at the button on
+  a wide screen, a bottom sheet (`Sheet`) on a phone. `Picker` is built on it; don't place a `Popup` by hand for a menu.
+- No hover and no right click there: what a hover reveals also shows under `pointer-coarse:`, and a finger held on a
+  row or card opens its menu (`menuAt` in `issues.svelte`), which is also how rows get marked.
+
 ## Checks
 
 - `bun run check` (types), `bun test` (unit), `bun run test:e2e` (Playwright).

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import CircleCheck from '@lucide/svelte/icons/circle-check';
 	import CircleDashed from '@lucide/svelte/icons/circle-dashed';
 	import Copy from '@lucide/svelte/icons/copy';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
@@ -20,6 +21,8 @@
 		issue,
 		onopen,
 		onlook,
+		onmark,
+		marked = false,
 		onstatus,
 		oncopy,
 		onerror,
@@ -29,7 +32,11 @@
 		owner: Element;
 		issue: Issue;
 		onopen: (key: string) => void;
-		onlook: (key: string) => void;
+		/** None on a phone, where a look is the issue opened. */
+		onlook?: (key: string) => void;
+		/** Marks the row for a change to several, or unmarks it: a touch screen's ⌘-click. */
+		onmark?: (key: string) => void;
+		marked?: boolean;
 		/** The status picker, where this menu was. */
 		onstatus: () => void;
 		/** Copies the text and says so. */
@@ -43,7 +50,8 @@
 	const mine = $derived(!!$me && issue.assignee?.id === $me.user.id);
 	const items = $derived<Item[]>([
 		{ label: 'Open', Icon: SquareArrowOutUpRight, run: () => onopen(issue.key) },
-		{ label: 'Quick look', Icon: Eye, run: () => onlook(issue.key) },
+		...(onlook ? [{ label: 'Quick look', Icon: Eye, run: () => onlook(issue.key) }] : []),
+		...(onmark ? [{ label: marked ? 'Unmark' : 'Mark for a bulk change', Icon: CircleCheck, run: () => onmark(issue.key) }] : []),
 		{ label: 'Change status…', Icon: CircleDashed, run: onstatus },
 		{ label: mine ? 'Unassign' : 'Assign to me', Icon: mine ? UserMinus : UserPlus, run: () => assign(issue.key, mine ? null : $me!.user).catch(onerror) },
 		{ label: 'Copy link', Icon: Link, run: () => oncopy(link) },
@@ -53,5 +61,5 @@
 </script>
 
 <Picker {anchor} {owner} options={items.map((a) => ({ id: a.label, label: a.label, value: a }))} placeholder="{issue.key}…" onpick={(a: Item) => a.run()} {onclose}>
-	{#snippet icon(a: Item)}<a.Icon class="size-3.5 text-text-muted" />{/snippet}
+	{#snippet icon(a: Item)}<a.Icon class="size-icon-sm text-text-muted" />{/snippet}
 </Picker>

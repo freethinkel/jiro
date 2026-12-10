@@ -87,7 +87,7 @@
 <!-- a modal <dialog>: Esc and the page's own keys stay out while it is open -->
 <dialog
 	bind:this={dialog}
-	class="m-auto mt-[12vh] max-h-[min(32rem,76vh)] w-160 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-xl border bg-card p-0 open:flex text-text shadow-2xl backdrop:bg-black/30"
+	class="m-auto mt-[12vh] max-h-[min(32rem,76vh)] max-md:mt-[calc(var(--safe-area-top)+0.5rem)] max-md:max-h-[45vh] w-160 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-xl border bg-card p-0 open:flex text-text shadow-2xl backdrop:bg-black/30"
 	onclose={onclose}
 	onclick={(e) => e.target === dialog && dialog?.close()}
 >
@@ -116,7 +116,7 @@
 					<JiraIcon url={e.issue.typeIcon} title={e.issue.type} />
 				{/if}
 				<span class="min-w-0 flex-1 truncate">{e.label}</span>
-				{#if e.hint}<kbd class="rounded border px-1.5 font-sans text-tiny text-text-faint">{e.hint}</kbd>{/if}
+				{#if e.hint}<kbd class="rounded border px-1.5 font-sans text-tiny text-text-faint pointer-coarse:hidden">{e.hint}</kbd>{/if}
 			</button>
 		{:else}
 			<p class="px-2 py-3 text-text-faint">{query.trim().length >= 2 && remote.q !== query.trim() ? 'Searching Jira…' : 'No results'}</p>

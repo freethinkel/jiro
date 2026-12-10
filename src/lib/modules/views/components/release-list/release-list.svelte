@@ -41,7 +41,7 @@
 			<span class="w-12 shrink-0 text-right text-small text-text-faint tabular-nums" aria-label="{done} of {all.length} done">{done}/{all.length}</span>
 		{/if}
 		<!-- red once its day has passed -->
-		<span class="w-32 shrink-0 text-right text-small tabular-nums max-sm:w-24 {overdue(v) ? 'text-danger' : 'text-text-faint'}">{dates(v)}</span>
+		<span class="w-32 shrink-0 text-right text-small whitespace-nowrap tabular-nums max-sm:w-auto {overdue(v) ? 'text-danger' : 'text-text-faint'}">{dates(v)}</span>
 	</button>
 {/snippet}
 

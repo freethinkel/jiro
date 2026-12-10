@@ -189,9 +189,10 @@
 				<FieldForm bind:this={others} fields={required} prefix="new" class="mt-2 border-t pt-3" />
 			{/if}
 		</div>
-		<div class="flex shrink-0 items-center gap-3 border-t px-4 py-2.5">
+		<!-- a phone has them on top, as iOS's sheets do: at the bottom its keyboard covers them -->
+		<div class="flex shrink-0 items-center gap-3 border-t px-4 py-2.5 max-md:order-first max-md:border-t-0 max-md:border-b max-md:py-1.5">
 			{#if error}<p class="min-w-0 flex-1 text-small break-words text-danger" role="alert">{error}</p>{:else}<span class="flex-1"></span>{/if}
-			<button type="button" class="h-control rounded-md border px-3 hover:bg-hover" onclick={() => dialog?.close()}>Cancel</button>
+			<button type="button" class="h-control rounded-md border px-3 hover:bg-hover max-md:order-first max-md:-ml-3 max-md:border-0 max-md:text-text-muted" onclick={() => dialog?.close()}>Cancel</button>
 			<button class="h-control rounded-md bg-accent px-3 text-on-accent hover:opacity-90 disabled:opacity-50" disabled={busy || !summary.trim() || !type} title="⌘↩">{busy ? 'Creating…' : 'Create issue'}</button>
 		</div>
 	</form>

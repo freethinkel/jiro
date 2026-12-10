@@ -125,6 +125,8 @@
 	let narrow = $state(media.matches);
 	media.addEventListener('change', (e) => (narrow = e.matches));
 	let drawer = $state(false);
+	/** Where a touch on the open sidebar began. */
+	let swipe: Touch | null = null;
 	// the phone's sidebar on a spring: 0 shut, 1 open, a touch past 1 as it lands. It stays in the page while it slides shut
 	const slid = new Spring(0, { stiffness: 0.12, damping: 0.6 });
 	$effect(() => void slid.set(drawer ? 1 : 0, { instant: matchMedia('(prefers-reduced-motion: reduce)').matches }));
@@ -203,15 +205,40 @@
 		const keys = marked.includes(issue.key) ? marked : [issue.key];
 		rowProp = { what, keys, anchor: el.getBoundingClientRect(), owner: el };
 	}
-	function contextmenu(e: MouseEvent) {
-		const el = (e.target as Element).closest<HTMLElement>('[data-key]');
+	/** The menu of the row or card at `target`, at a point; false where there is none. */
+	function menuAt(target: EventTarget | null, x: number, y: number) {
+		const el = (target as Element).closest<HTMLElement>('[data-key]');
 		const issue = el && $issues[el.dataset.key!];
-		if (!issue || e.shiftKey) return;
-		e.preventDefault();
+		if (!issue) return false;
 		picker = filterPicker = displayMenu = null;
 		cursor = issue.key;
-		menu = { anchor: { left: e.clientX, top: e.clientY, right: e.clientX, bottom: e.clientY }, owner: el, issue };
+		menu = { anchor: { left: x, top: y, right: x, bottom: y }, owner: el, issue };
+		return true;
 	}
+	function contextmenu(e: MouseEvent) {
+		if (!e.shiftKey && menuAt(e.target, e.clientX, e.clientY)) e.preventDefault();
+	}
+
+	// A touch screen's right click: a finger held still on a row or card (iOS sends no contextmenu for it). The menu
+	// marks rows too, and while some are marked a tap marks more instead of opening: there is no ⌘-click
+	const touch = matchMedia('(pointer: coarse)').matches;
+	let hold: { x: number; y: number; timer: ReturnType<typeof setTimeout>; done?: boolean } | null = null;
+	function touchstart(e: TouchEvent) {
+		clearTimeout(hold?.timer);
+		const { clientX: x, clientY: y, target } = e.touches[0];
+		hold = e.touches.length > 1 ? null : { x, y, timer: setTimeout(() => hold && (hold.done = menuAt(target, x, y)) && navigator.vibrate?.(10), 450) };
+	}
+	function touchmove(e: TouchEvent) {
+		// a scroll, not a hold
+		if (hold && !hold.done && Math.hypot(e.touches[0].clientX - hold.x, e.touches[0].clientY - hold.y) > 10) clearTimeout(hold.timer);
+	}
+	function touchend(e: TouchEvent) {
+		clearTimeout(hold?.timer);
+		// the finger lifting after the menu came up is not a tap on the row
+		if (hold?.done && e.cancelable) e.preventDefault();
+		hold = null;
+	}
+	const tap = (k: string) => (touch && marked.length ? mark(k) : openIssue(k));
 
 	let filterPicker = $state<{ anchor: Box; owner: Element } | null>(null);
 	let displayMenu = $state<{ anchor: Box; owner: Element } | null>(null);
@@ -428,9 +455,11 @@
 {#if $ready && $me}
 	<div class="flex h-full safe-top {narrow ? 'bg-surface' : 'bg-sidebar'}">
 		{#if !narrow || drawer || slid.current > 0.001}
-			<!-- narrow screens: the sidebar slides over the page; a strip of its colour to the left covers the overshoot -->
+			<!-- narrow screens: the sidebar slides over the page; a strip of its colour to the left covers the overshoot.
+			     A swipe to the left shuts it, as a tap beside it does -->
 			{#if narrow}<button class="absolute inset-0 z-20 w-full bg-black/40" style:opacity={Math.min(1, slid.current)} aria-label="Close menu" onclick={() => (drawer = false)}></button>{/if}
-			<div class="shrink-0 {narrow ? 'absolute inset-y-0 left-0 z-30 w-[min(18rem,85vw)] bg-sidebar shadow-[-3rem_0_0_var(--sidebar),0_1.5rem_3rem_-0.75rem_rgb(0_0_0/0.25)] safe-top' : 'relative'}" style:width={narrow ? undefined : `${$sideWidth}rem`} style:translate={narrow ? `${(slid.current - 1) * 100}% 0` : undefined}>
+			<!-- svelte-ignore a11y_no_static_element_interactions -->
+			<div class="shrink-0 {narrow ? 'absolute inset-y-0 left-0 z-30 w-[min(18rem,85vw)] bg-sidebar shadow-[-3rem_0_0_var(--sidebar),0_1.5rem_3rem_-0.75rem_rgb(0_0_0/0.25)] safe-top' : 'relative'}" style:width={narrow ? undefined : `${$sideWidth}rem`} style:translate={narrow ? `${(slid.current - 1) * 100}% 0` : undefined} ontouchstart={(e) => (swipe = e.touches[0])} ontouchend={(e) => narrow && swipe && swipe.clientX - e.changedTouches[0].clientX > 60 && Math.abs(swipe.clientY - e.changedTouches[0].clientY) < 40 && (drawer = false)}>
 				<Sidebar current={view.id} onpick={(id) => ((drawer = false), (peek = null), go(id, null))} onissue={(k) => ((drawer = false), openIssue(k))} onsearch={() => ((drawer = false), (palette = true))} onnew={() => ((drawer = false), (creating = true))} onsignout={signOut} />
 				{#if !narrow}<Resizer bind:width={$sideWidth} min={11.25} max={25} initial={SIDEBAR} edge="right" label="Resize sidebar" />{/if}
 			</div>
@@ -438,7 +467,7 @@
 
 		<!-- the page sits inset on the sidebar's background, as in Linear -->
 		<div class="flex min-w-0 flex-1 overflow-hidden bg-surface {narrow ? '' : 'my-2 mr-2 rounded-lg border'}">
-			<main class="flex min-w-0 flex-1 flex-col" oncontextmenu={contextmenu}>
+			<main class="flex min-w-0 flex-1 flex-col" oncontextmenu={contextmenu} ontouchstart={touchstart} ontouchmove={touchmove} ontouchend={touchend} ontouchcancel={touchend}>
 				{#if key}
 					<!-- an issue takes the whole panel -->
 					{#if current}
@@ -527,7 +556,7 @@
 						<!-- Search filters in Jira, with its fields below: no filtering of its own here -->
 						{#if view.id !== 'search'}
 						<!-- the search folds to an icon until it is used -->
-						<label class="group flex h-control w-7 shrink-0 max-md:min-w-control max-md:px-3 items-center gap-1.5 rounded-md px-2 text-text-faint transition-[width] focus-within:w-44 focus-within:border focus-within:bg-card ring-within has-[input:not(:placeholder-shown)]:w-44 has-[input:not(:placeholder-shown)]:border hover:bg-hover max-md:focus-within:w-36" title="Search (/)">
+						<label class="group flex h-control w-7 shrink-0 max-md:min-w-control max-md:px-3 items-center gap-1.5 rounded-md px-2 text-text-faint transition-[width] focus-within:w-44 focus-within:border focus-within:bg-card ring-within has-[input:not(:placeholder-shown)]:w-44 has-[input:not(:placeholder-shown)]:border hover:bg-hover max-md:focus-within:w-[min(14rem,calc(100vw-13rem))] max-md:has-[input:not(:placeholder-shown)]:w-[min(14rem,calc(100vw-13rem))]" title="Search (/)">
 							<Search class="size-icon-sm shrink-0" />
 							<input class="h-full w-0 min-w-0 flex-1 bg-transparent text-text outline-none placeholder:text-text-faint" type="search" placeholder="Filter key, title…" bind:value={query} />
 						</label>
@@ -568,9 +597,9 @@
 					{:else if mode === 'insights'}
 						<IssueInsights issues={counted} name={view.name} {show} {capped} onopen={openIssue} onsearch={searchInsight} />
 					{:else if mode === 'board'}
-						<IssueBoard issues={shown} {show} unread={(i) => unread($seen, i)} config={view.board?.columns} selected={peek ?? cursor} onselect={openIssue} oncreate={(c) => (creating = c)} onerror={report} {marked} onmark={mark} onprop={pickProp} />
+						<IssueBoard issues={shown} {show} unread={(i) => unread($seen, i)} config={view.board?.columns} selected={peek ?? cursor} onselect={tap} oncreate={(c) => (creating = c)} onerror={report} {marked} onmark={mark} onprop={pickProp} />
 					{:else}
-						<IssueList {groups} {show} unread={(i) => unread($seen, i)} selected={peek ?? cursor} onselect={openIssue} onstatus={pickStatus} onmove={display.group === 'none' ? undefined : (k, g) => moveToGroup(k, display.group ?? GROUP, g).catch(report)} {marked} onmark={mark} onprop={pickProp} more={capped} onend={() => more(view)} />
+						<IssueList {groups} {show} unread={(i) => unread($seen, i)} selected={peek ?? cursor} onselect={tap} onstatus={pickStatus} onmove={display.group === 'none' ? undefined : (k, g) => moveToGroup(k, display.group ?? GROUP, g).catch(report)} {marked} onmark={mark} onprop={pickProp} more={capped} onend={() => more(view)} />
 					{/if}
 				{/if}
 			</main>
@@ -615,7 +644,9 @@
 			owner={m.owner}
 			issue={m.issue}
 			onopen={openIssue}
-			onlook={(k) => (peek = k)}
+			onlook={narrow ? undefined : (k) => (peek = k)}
+			onmark={key ? undefined : mark}
+			marked={marked.includes(m.issue.key)}
 			onstatus={() => ((picker = { anchor: m.anchor, owner: m.owner, issue: m.issue }), m.issue.transitions || open(m.issue.key))}
 			oncopy={copy}
 			onerror={report}
@@ -660,7 +691,7 @@
 	{/if}
 
 	{#if notice}
-		<div class="fixed bottom-[calc(1rem+var(--safe-area-bottom))] left-[calc(1rem+var(--safe-area-left))] z-50 flex max-w-[min(28rem,calc(100vw-2rem))] items-start gap-2 rounded-lg border bg-card px-3 py-2 text-small shadow-xl" role={notice.ok ? 'status' : 'alert'}>
+		<div class="fixed bottom-[calc(1rem+var(--page-bottom)+var(--tab-bar))] left-[calc(1rem+var(--safe-area-left))] z-50 flex max-w-[min(28rem,calc(100vw-2rem))] items-start gap-2 rounded-lg border bg-card px-3 py-2 text-small shadow-xl" role={notice.ok ? 'status' : 'alert'}>
 			<span class="mt-1 size-1.5 shrink-0 rounded-full {notice.ok ? 'bg-success' : 'bg-danger'}"></span>
 			<span class="min-w-0 flex-1 break-words text-text select-text">{notice.text}</span>
 			<button class="grid size-5 place-items-center rounded text-text-faint hover:bg-hover hover:text-text" aria-label="Dismiss" onclick={() => (notice = null)}><X class="size-3.5" /></button>

@@ -30,6 +30,8 @@
 		if (show.includes('mrs')) for (const i of issues) for (const u of mrsOf(i, $linked)) loadMr(u, i.key);
 	});
 
+	// with a mouse only: a finger held on a card opens its menu, as in the list
+	const touch = matchMedia('(pointer: coarse)').matches;
 	// the card being dragged and the statuses its workflow lets it go to (they arrive with its transitions)
 	let drag = $state<{ key: string; targets: Status[] } | null>(null);
 	let over = $state<string | null>(null);
@@ -56,7 +58,7 @@
 <div class="flex min-h-0 flex-1 gap-4 overflow-x-auto px-3 pb-3 max-md:snap-x max-md:snap-mandatory max-md:scroll-px-3">
 	{#each cols as c (c.id)}
 		<section
-			class="flex w-80 shrink-0 snap-start flex-col rounded-xl transition-colors {over === c.id ? 'bg-accent-tint ring-1 ring-accent/40' : 'bg-column'} {drag && !can(c) && !c.issues.some((i) => i.key === drag?.key) ? 'opacity-50' : ''}"
+			class="flex w-80 max-w-[calc(100vw-3rem)] shrink-0 snap-start flex-col rounded-xl transition-colors {over === c.id ? 'bg-accent-tint ring-1 ring-accent/40' : 'bg-column'} {drag && !can(c) && !c.issues.some((i) => i.key === drag?.key) ? 'opacity-50' : ''}"
 			ondragover={(e) => can(c) && (e.preventDefault(), (over = c.id))}
 			ondragleave={(e) => !(e.currentTarget as Element).contains(e.relatedTarget as Node) && (over = null)}
 			ondrop={(e) => drop(e, c)}
@@ -70,12 +72,12 @@
 					<button class="-mr-1.5 ml-auto grid size-control place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text" aria-label="New issue in {c.name}" title="New issue in {c.name}" onclick={() => oncreate(c)}><Plus class="size-icon" /></button>
 				{/if}
 			</div>
-			<div class="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto px-2 pb-[calc(0.5rem+var(--page-bottom))]">
+			<div class="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto px-2 pb-[calc(0.5rem+var(--page-bottom)+var(--tab-bar))]">
 				{#each c.issues as i (i.key)}
 					<button
-						class="flex cursor-grab flex-col gap-2 rounded-lg border border-transparent bg-raised px-3 py-2.5 text-left active:cursor-grabbing shadow-[0_0_0_1px_var(--raised-edge),0_1px_3px_rgb(0_0_0/0.08)] [contain-intrinsic-size:auto_5rem] [content-visibility:auto] {marked.includes(i.key) ? 'border-accent bg-selected' : selected === i.key ? 'border-accent' : 'mouse-hover:bg-raised-hover'} {drag?.key === i.key ? 'opacity-40' : ''}"
+						class="flex cursor-grab flex-col gap-2 pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none] rounded-lg border border-transparent bg-raised px-3 py-2.5 text-left active:cursor-grabbing shadow-[0_0_0_1px_var(--raised-edge),0_1px_3px_rgb(0_0_0/0.08)] [contain-intrinsic-size:auto_5rem] [content-visibility:auto] {marked.includes(i.key) ? 'border-accent bg-selected' : selected === i.key ? 'border-accent' : 'mouse-hover:bg-raised-hover'} {drag?.key === i.key ? 'opacity-40' : ''}"
 						data-key={i.key}
-						draggable="true"
+						draggable={!touch}
 						ondragstart={(e) => dragstart(e, i)}
 						ondragend={() => (drag = over = null)}
 						aria-pressed={marked.includes(i.key) || undefined}

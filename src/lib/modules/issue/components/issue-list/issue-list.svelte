@@ -48,8 +48,10 @@
 		return () => io.disconnect();
 	});
 
-	// the row being dragged to another group, and the group under it. ponytail: HTML drag and drop, as the board: a long
-	// press on iOS; a pointer-driven drag if a phone needs it to feel native
+	// the row being dragged to another group, and the group under it. ponytail: HTML drag and drop, as the board, and
+	// with a mouse only: a finger held on a row opens its menu (status and the rest are there); a pointer-driven drag
+	// if a touch screen needs one
+	const touch = matchMedia('(pointer: coarse)').matches;
 	let drag = $state<string | null>(null);
 	let over = $state<string | null>(null);
 	const home = (g: Group) => g.issues.some((i) => i.key === drag);
@@ -108,17 +110,17 @@
 				{#if !folded(g)}
 					{#each g.issues as i (i.key)}
 						<button
-							class="group/row flex h-9 w-full items-center gap-3 rounded-md pr-3 pl-4 max-md:px-3.5 [contain-intrinsic-size:auto_2.25rem] [content-visibility:auto] text-left max-md:h-12 {marked.includes(i.key) ? 'bg-selected' : selected === i.key ? 'bg-accent-tint' : 'mouse-hover:bg-hover'} {drag === i.key ? 'opacity-40' : ''}"
+							class="group/row flex h-9 w-full items-center gap-3 rounded-md pr-3 pl-4 max-md:px-3.5 [contain-intrinsic-size:auto_2.25rem] [content-visibility:auto] text-left max-md:h-12 pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none] {marked.includes(i.key) ? 'bg-selected' : selected === i.key ? 'bg-accent-tint' : 'mouse-hover:bg-hover'} {drag === i.key ? 'opacity-40' : ''}"
 							data-key={i.key}
 							aria-pressed={marked.includes(i.key) || undefined}
-							draggable={!!onmove}
+							draggable={!!onmove && !touch}
 							ondragstart={(e) => (e.dataTransfer!.setData('text/plain', `${i.key} ${i.summary}`), requestAnimationFrame(() => (drag = i.key)))}
 							ondragend={() => (drag = over = null)}
 							onclick={(e) => click(e, i)}
 						>
-							{#if has('priority')}<span class="-m-1 grid w-6 shrink-0 place-items-center rounded p-1 {onprop ? 'hover:bg-selected' : ''}" data-prop="priority" title="Change priority (P)">{#if i.priority}<JiraIcon url={i.priorityIcon} title={i.priority} />{:else}<Ellipsis class="size-icon-sm text-text-faint" aria-label="No priority" />{/if}</span>{/if}
+							{#if has('priority')}<span class="-m-1 grid w-6 shrink-0 place-items-center rounded p-1 max-md:-my-3 max-md:py-3 {onprop ? 'hover:bg-selected' : ''}" data-prop="priority" title="Change priority (P)">{#if i.priority}<JiraIcon url={i.priorityIcon} title={i.priority} />{:else}<Ellipsis class="size-icon-sm text-text-faint" aria-label="No priority" />{/if}</span>{/if}
 							{#if has('key')}<span class="shrink-0 truncate text-text-muted tabular-nums @max-sm:hidden" style:width="{keyWidth}ch">{i.key}</span>{/if}
-							<span class="-m-1 grid place-items-center rounded p-1 hover:bg-selected" data-status title="Change status (S)"><StatusIcon cat={i.status.cat} name={i.status.name} /></span>
+							<span class="-m-1 grid place-items-center rounded p-1 hover:bg-selected max-md:-mx-2.5 max-md:-my-3 max-md:px-2.5 max-md:py-3" data-status title="Change status (S)"><StatusIcon cat={i.status.cat} name={i.status.name} /></span>
 							{#if has('type')}<JiraIcon url={i.typeIcon} title={i.type} />{/if}
 							<!-- the title and the chips give way together, as Linear's: the longer the more; a chip down to its icon, its
 							     text clipped, the title down to a few words -->
@@ -138,7 +140,7 @@
 								{#if has('mrs')}{#each mrsOf(i, $linked) as u (u)}<MrStatus url={u} compact />{/each}{/if}
 							</span>
 							{#if has('status')}<span class="shrink-0 truncate text-small text-text-faint @max-xl:hidden">{i.status.name}</span>{/if}
-							{#if has('assignee')}<span class="-m-1 grid shrink-0 place-items-center rounded-full p-1 {onprop ? 'hover:bg-selected' : ''}" data-prop="assignee" title="Assign (A)"><Avatar user={i.assignee} /></span>{/if}
+							{#if has('assignee')}<span class="-m-1 grid shrink-0 place-items-center rounded-full p-1 max-md:-mx-2.5 max-md:-my-3 max-md:px-2.5 max-md:py-3 {onprop ? 'hover:bg-selected' : ''}" data-prop="assignee" title="Assign (A)"><Avatar user={i.assignee} /></span>{/if}
 							{#if has('updated')}<span class="w-12 shrink-0 text-right text-small text-text-faint @max-md:hidden">{day(i.updated)}</span>{/if}
 						</button>
 					{/each}

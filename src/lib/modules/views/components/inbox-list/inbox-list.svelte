@@ -35,7 +35,8 @@
 	const allow = () => Notification.requestPermission().finally(() => (asking = Notification.permission === 'default'));
 </script>
 
-<div class="flex items-center px-3 pt-2 pb-1">
+<!-- a phone's sheet: a line under the title, where the list scrolls away -->
+<div class="flex items-center px-3 pt-2 pb-1 max-md:border-b max-md:pb-2">
 	<h2 class="mr-auto font-medium">Inbox</h2>
 	{#if asking}
 		<button class="rounded-md px-2 py-1 text-small text-text-faint hover:bg-hover hover:text-text" title="Mentions and failed pipelines, while Jiro is in the background" onclick={allow}>Notify me</button>
@@ -47,7 +48,7 @@
 {#if !rows.length}
 	<p class="px-3 pt-1 pb-3 text-text-faint">Nothing yet: comments, status changes and mentions on the issues you’re on show here.</p>
 {:else}
-	<div class="flex flex-1 flex-col overflow-y-auto px-1.5 pb-[calc(0.5rem+var(--page-bottom))]">
+	<div class="flex flex-1 flex-col overflow-y-auto px-1.5 pb-2">
 		{#each rows as { last, unread, mention }, n (last.key)}
 			{@const i = $issues[last.key]}
 			{@const day = dayOf(last.at)}
