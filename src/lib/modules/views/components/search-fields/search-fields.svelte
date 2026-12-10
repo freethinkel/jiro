@@ -25,7 +25,8 @@
 
 	$effect(() => void loadCatalog());
 
-	let open = $state<{ field: Field; anchor: Box; owner: Element } | null>(null);
+	// `first`: what was chosen when it opened, listed on top; kept as it was, so rows don't jump while ticking
+	let open = $state<{ field: Field; anchor: Box; owner: Element; first: string[] } | null>(null);
 	const cached = $derived(Object.values($issues));
 
 	// an option, and what draws beside it as elsewhere in Jiro: a project's avatar, a type's icon, a status, a person, a
@@ -64,7 +65,7 @@
 
 	function show(f: Field, e: MouseEvent) {
 		const owner = e.currentTarget as Element;
-		open = open?.owner === owner ? null : { field: f, anchor: owner.getBoundingClientRect(), owner };
+		open = open?.owner === owner ? null : { field: f, anchor: owner.getBoundingClientRect(), owner, first: chosen(f) };
 	}
 </script>
 
@@ -86,10 +87,11 @@
 
 {#if open}
 	{@const f = open.field}
+	{@const first = open.first}
 	<Picker
 		anchor={open.anchor}
 		owner={open.owner}
-		options={options[f]}
+		options={options[f].toSorted((a, b) => Number(first.includes(b.id)) - Number(first.includes(a.id)))}
 		current={chosen(f)}
 		multi
 		placeholder="{FIELDS.find(([x]) => x === f)?.[1]}…"

@@ -9,6 +9,8 @@
 	const propsWidth = kept('rem.props', PROPS);
 	/** Comments alone, or Activity: the changes among them. */
 	const feed = kept<'comments' | 'activity'>('feed', 'comments');
+	/** The feed newest first, the comment box above it (Jira's way), or oldest first with the box under it (Linear's). */
+	const newest = kept('feed.newest', true);
 	/** Fields kept among the shown ones whatever the project's stats say, by field id (Jira's are the same in every project). */
 	const pinned = kept<string[]>('fields.pinned', []);
 	/** Comments begun and not sent, by issue: a document (Cloud) or wiki markup (Server/DC). */
@@ -18,6 +20,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+	import ArrowDownUp from '@lucide/svelte/icons/arrow-down-up';
 	import Check from '@lucide/svelte/icons/check';
 	import Copy from '@lucide/svelte/icons/copy';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
@@ -106,7 +109,7 @@
 
 	// an image clicked (an attachment, or one in the text or a comment): the issue's images in a viewer, from that one;
 	// ⌘/Ctrl/Shift-click still opens it in a tab
-	let viewing = $state<{ images: { src: string; name: string }[]; index: number } | null>(null);
+	let viewing = $state<{ images: { src: string; name: string }[]; index: number; from: DOMRect } | null>(null);
 	const IMAGE = 'a.adf-image, a[data-image]';
 	function look(e: MouseEvent) {
 		const a = (e.target as Element).closest<HTMLAnchorElement>(IMAGE);
@@ -115,7 +118,7 @@
 		e.stopPropagation();
 		const links = (e.currentTarget as Element).querySelectorAll<HTMLAnchorElement>(IMAGE);
 		const images = [...new Map([...links].map((l) => [l.href, { src: l.href, name: l.dataset.image || l.querySelector('img')?.alt || '' }])).values()];
-		viewing = { images, index: images.findIndex((i) => i.src === a.href) };
+		viewing = { images, index: images.findIndex((i) => i.src === a.href), from: (a.querySelector('img') ?? a).getBoundingClientRect() };
 	}
 
 	// a swipe from the left edge goes back to the list, as iOS's own gesture would: the home-screen app has none (in
@@ -132,11 +135,11 @@
 		swipe = null;
 	}
 
-	// Comments alone by default; Activity puts the changes among them, one stream oldest first, as Linear's activity
+	// Comments alone by default; Activity puts the changes among them, one stream, newest or oldest first
 	type Entry = { at: string; comment?: Comment; change?: Change };
 	const activity = $derived(
 		[...(issue.comments ?? []).map((c) => ({ at: c.created, comment: c })), ...($feed === 'activity' ? (issue.history ?? []) : []).map((h) => ({ at: h.created, change: h }))].sort(
-			(a: Entry, b: Entry) => a.at.localeCompare(b.at)
+			(a: Entry, b: Entry) => ($newest ? b.at.localeCompare(a.at) : a.at.localeCompare(b.at))
 		) as Entry[]
 	);
 	const done = $derived(issue.subtasks?.filter((s) => s.status.cat === 'done').length ?? 0);
@@ -648,20 +651,19 @@
 
 		<div class="flex min-w-0 flex-col px-5 pt-5 pb-5 @min-[48rem]:px-10 @min-[48rem]:pt-1 @min-[48rem]:[grid-area:2/1]">
 			<section class="mx-auto flex w-full max-w-[46rem] flex-col gap-3 border-t pt-5">
-				<h2 class="flex">
+				<h2 class="flex items-center">
 					<select class="-ml-1.5 h-control rounded-md bg-transparent px-1 font-medium text-text hover:bg-hover" aria-label="Show" bind:value={$feed}>
 						<option value="comments">Comments</option>
 						<option value="activity">Activity</option>
 					</select>
+					<button class="ml-auto flex h-control items-center gap-1.5 rounded-md px-1.5 text-small text-text-muted hover:bg-hover hover:text-text" title="Order of comments and changes" onclick={() => newest.set(!$newest)}>
+						<ArrowDownUp class="size-icon-sm" />{$newest ? 'Newest first' : 'Oldest first'}
+					</button>
 				</h2>
+				{#if $newest}{@render composer()}{/if}
 				{#if !loaded}
 					{@render skeleton(3)}
-				{:else if $feed === 'activity'}
-					<p class="flex items-center gap-2 text-small text-text-faint">
-						<Avatar user={issue.reporter} class="size-4 text-[0.4375rem]" />
-						<span><span class="text-text-muted">{issue.reporter?.name ?? 'Someone'}</span> created the issue · {ago(issue.created)}</span>
-					</p>
-				{/if}
+				{:else if $feed === 'activity' && !$newest}{@render created()}{/if}
 				{#each activity as e (e.comment?.id ?? `h${e.change?.id}`)}
 					{#if e.comment}
 						{@const c = e.comment}
@@ -726,6 +728,21 @@
 						{/each}
 					{/if}
 				{/each}
+				{#if loaded && $feed === 'activity' && $newest}{@render created()}{/if}
+				{#if !$newest}{@render composer()}{/if}
+			</section>
+		</div>
+	</div>
+</aside>
+
+{#snippet created()}
+	<p class="flex items-center gap-2 text-small text-text-faint">
+		<Avatar user={issue.reporter} class="size-4 text-[0.4375rem]" />
+		<span><span class="text-text-muted">{issue.reporter?.name ?? 'Someone'}</span> created the issue · {ago(issue.created)}</span>
+	</p>
+{/snippet}
+
+{#snippet composer()}
 				<form class="flex flex-col gap-2 rounded-lg border bg-card p-2 ring-within" onsubmit={(e) => (e.preventDefault(), send())}>
 					{#if rich}
 						{#key sent}
@@ -741,10 +758,7 @@
 					{/if}
 					<button class="h-control self-end rounded-md bg-accent px-3 text-on-accent hover:opacity-90 disabled:opacity-50" disabled={rich ? !(doc && toAdf(doc)) : !draft.trim()}>Comment</button>
 				</form>
-			</section>
-		</div>
-	</div>
-</aside>
+{/snippet}
 
 {#if picking && picker}
 	{@const kind = picking.what.kind}
@@ -798,5 +812,5 @@
 {/if}
 
 {#if viewing}
-	<ImageViewer images={viewing.images} bind:index={viewing.index} onclose={() => (viewing = null)} />
+	<ImageViewer images={viewing.images} bind:index={viewing.index} from={viewing.from} onclose={() => (viewing = null)} />
 {/if}

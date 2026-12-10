@@ -1,21 +1,83 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import Download from '@lucide/svelte/icons/download';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import X from '@lucide/svelte/icons/x';
 
-	let { images, index = $bindable(), onclose }: { images: { src: string; name: string }[]; index: number; onclose: () => void } = $props();
+	let {
+		images,
+		index = $bindable(),
+		from,
+		onclose
+	}: {
+		images: { src: string; name: string }[];
+		index: number;
+		/** Where the clicked image was on the page: the viewer grows out of it, and shrinks back into it on closing. */
+		from?: DOMRect;
+		onclose: () => void;
+	} = $props();
 
 	let dialog: HTMLDialogElement;
 	// fitted to the screen, or at its own size (a click toggles), scrolled
 	let zoomed = $state(false);
+	let scroller: HTMLDivElement;
+	/** At its own size, the point clicked staying under the pointer (scrolled from the top left, it jumped away). */
+	async function zoom(e: MouseEvent) {
+		const el = e.currentTarget as HTMLImageElement;
+		const r = el.getBoundingClientRect();
+		zoomed = !zoomed;
+		if (!zoomed) return;
+		await tick();
+		const s = scroller.getBoundingClientRect();
+		scroller.scrollLeft = ((e.clientX - r.left) / r.width) * el.offsetWidth - (e.clientX - s.left);
+		scroller.scrollTop = ((e.clientY - r.top) / r.height) * el.offsetHeight - (e.clientY - s.top);
+	}
 	const img = $derived(images[index]);
 	const many = $derived(images.length > 1);
 
 	// a modal <dialog>, its own dimmed and blurred background as tall as the screen (100vh: the top layer is fixed, which
 	// the home-screen app cuts short, ::backdrop with it); focused itself, not its first button (a ring on Download). Esc closes it, focus stays inside, the page's own keys wait (they skip while a dialog is open)
-	$effect(() => dialog.showModal());
+	$effect(() => {
+		dialog.showModal();
+		if (motion) dialog.animate([{ opacity: 0 }, { opacity: 1 }], { duration: OPEN, easing: EASE });
+	});
+
+	// the image grows out of the one clicked and shrinks back into it; only a fade while another one is shown
+	const OPEN = 280;
+	const EASE = 'cubic-bezier(0.2, 0, 0, 1)';
+	const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+	const start = index;
+	let shown: HTMLImageElement | undefined;
+	// the transform that puts the image over the clicked one: centre on centre, as wide or tall as it
+	function over(el: HTMLImageElement) {
+		const to = el.getBoundingClientRect();
+		const s = Math.max(from!.width / to.width, from!.height / to.height);
+		return `translate(${from!.x + from!.width / 2 - (to.x + to.width / 2)}px, ${from!.y + from!.height / 2 - (to.y + to.height / 2)}px) scale(${s})`;
+	}
+	function loaded(el: HTMLImageElement) {
+		shown = el;
+		if (motion && from && index === start && !grown) {
+			grown = true;
+			el.style.transition = 'none';
+			el.animate([{ transform: over(el) }, { transform: 'none' }], { duration: OPEN, easing: EASE });
+		}
+		ready = img.src;
+	}
+	// the image shown once loaded: state, not a class taken off, which the next class change (zoom) put back
+	let ready = $state('');
+	let grown = false;
+	let closing = false;
+	/** Closes with the way in run backwards, then the dialog. */
+	function close() {
+		if (closing) return;
+		closing = true;
+		if (!motion) return dialog.close();
+		const back = from && index === start && shown && !zoomed;
+		if (back) shown!.animate([{ transform: 'none' }, { transform: over(shown!) }], { duration: 220, easing: EASE, fill: 'forwards' });
+		dialog.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: EASE, fill: 'forwards' }).finished.then(() => dialog.close());
+	}
 
 	function go(d: number) {
 		index = (index + d + images.length) % images.length;
@@ -36,6 +98,7 @@
 	aria-label={img.name}
 	autofocus
 	onclose={onclose}
+	oncancel={(e) => (e.preventDefault(), close())}
 	onkeydown={keydown}
 >
 	<div class="flex size-full flex-col safe-inset">
@@ -45,20 +108,21 @@
 			<span class="ml-auto"></span>
 			<a class={btn} href={img.src} download={img.name} aria-label="Download" title="Download"><Download class="size-icon" /></a>
 			<a class={btn} href={img.src} target="_blank" rel="noreferrer" aria-label="Open in a new tab" title="Open in a new tab"><ExternalLink class="size-icon" /></a>
-			<button class={btn} aria-label="Close" title="Close (Esc)" onclick={() => dialog.close()}><X class="size-5" /></button>
+			<button class={btn} aria-label="Close" title="Close (Esc)" onclick={() => close()}><X class="size-5" /></button>
 		</header>
 
 		<!-- a click beside the image closes, as on the backdrop -->
-		<div class="relative flex min-h-0 flex-1 items-center justify-center" role="presentation" onclick={(e) => e.target === e.currentTarget && dialog.close()}>
-			<div class="size-full overflow-auto {zoomed ? '' : 'flex items-center justify-center p-4 sm:px-20'}" role="presentation" onclick={(e) => e.target === e.currentTarget && dialog.close()}>
+		<div class="relative flex min-h-0 flex-1 items-center justify-center" role="presentation" onclick={(e) => e.target === e.currentTarget && close()}>
+			<!-- the image centred by its auto margins: unlike centring the flex box, they give way once it overflows -->
+			<div class="flex size-full overflow-auto {zoomed ? '' : 'p-4 sm:px-20'}" role="presentation" bind:this={scroller} onclick={(e) => e.target === e.currentTarget && close()}>
 				{#key img.src}
 					<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 					<img
-						class="opacity-0 transition-opacity duration-200 select-none {zoomed ? 'max-w-none cursor-zoom-out' : 'max-h-full max-w-full cursor-zoom-in rounded-md object-contain shadow-2xl'}"
+						class="transition-opacity duration-200 select-none m-auto {ready === img.src ? '' : 'opacity-0'} {zoomed ? 'max-w-none shrink-0 cursor-zoom-out' : 'max-h-full max-w-full cursor-zoom-in rounded-md object-contain shadow-2xl'}"
 						src={img.src}
 						alt={img.name}
-						onload={(e) => e.currentTarget.classList.remove('opacity-0')}
-						onclick={() => (zoomed = !zoomed)}
+						onload={(e) => loaded(e.currentTarget as HTMLImageElement)}
+						onclick={zoom}
 					/>
 				{/key}
 			</div>

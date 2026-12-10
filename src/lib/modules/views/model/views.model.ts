@@ -34,8 +34,11 @@ const projectView = (key: string, name = key, avatar?: string): View => ({
 /** A view's result as last synced: its issues in Jira's order. */
 export type List = { keys: string[]; at: number };
 
-// a JQL's "open issues only": `resolution = Unresolved` or `is EMPTY`, with the AND joining it to the rest
-const UNRESOLVED = /\s+AND\s+resolution\s*(?:=\s*unresolved|is\s+empty)\b|\bresolution\s*(?:=\s*unresolved|is\s+empty)(?:\s+AND\s+|\s*(?=ORDER\s+BY\b|$))/gi;
+// a JQL's "open issues only", with the AND joining it to the rest: `resolution = Unresolved` or `is EMPTY`,
+// `statusCategory != Done`, `status not in (…)` or `!= X` (what boards write: Done, Closed, Deployed), and a Kanban
+// board's own sub-query, which hides the done issues of released versions
+const OPEN = String.raw`(?:resolution\s*(?:=\s*unresolved|is\s+empty)\b|statusCategory\s*(?:!=\s*"?done"?|not\s+in\s*\([^)]*\))|status\s*(?:!=\s*(?:"[^"]*"|\w+)|not\s+in\s*\([^)]*\))|\(\s*fixVersion\s+in\s+unreleasedVersions\(\)\s+OR\s+fixVersion\s+is\s+EMPTY\s*\))`;
+const UNRESOLVED = new RegExp(String.raw`\s+AND\s+${OPEN}|\b${OPEN}(?:\s+AND\s+|\s*(?=ORDER\s+BY\b|$))`, 'gi');
 
 /** How far back Insights counts done issues a view of open ones leaves out. */
 export const DONE_DAYS = 90;
@@ -43,7 +46,8 @@ export const DONE_DAYS = 90;
 /**
  * The issues a view's JQL leaves out by keeping to unresolved ones, done in the last 90 days: what Insights counts as
  * done, resolved and on time. Null for a view that keeps its done issues.
- * ponytail: `resolution` clauses only; a view that drops Done another way (statusCategory != Done) counts no done ones
+ * ponytail: the clauses in OPEN at the top level only; one inside an OR group, or a status by its id, stays, and the
+ * view counts no done ones
  */
 export function doneOf(view: View): View | null {
 	const open = view.jql.replace(UNRESOLVED, '');

@@ -28,4 +28,10 @@ test("doneOf: a view's JQL without its unresolved clause, narrowed to the done o
 	expect(v('resolution is EMPTY AND assignee = currentUser()')).toBe('(assignee = currentUser()) AND (statusCategory = Done AND updated >= -90d)');
 	expect(v('resolution = Unresolved ORDER BY created')).toBe('(statusCategory = Done AND updated >= -90d) ORDER BY created');
 	expect(v('project = VN ORDER BY updated DESC')).toBeUndefined();
+	// a board's: its done statuses left out, and Kanban's sub-query of unreleased versions
+	expect(v('(project = VN AND status = "Team Review" AND status NOT IN (Done, Closed)) AND (fixVersion in unreleasedVersions() OR fixVersion is EMPTY) ORDER BY Rank ASC')).toBe(
+		'((project = VN AND status = "Team Review")) AND (statusCategory = Done AND updated >= -90d) ORDER BY Rank ASC'
+	);
+	expect(v('project = VN AND statusCategory != Done')).toBe('(project = VN) AND (statusCategory = Done AND updated >= -90d)');
+	expect(v('statusCategory = "Team Review"')).toBeUndefined();
 });

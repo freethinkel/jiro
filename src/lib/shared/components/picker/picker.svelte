@@ -86,6 +86,7 @@
 		<input class="h-9 min-w-0 flex-1 bg-transparent outline-none placeholder:text-text-faint max-md:h-11 {onback ? 'px-1.5' : 'px-3'}" {placeholder} bind:value={query} oninput={() => ((active = 0), onquery?.(query))} onkeydown={keydown} aria-label={placeholder} />
 	</div>
 	<div class="flex max-h-72 flex-col overflow-y-auto p-1" role="listbox">
+		<!-- a click keeps the focus in the field: typing and Esc go on working after a pick -->
 		{#each shown as o, i (o.id)}
 			<button
 				class="flex h-row shrink-0 items-center gap-2.5 rounded-inner px-2 text-left {i === active ? 'bg-hover' : ''}"
@@ -93,6 +94,7 @@
 				aria-selected={checked(o.id)}
 				tabindex="-1"
 				onpointermove={() => (active = i)}
+				onmousedown={(e) => e.preventDefault()}
 				onclick={() => pick(o)}
 			>
 				{@render icon?.(o.value)}

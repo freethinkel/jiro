@@ -266,7 +266,7 @@
 
 		{#if dated.measured}
 			<section class="group/card flex min-w-0 flex-col gap-2 rounded-lg border bg-card p-3">
-				<h3 class="flex items-center gap-1.5 font-medium">On time{@render info("Done issues with a due date: on time when resolved by the end of that day (resolution date, else when it went to Done). Late ones by how many business days past it, the latest first. Coverage: how many of the done issues had a due date at all.")}{@render eye('ontime')}<span class="ml-auto font-normal text-text-faint tabular-nums">{dated.late.length} late</span></h3>
+				<h3 class="flex items-center gap-1.5 font-medium">On time{@render info("Done issues with a due date: on time when resolved by the end of that day (resolution date, else when it went to Done), or over the weekend after it. Late ones by how many business days past it, the latest first. Coverage: how many of the done issues had a due date at all.")}{@render eye('ontime')}<span class="ml-auto font-normal text-text-faint tabular-nums">{dated.late.length} late</span></h3>
 				{#if open('ontime')}
 					<div class="flex flex-wrap items-baseline gap-x-6 gap-y-1">
 						<span><span class="text-2xl font-medium tabular-nums">{pct(dated.onTime / dated.measured)}</span> <span class="text-small text-text-muted">on time · {dated.onTime} of {dated.measured}</span></span>

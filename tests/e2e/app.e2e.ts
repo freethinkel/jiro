@@ -115,6 +115,26 @@ test('an image opens in a viewer: arrows step through the issue’s images, Esc 
 	await expect(page).toHaveURL(/\/mine\/DEMO-2$/);
 });
 
+test('a click zooms an image to its own size, the point clicked staying under the pointer, and it stays shown', async ({ page }) => {
+	await fakeJira(page);
+	const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="4000" height="3000"><rect width="4000" height="3000" fill="#ddd"/></svg>';
+	await page.route(/attachment/, (r) => (r.request().resourceType() === 'image' ? r.fulfill({ contentType: 'image/svg+xml', body: svg }) : r.fallback()));
+	await signIn(page);
+	await row(page, 'DEMO-2').click();
+	await detail(page).locator('a[data-image="before.png"]').click();
+	const img = page.locator('dialog[open] img').first();
+	await expect(img).toHaveCSS('opacity', '1');
+	await page.waitForTimeout(400);
+	const r = (await img.boundingBox())!;
+	const [x, y] = [r.x + r.width * 0.75, r.y + r.height * 0.25];
+	await page.mouse.click(x, y);
+	await expect(img).toHaveCSS('opacity', '1');
+	const z = (await img.boundingBox())!;
+	expect(z.width).toBe(4000);
+	expect(Math.abs((x - z.x) / z.width - 0.75)).toBeLessThan(0.01);
+	expect(Math.abs((y - z.y) / z.height - 0.25)).toBeLessThan(0.01);
+});
+
 test('J/K and Enter in the list, J on an issue; Space looks', async ({ page }) => {
 	await fakeJira(page);
 	await signIn(page);
@@ -461,6 +481,9 @@ test('Search’s fields make JQL, as Jira’s basic search does', async ({ page 
 	await expect(row(page, 'DEMO-3')).toBeVisible();
 	await expect(row(page, 'DEMO-1')).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Status' })).toContainText('Status: In Development');
+	// open again: what is chosen comes first
+	await page.getByRole('button', { name: 'Status' }).click();
+	await expect(page.getByRole('option').first()).toContainText('In Development');
 });
 
 test('Search’s fields show what each value is: a type’s icon, a status, a person', async ({ page }) => {

@@ -68,8 +68,9 @@ test('bizDays: a weekend does not count', async () => {
 test('onTime: resolved by the end of the due day is on time; late by business days, the latest first', async () => {
 	const { onTime } = await import('#lib/modules/issue/model/insights.ts');
 	const done = (k: string, due: string | null, resolved: string) => issue(k, 'done', { due, resolved: new Date(resolved).toISOString() });
-	const r = onTime([done('A-1', '2026-12-04', '2026-12-04T20:00:00'), done('A-2', '2026-12-04', '2026-12-08T12:00:00'), done('A-3', null, '2026-12-01T12:00:00'), issue('A-4', 'new', { due: '2026-12-01' })]);
-	expect(r).toMatchObject({ measured: 2, onTime: 1, coverage: 2 / 3 });
+	const r = onTime([done('A-1', '2026-12-04', '2026-12-04T20:00:00'), done('A-2', '2026-12-04', '2026-12-08T12:00:00'), done('A-3', null, '2026-12-01T12:00:00'), issue('A-4', 'new', { due: '2026-12-01' }), done('A-5', '2026-12-04', '2026-12-05T13:07:00')]);
+	// A-5: due Friday, deployed Saturday: no business day late
+	expect(r).toMatchObject({ measured: 3, onTime: 2, coverage: 3 / 4 });
 	expect(r.late.map((l) => [l.issue.key, Math.round(l.by * 10) / 10])).toEqual([['A-2', 1.5]]);
 });
 

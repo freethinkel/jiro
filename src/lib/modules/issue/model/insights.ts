@@ -133,7 +133,8 @@ export function onTime(issues: Issue[]): OnTime {
 	const done = issues.filter((i) => i.status.cat === 'done' && !dropped(i) && i.resolved);
 	const dated = done.filter((i) => i.due);
 	const late = dated
-		.map((issue) => ({ issue, by: bizDays(new Date(`${issue.due}T23:59:59`).getTime(), issue.resolved!) }))
+		// from the due day's end, the next midnight: done over the weekend after a Friday due date is no business day late
+		.map((issue) => ({ issue, by: bizDays(new Date(`${issue.due}T00:00:00`).getTime() + DAY, issue.resolved!) }))
 		.filter((l) => l.by > 0)
 		.sort((a, b) => b.by - a.by);
 	const by = late.map((l) => l.by);
