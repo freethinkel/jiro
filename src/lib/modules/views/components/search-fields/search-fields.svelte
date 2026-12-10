@@ -1,5 +1,6 @@
 <script lang="ts">
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import UsersRound from '@lucide/svelte/icons/users-round';
 	import type { Cat, User } from '#lib/shared/jira/api.ts';
 	import { color, type Box } from '#lib/shared/helpers/ui.ts';
 	import { Picker } from '#lib/shared/components/picker/index.ts';
@@ -39,7 +40,7 @@
 
 	// an option, and what draws beside it as elsewhere in Jiro: a project's avatar, a type's icon, a status, a person, a
 	// label's dot
-	type Look = { id: string; icon?: string; project?: { name: string; avatar?: string }; cat?: Cat; user?: User | null; label?: string };
+	type Look = { id: string; icon?: string; team?: boolean; project?: { name: string; avatar?: string }; cat?: Cat; user?: User | null; label?: string };
 	type Option = { id: string; label: string; value: Look };
 	const option = (id: string, label: string, look: Omit<Look, 'id'> = {}): Option => ({ id, label, value: { id, ...look } });
 	// the site's values, and the cached issues' (offline, or labels, which Jira lists on Cloud only): the first of each,
@@ -60,7 +61,7 @@
 		status: uniq([...($catalog?.statuses ?? []), ...cached.map((i) => i.status)].map((s) => option(s.name, s.name, { cat: s.cat }))),
 		assignee: uniq([option('me', 'Me', { user: $me?.user ?? null }), option('none', 'Unassigned', { user: null }), ...people]),
 		labels: uniq(cached.flatMap((i) => i.labels).map((l) => option(l, l, { label: l }))),
-		team: uniq([...found, ...(($teamField && $choices[$teamField]) || [])].map((t) => option(t.id, t.name, { icon: t.icon })))
+		team: uniq([...found, ...(($teamField && $choices[$teamField]) || [])].map((t) => option(t.id, t.name, { icon: t.icon, team: true })))
 	});
 
 	const named = (f: Field, v: string) => options[f].find((o) => o.id === v)?.label ?? v;
@@ -122,7 +123,9 @@
 			{:else if v.cat}<StatusIcon cat={v.cat} />
 			{:else if 'user' in v}<Avatar user={v.user ?? null} class="size-4 text-[0.4375rem]" />
 			{:else if v.label}<span class="grid size-4 shrink-0 place-items-center"><span class="size-2 rounded-full" style:background={color(v.label)}></span></span>
-			{:else if v.icon}<JiraIcon url={v.icon} title="" />{/if}
+			{:else if v.icon}<JiraIcon url={v.icon} title="" />
+			<!-- a team in no issue: Jira gives its avatar only with one -->
+			{:else if v.team}<UsersRound class="size-icon shrink-0 text-text-faint" />{/if}
 		{/snippet}
 	</Picker>
 {/if}
