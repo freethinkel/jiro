@@ -38,8 +38,6 @@ const issue = (n: number, summary: string, status: keyof typeof STATUS, assignee
 		// as in Jira: updated is the latest of everything below
 		created: '2026-11-30T10:00:00.000+0000',
 		updated: `2026-12-0${n}T10:00:00.000+0000`,
-		duedate: n === 2 ? '2026-12-01' : null,
-		resolutiondate: status === 'done' ? `2026-12-0${n}T10:00:00.000+0000` : null,
 		description: doc(`Steps to reproduce ${summary}`),
 		comment: { comments: n === 1 ? [{ id: 'c1', author: ANN, body: doc('Looks good to me'), created: '2026-12-01T09:00:00.000+0000' }] : [] },
 		attachment: [],

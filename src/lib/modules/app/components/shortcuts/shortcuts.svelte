@@ -9,7 +9,7 @@
 				['⌘ K', 'Command palette'],
 				['C', 'New issue'],
 				['/', 'Search the list'],
-				['G L · G B · G I', 'List · board · insights (1 · 2 · 3)'],
+				['G L · G B', 'List · board (1 · 2)'],
 				['?', 'This list']
 			]
 		],

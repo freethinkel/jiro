@@ -24,7 +24,6 @@
 	import { Shortcuts } from '#lib/modules/app/components/shortcuts/index.ts';
 	import { CreateIssue } from '#lib/modules/issue/components/create-issue/index.ts';
 	import { IssueBoard } from '#lib/modules/issue/components/issue-board/index.ts';
-	import { IssueInsights } from '#lib/modules/issue/components/issue-insights/index.ts';
 	import { IssueList } from '#lib/modules/issue/components/issue-list/index.ts';
 	import { IssueMenu } from '#lib/modules/issue/components/issue-menu/index.ts';
 	import { Picker } from '#lib/shared/components/picker/index.ts';
@@ -39,7 +38,7 @@
 	import type { Issue, Transition } from '#lib/shared/jira/api.ts';
 	import { flush, issues, look, moveTo, moveToGroup, notice as told, open, queue, seen, transition, unread } from '#lib/modules/issue/model/index.ts';
 	import type { Column } from '#lib/modules/issue/model/index.ts';
-	import { boards, BUILTIN, chosenFacets, chosenPeople, choose, custom, displays, listed, lists, matches, oldModes, projects, saveViews, criteria, searched, searchFor, searchView, setDisplay, setFacets, shownProps, sync, syncing, viewFor, views, warm, type Mode } from '#lib/modules/views/model/index.ts';
+	import { boards, BUILTIN, chosenFacets, chosenPeople, choose, custom, displays, listed, lists, matches, oldModes, projects, saveViews, criteria, searched, searchFor, searchView, setDisplay, setFacets, shownProps, sync, syncing, viewFor, views, warm } from '#lib/modules/views/model/index.ts';
 	import { error, me } from '#lib/modules/session/model/index.ts';
 	import { load, ready, signOut } from '#lib/modules/app/model/index.ts';
 	import type { Box } from '#lib/shared/helpers/ui.ts';
@@ -78,8 +77,8 @@
 	const show = $derived(shownProps(display));
 	const groups = $derived(group(shown, display.group ?? 'cat', display.order ?? 'jira'));
 	// the rows in the order on screen: J/K step through them
-	const order = $derived(mode !== 'board' ? groups.flatMap((g) => g.issues) : columns(shown, [], view.board?.columns).flatMap((c) => c.issues));
-	const setMode = (m: Mode) => setDisplay(view.id, { mode: m });
+	const order = $derived(mode === 'list' ? groups.flatMap((g) => g.issues) : columns(shown, [], view.board?.columns).flatMap((c) => c.issues));
+	const setMode = (m: 'list' | 'board') => setDisplay(view.id, { mode: m });
 	const clearFilter = () => (choose(view.id, []), setFacets(view.id, []));
 	/** Saves the view as it is now (its JQL, filter and display) as a custom view, and goes there. */
 	function saveAs(name: string) {
@@ -210,7 +209,6 @@
 		out.push(
 			{ id: 'list', label: 'Show as list', hint: 'G L', run: () => setMode('list') },
 			{ id: 'board', label: 'Show as board', hint: 'G B', run: () => setMode('board') },
-			{ id: 'insights', label: 'Show insights', hint: 'G I', run: () => setMode('insights') },
 			{ id: 'sync', label: 'Sync now', run: () => sync(view, true) }
 		);
 		return out;
@@ -301,11 +299,11 @@
 		if (e.key === 'Escape' && displayMenu) return void (displayMenu = null);
 		if (e.metaKey || e.ctrlKey || e.altKey || typing || document.querySelector('[role=dialog], dialog[open]')) return;
 		const k = e.key.toLowerCase();
-		if (Date.now() - gAt < 1000 && (k === 'l' || k === 'b' || k === 'i')) {
+		if (Date.now() - gAt < 1000 && (k === 'l' || k === 'b')) {
 			gAt = 0;
-			setMode(k === 'l' ? 'list' : k === 'b' ? 'board' : 'insights');
+			setMode(k === 'l' ? 'list' : 'board');
 		} else if (k === 'g') gAt = Date.now();
-		else if (e.key === '1' || e.key === '2' || e.key === '3') setMode((['list', 'board', 'insights'] as const)[+e.key - 1]);
+		else if (e.key === '1' || e.key === '2') setMode(e.key === '1' ? 'list' : 'board');
 		else if (e.key === '/') {
 			e.preventDefault();
 			document.querySelector<HTMLInputElement>('input[type=search]')?.focus();
@@ -493,8 +491,6 @@
 							{#if filterCount && all.length}<button class="h-control rounded-md border px-2 text-text-muted hover:bg-hover hover:text-text" onclick={clearFilter}>Clear filter</button>
 							{:else if !query && !all.length && view.id !== 'search'}<button class="h-control rounded-md border px-2 text-text-muted hover:bg-hover hover:text-text" onclick={() => (creating = true)}>New issue</button>{/if}
 						</div>
-					{:else if mode === 'insights'}
-						<IssueInsights issues={shown} onopen={openIssue} onfilter={(by, id) => (by === 'assignee' ? choose(view.id, [id]) : setFacets(view.id, [...facets.filter((f) => !f.startsWith('t:')), `t:${id}`]), setMode('list'))} />
 					{:else if mode === 'board'}
 						<IssueBoard issues={shown} {show} unread={(i) => unread($seen, i)} config={view.board?.columns} selected={peek ?? cursor} onselect={openIssue} oncreate={(c) => (creating = c)} onerror={report} />
 					{:else}

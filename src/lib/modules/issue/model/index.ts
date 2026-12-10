@@ -4,4 +4,3 @@ export * from './queue.model.ts';
 export * from './grouping.ts';
 export * from './mr.model.ts';
 export * from './events.ts';
-export * from './insights.ts';
