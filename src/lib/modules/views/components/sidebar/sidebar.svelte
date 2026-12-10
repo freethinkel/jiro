@@ -22,8 +22,14 @@
 	import SquarePen from '@lucide/svelte/icons/square-pen';
 	import Triangle from '@lucide/svelte/icons/triangle';
 	import type { View } from '#lib/shared/jira/api.ts';
+	import Eye from '@lucide/svelte/icons/eye';
+	import EyeOff from '@lucide/svelte/icons/eye-off';
+	import ChevronsDownUp from '@lucide/svelte/icons/chevrons-down-up';
+	import ChevronsUpDown from '@lucide/svelte/icons/chevrons-up-down';
+	import { Picker } from '#lib/shared/components/picker/index.ts';
+	import type { Box } from '#lib/shared/helpers/ui.ts';
 	import { RELEASES, releases } from '#lib/modules/views/model/index.ts';
-	import { boards, BUILTIN, fillInbox, filters, INBOX, listed, lists, notifyInbox, projects, searchFor, sync, unfavourite, unreadInbox } from '#lib/modules/views/model/index.ts';
+	import { boards, BUILTIN, fillInbox, filters, hiddenBoards, hideBoards, INBOX, toggleBoard, listed, lists, notifyInbox, projects, searchFor, sync, unfavourite, unreadInbox } from '#lib/modules/views/model/index.ts';
 	import { InboxList } from '#lib/modules/views/components/inbox-list/index.ts';
 	import { issues, seen, unread } from '#lib/modules/issue/model/index.ts';
 	import { accounts, error, fail, me, offline } from '#lib/modules/session/model/index.ts';
@@ -43,6 +49,8 @@
 	}: { current: string; onpick: (id: string) => void; /** An issue picked in Inbox. */ onissue: (key: string) => void; onsearch: () => void; /** New issue. */ onnew: () => void; onsignout: () => void } = $props();
 
 	let inboxEl = $state<HTMLElement>();
+	// the popover's list is made while it is open: hidden, it would still follow every change to an issue
+	let inboxOpen = $state(false);
 	// a phone opens Inbox in a bottom sheet, a wider screen in a popover under the sidebar's head
 	const phone = new MediaQuery('(max-width: 767px)');
 	let inboxSheet = $state(false);
@@ -63,7 +71,39 @@
 	const host = (site: string) => new URL(site).hostname.split('.')[0];
 	const workspace = $derived($me ? host($me.site) : '');
 
+	// boards hidden on this site, listed only while "N hidden" is open
+	const hidden = $derived($hiddenBoards[$me?.site ?? ''] ?? []);
+	let showHidden = $state(false);
+
 	const toggle = (name: string) => closed.set({ ...$closed, [name]: !$closed[name] });
+
+	// a section heading's right-click menu: folding, and what the section makes or hides
+	type Item = { label: string; Icon: typeof Inbox; run: () => void };
+	let menu = $state<{ name: string; anchor: Box; owner: Element } | null>(null);
+	function openMenu(name: string, e: MouseEvent) {
+		e.preventDefault();
+		menu = { name, anchor: { left: e.clientX, top: e.clientY, right: e.clientX, bottom: e.clientY }, owner: e.currentTarget as Element };
+	}
+	const SECTIONS = ['Filters', 'Boards', 'Projects'];
+	const menuItems = $derived.by((): Item[] => {
+		if (!menu) return [];
+		const name = menu.name;
+		const out: Item[] = [{ label: $closed[name] ? 'Expand' : 'Collapse', Icon: $closed[name] ? ChevronsUpDown : ChevronsDownUp, run: () => toggle(name) }];
+		const others = SECTIONS.filter((s) => s !== name);
+		if (others.some((s) => !$closed[s])) out.push({ label: 'Collapse others', Icon: ChevronsDownUp, run: () => closed.set({ ...$closed, ...Object.fromEntries(others.map((s) => [s, true])), [name]: false }) });
+		if (name === 'Filters') {
+			out.push({ label: 'New filter', Icon: Plus, run: newFilter });
+			out.push({ label: 'Find a Jira filter…', Icon: Search, run: onsearch });
+		}
+		if (name === 'Boards') {
+			if (hidden.length) {
+				out.push({ label: showHidden ? 'Hide the hidden list' : `Show ${hidden.length} hidden`, Icon: Eye, run: () => ((showHidden = !showHidden), closed.set({ ...$closed, Boards: false })) });
+				out.push({ label: 'Show all boards', Icon: Eye, run: () => hideBoards([]) });
+			}
+			if (hidden.length < $boards.length) out.push({ label: 'Hide all boards', Icon: EyeOff, run: () => ((showHidden = true), hideBoards($boards.map((b) => b.id))) });
+		}
+		return out;
+	});
 
 	// a filter is made in Search: find the issues, then Save as filter
 	const newFilter = () => (searchFor('', {}), onpick('search'));
@@ -79,13 +119,16 @@
 		{#if v.id.startsWith('f-')}
 			<!-- off the favourites, not deleted: the filter may be the team's, or a board's -->
 			<button class="hidden size-4 place-items-center rounded text-text-faint group-hover:grid hover:text-text pointer-coarse:grid max-md:size-8" aria-label="Remove from favourites" title="Remove from favourites (the filter stays in Jira)" onclick={(e) => (e.stopPropagation(), unfavourite(v.id).catch(fail))}><X class="size-3" /></button>
+		{:else if v.board}
+			{@const off = hidden.includes(v.id)}
+			<button class="{off ? 'grid' : 'hidden group-hover:grid'} size-4 place-items-center rounded text-text-faint hover:text-text pointer-coarse:grid max-md:size-8" aria-label={off ? 'Show board' : 'Hide board'} title={off ? 'Show in the sidebar' : 'Hide from the sidebar'} onclick={(e) => (e.stopPropagation(), toggleBoard(v.id))}>{#if off}<Eye class="size-3" />{:else}<EyeOff class="size-3" />{/if}</button>
 		{/if}
 	</div>
 {/snippet}
 
 <!-- a section's heading folds it, Linear's way: the name and a small triangle -->
 {#snippet section(name: string, views: readonly View[], add?: () => void)}
-	<div class="group/s mt-4 mb-0.5 flex h-6 items-center px-2 max-md:px-3 text-small font-medium text-text-faint max-md:h-8">
+	<div oncontextmenu={(e) => openMenu(name, e)} role="group" aria-label={name} class="group/s mt-4 mb-0.5 flex h-6 items-center px-2 max-md:px-3 text-small font-medium text-text-faint max-md:h-8">
 		<button class="flex items-center gap-1.5 rounded hover:text-text-muted" aria-expanded={!$closed[name]} onclick={() => toggle(name)}>
 			{name}<Triangle class="size-1.5 fill-current transition-transform {$closed[name] ? 'rotate-90' : 'rotate-180'}" />
 		</button>
@@ -120,8 +163,8 @@
 	</div>
 	{#if $me}
 		<!-- under the whole header, not the bell: as wide as it is, it starts at the sidebar's edge -->
-		<div bind:this={inboxEl} id="inbox" popover class="anchored flex [position-anchor:--sidebar-head] max-h-[min(36rem,calc(100vh-4rem))] w-[min(26rem,calc(100vw-1rem))] flex-col rounded-lg border bg-card p-1 text-text shadow-xl [&:not(:popover-open)]:hidden">
-			<InboxList selected={null} onselect={(k) => (inboxEl?.hidePopover(), onissue(k))} />
+		<div bind:this={inboxEl} id="inbox" popover class="anchored flex [position-anchor:--sidebar-head] max-h-[min(36rem,calc(100vh-4rem))] w-[min(26rem,calc(100vw-1rem))] flex-col rounded-lg border bg-card p-1 text-text shadow-xl [&:not(:popover-open)]:hidden" ontoggle={(e) => (inboxOpen = e.newState === 'open')}>
+			{#if inboxOpen}<InboxList selected={null} onselect={(k) => (inboxEl?.hidePopover(), onissue(k))} />{/if}
 		</div>
 		{#if phone.current}
 			<Sheet open={inboxSheet} onclose={() => (inboxSheet = false)}>
@@ -154,8 +197,20 @@
 	{@render section('Filters', $filters, newFilter)}
 	<!-- the section's + makes one -->
 	{#if !$filters.length && !$closed.Filters}<p class="flex h-control items-center px-2 text-text-faint max-md:px-3">No favourite filters</p>{/if}
-	{#if $boards.length}{@render section('Boards', $boards)}{/if}
+	{#if $boards.length}
+		{@render section('Boards', $boards.filter((b) => !hidden.includes(b.id)))}
+		{#if hidden.length && !$closed.Boards}
+			<button class="flex h-control items-center px-2 text-text-faint hover:text-text-muted max-md:px-3" aria-expanded={showHidden} onclick={() => (showHidden = !showHidden)}>{showHidden ? 'Hide' : 'Show'} {hidden.length} hidden</button>
+			{#if showHidden}{#each $boards.filter((b) => hidden.includes(b.id)) as v (v.id)}<div class="opacity-60">{@render entry(v)}</div>{/each}{/if}
+		{/if}
+	{/if}
 	{#if $projects.length}{@render section('Projects', $projects)}{/if}
 	<!-- one row for them all, under the sections: the page lists the releases, each opens as its issues -->
 	{#if $releases.length}<div class="mt-4">{@render entry(RELEASES, Rocket)}</div>{/if}
 </nav>
+
+{#if menu}
+	<Picker anchor={menu.anchor} owner={menu.owner} options={menuItems.map((a) => ({ id: a.label, label: a.label, value: a }))} placeholder="{menu.name}…" onpick={(a: Item) => ((menu = null), a.run())} onclose={() => (menu = null)}>
+		{#snippet icon(a: Item)}<a.Icon class="size-3.5 text-text-muted" />{/snippet}
+	</Picker>
+{/if}

@@ -39,6 +39,8 @@ const issue = (n: number, summary: string, status: keyof typeof STATUS, assignee
 		created: '2026-11-30T10:00:00.000+0000',
 		updated: `2026-12-0${n}T10:00:00.000+0000`,
 		duedate: n === 2 ? '2026-12-01' : null,
+		// the site's Start date: DEMO-2 runs Nov 25 to its due date
+		customfield_3: n === 2 ? '2026-11-25' : null,
 		resolutiondate: status === 'done' ? `2026-12-0${n}T10:00:00.000+0000` : null,
 		description: doc(`Steps to reproduce ${summary}`),
 		comment: { comments: n === 1 ? [{ id: 'c1', author: ANN, body: doc('Looks good to me'), created: '2026-12-01T09:00:00.000+0000' }] : [] },
@@ -47,6 +49,8 @@ const issue = (n: number, summary: string, status: keyof typeof STATUS, assignee
 		issuelinks: [] as any[],
 		timetracking: {} as Record<string, number>,
 		watches: { isWatching: false, watchCount: 0 },
+		// the site's Reviewer: Ann reviews DEMO-3
+		customfield_9: n === 3 ? ANN : null,
 		customfield_1: n === 1 ? TEAMS[0] : null,
 		customfield_2: n === 1 ? 'https://gitlab.example.com/acme/app/-/merge_requests/7' : n === 3 ? 'https://gitlab.example.com/acme/app/-/merge_requests/8' : null,
 		...extra
@@ -152,6 +156,14 @@ export async function fakeJira(page: Page) {
 				jira.filters.push(f);
 				return json(route, { ...f, favourite: body.favourite });
 			}
+			// a rank: the issue goes just before or after the other, in the order every search answers in
+			if (path === 'agile/1.0/issue/rank') {
+				const moved = find(body.issues[0])!;
+				jira.issues = jira.issues.filter((x) => x !== moved);
+				const at = jira.issues.findIndex((x) => x.key === (body.rankBeforeIssue ?? body.rankAfterIssue));
+				jira.issues.splice(body.rankBeforeIssue ? at : at + 1, 0, moved);
+				return route.fulfill({ status: 204 });
+			}
 			const unfav = path.match(/^api\/2\/filter\/(\d+)\/favourite$/)?.[1];
 			if (unfav) jira.filters = jira.filters.filter((f) => f.id !== unfav);
 			else if (path.endsWith('/transitions') && i) i.fields.status = Object.values(STATUS).find((s) => s.id === body.transition.id)!;
@@ -220,7 +232,7 @@ export async function fakeJira(page: Page) {
 				{ id: '20', name: '2.0', released: false, startDate: '2099-12-01', releaseDate: '2099-12-20' }
 			]);
 		if (path === 'api/2/myself') return json(route, ME);
-		if (path === 'api/2/field') return json(route, [{ id: 'customfield_1', name: 'Team', schema: { type: 'team' } }]);
+		if (path === 'api/2/field') return json(route, [{ id: 'customfield_1', name: 'Team', schema: { type: 'team' } }, { id: 'customfield_3', name: 'Start date', schema: { type: 'date' } }, { id: 'customfield_9', name: 'Reviewer', schema: { type: 'user' } }]);
 		if (path === 'api/2/issueLinkType') return json(route, { issueLinkTypes: LINK_TYPES });
 		if (path === 'api/2/filter/favourite') return json(route, jira.filters);
 		if (path === 'agile/1.0/board') return json(route, { values: [] });

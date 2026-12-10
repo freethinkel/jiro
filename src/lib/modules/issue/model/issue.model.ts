@@ -65,6 +65,8 @@ async function fetchIssue(key: string) {
 		issue.history = cached?.history;
 		// the team comes with a view's sync, which knows the Team field's id
 		issue.team = cached?.team;
+		issue.start = cached?.start;
+		issue.reviewers = cached?.reviewers;
 		if (cached?.status.id === issue.status.id) issue.transitions = cached.transitions;
 		// the files' media ids found last time: the text shows its files at once
 		const ids = new Map(cached?.attachments?.map((a) => [a.id, a.mediaId]));

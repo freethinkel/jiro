@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test';
 import { matches } from '#lib/modules/views/model/display.model.ts';
 import type { Issue } from '#lib/shared/jira/api.ts';
 
-const issue = { status: { name: 'Open' }, type: 'Bug', labels: ['ui', 'web'] } as Issue;
+const issue = { status: { name: 'Open' }, type: 'Bug', labels: ['ui', 'web'], project: { key: 'A', name: 'Apps' }, priority: 'High', reporter: { id: 'ann', name: 'Ann' } } as Issue;
 
 test('facets: none passes all; any of one kind; every kind must match', () => {
 	expect(matches([], issue)).toBe(true);
@@ -11,6 +11,11 @@ test('facets: none passes all; any of one kind; every kind must match', () => {
 	expect(matches(['s:Done'], issue)).toBe(false);
 	expect(matches(['s:Open', 't:Bug', 'l:web'], issue)).toBe(true);
 	expect(matches(['s:Open', 't:Story'], issue)).toBe(false);
+	expect(matches(['y:High', 'j:A', 'r:ann'], issue)).toBe(true);
+	expect(matches(['y:Low'], issue)).toBe(false);
+	expect(matches(['r:bob'], { ...issue, reporter: null })).toBe(false);
+	expect(matches(['v:bob'], issue)).toBe(false);
+	expect(matches(['v:bob'], { ...issue, reviewers: [{ id: 'bob', name: 'Bob' }] })).toBe(true);
 });
 
 test('withFilter: people and facets as JQL, before ORDER BY', async () => {
@@ -19,6 +24,10 @@ test('withFilter: people and facets as JQL, before ORDER BY', async () => {
 	expect(withFilter('project = A ORDER BY updated DESC', ['ann', '-'], ['s:In Review', 't:Bug', 'l:ui'])).toBe(
 		'(project = A) AND ((assignee in ("ann") OR assignee is EMPTY) AND status in ("In Review") AND issuetype in ("Bug") AND labels in ("ui")) ORDER BY updated DESC'
 	);
+	expect(withFilter('project = A', [], ['y:High', 'j:B', 'r:ann'])).toBe('(project = A) AND (priority in ("High") AND project in ("B") AND reporter in ("ann"))');
+	// reviewers by the site's field; left out where it has none
+	expect(withFilter('project = A', [], ['v:bob'], 'customfield_9')).toBe('(project = A) AND (cf[9] in ("bob"))');
+	expect(withFilter('project = A', [], ['v:bob'])).toBe('project = A');
 });
 
 test("doneOf: a view's JQL without its unresolved clause, narrowed to the done of 90 days; none for a view that keeps them", async () => {

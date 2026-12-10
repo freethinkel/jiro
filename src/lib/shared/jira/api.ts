@@ -63,8 +63,12 @@ export type Issue = {
   /** When it was resolved (else when a Done one got there), and its due date (a day, `2026-12-10`); null when not. */
   resolved?: string | null;
   due?: string | null;
+  /** The site's Start date field (a day), as Timeline starts a bar: only from a view's sync, as the team. */
+  start?: string | null;
   /** The site's Atlassian Team field's team, by name: only from a view's sync (it knows the field's id). */
   team?: string | null;
+  /** Who reviews it, in the site's Reviewer field (one user or several): only from a view's sync, as the team. */
+  reviewers?: User[];
   /** Jira's resolution ("Done", "Won't Do"); null when the workflow sets none. */
   resolution?: string | null;
   // only after the issue was opened

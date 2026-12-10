@@ -4,7 +4,7 @@ import { expect, test } from 'bun:test';
 import { change } from '#lib/shared/jira/fields.ts';
 import { api, JiraError, useSite } from '#lib/shared/jira/api.ts';
 import { asking, assign, attach, comment, create, flush, issues, notice, open, prioritize, queue, setField, setLabels, transition } from '#lib/modules/issue/model/index.ts';
-import { BUILTIN, lists, sync } from '#lib/modules/views/model/index.ts';
+import { BUILTIN, chooseField, fieldsFor, lists, rank, ranked, reviewerField, startField, sync } from '#lib/modules/views/model/index.ts';
 import { error, me, offline } from '#lib/modules/session/model/index.ts';
 
 const raw = (key: string, updated: string) => ({
@@ -288,4 +288,57 @@ test('Jira says not now: a 503 keeps a queued write, a lost session too; a 429 p
 	} finally {
 		jiraSays = undefined;
 	}
+});
+
+test('rank: a view ordered by rank reorders at once and tells Jira; a refusal puts the order back; others stay put', async () => {
+	expect([ranked('project = A ORDER BY Rank ASC'), ranked('x = 1 order by rank desc, created'), ranked('x = 1 ORDER BY updated DESC')]).toEqual(['asc', 'desc', null]);
+	const view = { id: 'r', name: 'Ranked', jql: 'project = A ORDER BY Rank' };
+	const sent: any[] = [];
+	let refuse = false;
+	jiraSays = (method, url, body) => {
+		if (!url.endsWith('/agile/1.0/issue/rank')) return;
+		sent.push(body);
+		return refuse ? new Response(JSON.stringify({ errorMessages: ['No ranking here'] }), { status: 403 }) : new Response(null, { status: 204 });
+	};
+	lists.set({ ...lists.get(), r: { keys: ['A-1', 'A-2', 'A-3'], at: 1 }, mine: { keys: ['A-1', 'A-2'], at: 1 } });
+
+	const p = rank(view, 'A-3', { before: 'A-1' });
+	expect(lists.get().r.keys).toEqual(['A-3', 'A-1', 'A-2']);
+	await p;
+	await rank(view, 'A-3', { after: 'A-2' });
+	// where it already is: nothing to ask
+	await rank(view, 'A-3', { after: 'A-2' });
+	expect(sent).toEqual([
+		{ issues: ['A-3'], rankBeforeIssue: 'A-1' },
+		{ issues: ['A-3'], rankAfterIssue: 'A-2' }
+	]);
+
+	// lowest first: before on screen is after in rank
+	await rank({ ...view, jql: 'project = A ORDER BY Rank DESC' }, 'A-3', { before: 'A-1' });
+	expect(sent[2]).toEqual({ issues: ['A-3'], rankAfterIssue: 'A-1' });
+
+	refuse = true;
+	await expect(rank(view, 'A-2', { before: 'A-3' })).rejects.toThrow('No ranking here');
+	expect(lists.get().r.keys).toEqual(['A-3', 'A-1', 'A-2']);
+
+	await rank(BUILTIN[0], 'A-2', { before: 'A-1' });
+	expect(lists.get().mine.keys).toEqual(['A-1', 'A-2']);
+	jiraSays = undefined;
+});
+
+test('a site’s Start date and Reviewer: Jira’s English names by default, the field the user names instead', async () => {
+	jiraSays = (_, url) =>
+		url.endsWith('/api/2/field')
+			? new Response(JSON.stringify([{ id: 'customfield_3', name: 'Start date', schema: { type: 'date' } }, { id: 'customfield_7', name: 'Начало', schema: { type: 'date' } }, { id: 'customfield_9', name: 'Ревьюер', schema: { type: 'array', items: 'user' } }, { id: 'summary', name: 'Summary', schema: { type: 'string' } }]))
+			: undefined;
+	expect((await fieldsFor('start')).fields.map((f) => f.id).sort()).toEqual(['customfield_3', 'customfield_7']);
+	expect(await fieldsFor('reviewer')).toEqual({ fields: [{ id: 'customfield_9', name: 'Ревьюер' }], current: undefined });
+
+	await chooseField('reviewer', 'customfield_9');
+	await chooseField('start', 'customfield_7');
+	expect([startField.get(), reviewerField.get(), (await fieldsFor('start')).current]).toEqual(['customfield_7', 'customfield_9', 'customfield_7']);
+	await chooseField('start', null);
+	await chooseField('reviewer', null);
+	expect([startField.get(), reviewerField.get()]).toEqual(['customfield_3', null]);
+	jiraSays = undefined;
 });

@@ -28,6 +28,26 @@ try {
 /** A viewer's UI choice, kept in this browser as JSON under `jiro.<key>` and the same in every tab of it. */
 export const kept = <T>(key: string, initial: T) => persistentJSON<T>(`jiro.${key}`, initial);
 
+/**
+ * An attachment for an element at the end of a scroller (its parent): `more()` while the element is within a screen of
+ * the scroller's view, again after each frame while it stays there. A long list renders what is near the screen.
+ */
+export const nearEnd = (more: () => void) => (el: HTMLElement) => {
+	let frame = 0;
+	const io = new IntersectionObserver(
+		([e]) => {
+			if (!e.isIntersecting) return;
+			more();
+			// observing anew reports where it is once the new rows are in
+			io.unobserve(el);
+			frame = requestAnimationFrame(() => io.observe(el));
+		},
+		{ root: el.parentElement, rootMargin: '100%' }
+	);
+	io.observe(el);
+	return () => (cancelAnimationFrame(frame), io.disconnect());
+};
+
 /** 1rem in px: the root font-size, the UI's scale (app.css). */
 export const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 
@@ -54,7 +74,9 @@ export function ago(at: string) {
 export type Box = { left: number; top: number; right: number; bottom: number };
 
 /**
- * Closes a popover on a press or scroll outside `inside()`, a resize or leaving the window; returns the cleanup.
+ * Closes a popover on a press outside `inside()`, a scroll that moves one of them (the popover stays where its owner
+ * was), a resize or leaving the window; returns the cleanup. Any other scroll leaves it: a timeline scrolls itself to
+ * today when Display switches to it.
  * A phone's keyboard is neither: it changes only the window's height, and iOS scrolls the document (which never scrolls
  * here otherwise) to the field.
  */
@@ -62,14 +84,24 @@ export function dismissOn(inside: () => Array<Element | null | undefined>, onclo
 	const outside = (e: Event) => e.target !== document && !inside().some((el) => el?.contains(e.target as Node)) && onclose();
 	const width = innerWidth;
 	const resize = () => innerWidth !== width && onclose();
+	const scroll = (e: Event) => e.target !== document && inside().some((el) => el && (e.target as Node).contains(el)) && onclose();
 	addEventListener('pointerdown', outside, true);
-	addEventListener('scroll', outside, true);
+	addEventListener('scroll', scroll, true);
 	addEventListener('resize', resize);
 	addEventListener('blur', onclose);
 	return () => {
 		removeEventListener('pointerdown', outside, true);
-		removeEventListener('scroll', outside, true);
+		removeEventListener('scroll', scroll, true);
 		removeEventListener('resize', resize);
 		removeEventListener('blur', onclose);
 	};
+}
+
+/** The key of the card or row (`data-key`) in `box` a drag at `e` would land before, the dragged one (`skip`) aside; null: after the last. */
+export function dropBefore(e: DragEvent, box: Element, skip?: string): string | null {
+	for (const el of box.querySelectorAll<HTMLElement>('[data-key]')) {
+		const r = el.getBoundingClientRect();
+		if (el.dataset.key !== skip && e.clientY < r.top + r.height / 2) return el.dataset.key!;
+	}
+	return null;
 }

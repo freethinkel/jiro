@@ -9,7 +9,7 @@ import { queue } from '#lib/modules/issue/model/queue.model.ts';
 import { undos } from '#lib/modules/issue/model/edit.model.ts';
 import { pipelineEvents } from '#lib/modules/issue/model/mr.model.ts';
 import { releases } from '#lib/modules/views/model/releases.model.ts';
-import { adoptViews, boards, filters, inboxSince, lists, teamField, type List } from '#lib/modules/views/model/views.model.ts';
+import { adoptViews, boards, filters, inboxSince, lists, reviewerField, startField, teamField, type List } from '#lib/modules/views/model/views.model.ts';
 
 /** The cache is read: the page can render. */
 export const ready = atom(false);
@@ -17,7 +17,7 @@ export const ready = atom(false);
 export const lastSite = kept('site', '');
 
 // bumped when an Issue gains fields: the delta sync never refetches an unchanged issue, so the cached ones are dropped
-const SCHEMA = 10;
+const SCHEMA = 12;
 
 export async function load() {
 	// the site last picked here, or any signed in to
@@ -39,6 +39,8 @@ export async function load() {
 	adoptViews(kv.views);
 	filters.set(kv.filters ?? []);
 	teamField.set(current ? kv.teamField : undefined);
+	startField.set(current ? kv.startField : undefined);
+	reviewerField.set(current ? kv.reviewerField : undefined);
 	boards.set(kv.boards ?? []);
 	releases.set(kv.releases ?? []);
 	fieldMeta.set((current && kv.fields) || {});

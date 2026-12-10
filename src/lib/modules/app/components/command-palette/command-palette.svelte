@@ -5,9 +5,9 @@
 <script lang="ts">
 	import Search from '@lucide/svelte/icons/search';
 	import { FIELDS, normalize, search, type Issue, type View } from '#lib/shared/jira/api.ts';
-	import { boards, projects, releases, views } from '#lib/modules/views/model/index.ts';
+	import { boards, favourite, filters, findFilters, projects, releases, views } from '#lib/modules/views/model/index.ts';
 	import { issues } from '#lib/modules/issue/model/index.ts';
-	import { me } from '#lib/modules/session/model/index.ts';
+	import { fail, me } from '#lib/modules/session/model/index.ts';
 	import { JiraIcon } from '#lib/shared/components/jira-icon/index.ts';
 	import { StatusIcon } from '#lib/modules/issue/components/status-icon/index.ts';
 
@@ -19,7 +19,7 @@
 	let query = $state('');
 	let active = $state(0);
 	// Jira's answer for the query it was asked: the cache answers at once, Jira adds what the cache doesn't have
-	let remote = $state<{ q: string; issues: Issue[] }>({ q: '', issues: [] });
+	let remote = $state<{ q: string; issues: Issue[]; filters: View[] }>({ q: '', issues: [], filters: [] });
 
 	const KEY = /^[a-z][a-z0-9_]+-\d+$/i;
 	const local = $derived.by(() => {
@@ -41,8 +41,11 @@
 			const text = `text ~ "${q.replace(/["\\]/g, '\\$&')}*"`;
 			// a key that doesn't exist makes Jira refuse the whole query: asked on its own
 			const asks = [KEY.test(q) ? search(kind, `key = ${q.toUpperCase()}`, FIELDS, 1) : Promise.resolve([]), search(kind, `${text} ORDER BY updated DESC`, FIELDS, 20)];
-			const found = (await Promise.allSettled(asks)).flatMap((r) => (r.status === 'fulfilled' ? r.value : [])).map(normalize);
-			if (query.trim() === q) remote = { q, issues: found };
+			const [found, f] = await Promise.all([
+				Promise.allSettled(asks).then((all) => all.flatMap((r) => (r.status === 'fulfilled' ? r.value : [])).map(normalize)),
+				findFilters(q).catch(() => [])
+			]);
+			if (query.trim() === q) remote = { q, issues: found, filters: f };
 		}, 250);
 		return () => clearTimeout(t);
 	});
@@ -53,6 +56,10 @@
 		if (q)
 			for (const v of [...$views, ...$boards, ...$releases, ...$projects].filter((v: View) => v.name.toLowerCase().includes(q)).slice(0, 5))
 				out.push({ section: 'Views', id: `v:${v.id}`, label: v.name, run: () => onview(v.id) });
+		// Jira's other filters: picking one makes it a favourite, so it stays in the sidebar (its × takes it off again)
+		if (remote.q === query.trim())
+			for (const v of remote.filters.filter((f) => !$filters.some((x) => x.id === f.id)))
+				out.push({ section: 'Jira filters', id: `jf:${v.id}`, label: v.name, hint: 'Add to Filters', run: () => favourite(v).then(() => onview(v.id), fail) });
 		const seen = new Set<string>();
 		const more = remote.q === query.trim() ? remote.issues : [];
 		for (const i of [...local, ...more]) {

@@ -23,8 +23,19 @@ const plain = (r: Rich) => (!r ? '' : typeof r === 'string' ? r : walk(r)).repla
 // a mention: ADF's mention node with the account id (Server's wiki markup has [~name], checked above)
 const mentions = (n: Adf, id: string): boolean => (n.type === 'mention' && n.attrs?.id === id) || (n.content ?? []).some((c) => mentions(c, id));
 
+// by the issue as it is: Inbox asks again on every change to any issue, and an unchanged one is the same object
+const known = new WeakMap<Issue, { me: User; events: Event[] }>();
+
 /** Others' comments and changes on the issue, oldest first. `me`: whose they are not, and whom a mention names. */
 export function eventsOf(i: Issue, me: User): Event[] {
+	const hit = known.get(i);
+	if (hit?.me === me) return hit.events;
+	const events = read(i, me);
+	known.set(i, { me, events });
+	return events;
+}
+
+function read(i: Issue, me: User): Event[] {
 	const out: Event[] = [];
 	for (const c of i.comments ?? []) {
 		if (!c.author || c.author.id === me.id || c.pending) continue;

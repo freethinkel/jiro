@@ -6,7 +6,7 @@
 	import { MrStatus } from '#lib/modules/issue/components/mr-status/index.ts';
 	import { Avatar } from '#lib/shared/components/avatar/index.ts';
 	import type { Prop } from '#lib/modules/issue/components/prop-picker/index.ts';
-	import { color, day } from '#lib/shared/helpers/ui.ts';
+	import { color, day, dropBefore, nearEnd } from '#lib/shared/helpers/ui.ts';
 	import { JiraIcon } from '#lib/shared/components/jira-icon/index.ts';
 	import { StatusIcon } from '#lib/modules/issue/components/status-icon/index.ts';
 
@@ -21,8 +21,9 @@
 		onerror,
 		marked = [],
 		onmark,
-		onprop
-	}: { issues: Issue[]; /** Updated since last looked at: a dot. */ unread: (i: Issue) => boolean; /** The properties a card shows (Display). */ show: string[]; /** Jira's columns, on a board view. */ config?: BoardColumn[]; selected: string | null; onselect: (key: string) => void; /** + on a column: a new issue that lands in it. */ oncreate?: (c: Column) => void; onerror: (e: unknown) => void; /** The cards marked for a change to all of them. */ marked?: string[]; /** ⌘/Ctrl-click marks a card or unmarks it, ⇧-click marks up to it (`range`). */ onmark?: (key: string, range: boolean) => void; /** A click on a card's assignee, priority or labels: a picker for it under `el`. */ onprop?: (el: HTMLElement, issue: Issue, prop: Prop) => void } = $props();
+		onprop,
+		onrank
+	}: { issues: Issue[]; /** Updated since last looked at: a dot. */ unread: (i: Issue) => boolean; /** The properties a card shows (Display). */ show: string[]; /** Jira's columns, on a board view. */ config?: BoardColumn[]; selected: string | null; onselect: (key: string) => void; /** + on a column: a new issue that lands in it. */ oncreate?: (c: Column) => void; onerror: (e: unknown) => void; /** The cards marked for a change to all of them. */ marked?: string[]; /** ⌘/Ctrl-click marks a card or unmarks it, ⇧-click marks up to it (`range`). */ onmark?: (key: string, range: boolean) => void; /** A click on a card's assignee, priority or labels: a picker for it under `el`. */ onprop?: (el: HTMLElement, issue: Issue, prop: Prop) => void; /** A card dropped before or after another of its column, where the view is in Jira's rank; none: cards keep their order. */ onrank?: (key: string, to: { before: string } | { after: string }) => void } = $props();
 	const prop = (e: MouseEvent) => (e.target as Element).closest<HTMLElement>('[data-prop]');
 
 	// the cards' MRs, as the list asks for them
@@ -35,8 +36,17 @@
 	// the card being dragged and the statuses its workflow lets it go to (they arrive with its transitions)
 	let drag = $state<{ key: string; targets: Status[] } | null>(null);
 	let over = $state<string | null>(null);
+	// the card of `over` the dragged one would land before (null: after its last), where cards can be reordered
+	let before = $state<string | null>(null);
+	const home = (c: Column) => c.issues.some((i) => i.key === drag?.key);
 	const cols = $derived(columns(issues, drag?.targets, config));
 	const can = (c: Column) => !!drag && drag.targets.some((s) => c.statuses.includes(s.id));
+
+	// a column renders its first cards, more as its end nears, and always down to the selected one: hundreds of cards
+	// made at once cost a switch to the board a few hundred ms
+	const CARDS = 30;
+	let grown = $state<Record<string, number>>({});
+	const room = (c: Column) => Math.max(grown[c.id] ?? CARDS, c.issues.findIndex((i) => i.key === selected) + CARDS);
 
 	function dragstart(e: DragEvent, i: Issue) {
 		e.dataTransfer!.effectAllowed = 'move';
@@ -49,8 +59,12 @@
 	function drop(e: DragEvent, c: Column) {
 		e.preventDefault();
 		const key = drag?.key;
-		drag = over = null;
-		if (key) moveTo(key, c.statuses).catch(onerror);
+		const to = before;
+		drag = over = before = null;
+		if (!key) return;
+		const last = c.issues.findLast((i) => i.key !== key);
+		if (onrank && (to || last)) onrank(key, to ? { before: to } : { after: last!.key });
+		moveTo(key, c.statuses).catch(onerror);
 	}
 </script>
 
@@ -58,8 +72,8 @@
 <div class="flex min-h-0 flex-1 gap-4 overflow-x-auto px-3 pb-3 max-md:snap-x max-md:snap-mandatory max-md:scroll-px-3">
 	{#each cols as c (c.id)}
 		<section
-			class="flex w-80 max-w-[calc(100vw-3rem)] shrink-0 snap-start flex-col rounded-xl transition-colors {over === c.id ? 'bg-accent-tint ring-1 ring-accent/40' : 'bg-column'} {drag && !can(c) && !c.issues.some((i) => i.key === drag?.key) ? 'opacity-50' : ''}"
-			ondragover={(e) => can(c) && (e.preventDefault(), (over = c.id))}
+			class="flex w-80 max-w-[calc(100vw-3rem)] shrink-0 snap-start flex-col rounded-xl transition-colors {over === c.id && !home(c) ? 'bg-accent-tint ring-1 ring-accent/40' : 'bg-column'} {drag && !can(c) && !home(c) ? 'opacity-50' : ''}"
+			ondragover={(e) => (can(c) || (onrank && home(c))) && (e.preventDefault(), (over = c.id), (before = onrank ? dropBefore(e, e.currentTarget, drag?.key) : null))}
 			ondragleave={(e) => !(e.currentTarget as Element).contains(e.relatedTarget as Node) && (over = null)}
 			ondrop={(e) => drop(e, c)}
 			aria-label={c.name}
@@ -73,13 +87,15 @@
 				{/if}
 			</div>
 			<div class="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto px-2 pb-[calc(0.5rem+var(--page-bottom)+var(--tab-bar))]">
-				{#each c.issues as i (i.key)}
+				{#each c.issues.slice(0, room(c)) as i (i.key)}
+					<!-- where the dragged card would land: a line of no height of its own (its margins take back it and its gap) -->
+					{#if onrank && drag && over === c.id && before === i.key}<div class="-my-1 h-0.5 shrink-0 rounded-full bg-accent" data-drop-line></div>{/if}
 					<button
 						class="flex cursor-grab flex-col gap-2 pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none] rounded-lg border border-transparent bg-raised px-3 py-2.5 text-left active:cursor-grabbing shadow-[0_0_0_1px_var(--raised-edge),0_1px_3px_rgb(0_0_0/0.08)] [contain-intrinsic-size:auto_5rem] [content-visibility:auto] {marked.includes(i.key) ? 'border-accent bg-selected' : selected === i.key ? 'border-accent' : 'mouse-hover:bg-raised-hover'} {drag?.key === i.key ? 'opacity-40' : ''}"
 						data-key={i.key}
 						draggable={!touch}
 						ondragstart={(e) => dragstart(e, i)}
-						ondragend={() => (drag = over = null)}
+						ondragend={() => (drag = over = before = null)}
 						aria-pressed={marked.includes(i.key) || undefined}
 						onclick={(e) => {
 							const p = onprop && prop(e);
@@ -117,6 +133,8 @@
 						{/if}
 					</button>
 				{/each}
+				{#if onrank && drag && over === c.id && before === null && c.issues.length}<div class="-my-1 h-0.5 shrink-0 rounded-full bg-accent" data-drop-line></div>{/if}
+				{#if room(c) < c.issues.length}<div class="h-px shrink-0" {@attach nearEnd(() => (grown[c.id] = room(c) + CARDS))}></div>{/if}
 			</div>
 		</section>
 	{/each}

@@ -53,6 +53,39 @@ test('list and board, Display grouping, Filter', async ({ page }) => {
 	await picker(page).getByRole('option', { name: /^Lyra/ }).click();
 	await expect(page.locator('main [data-key]')).toHaveCount(1);
 	await expect(row(page, 'DEMO-1')).toBeVisible();
+	// and its Reviewer field: who reviews the view's issues
+	await picker(page).getByRole('option', { name: /^Lyra/ }).click();
+	await picker(page).getByRole('button', { name: 'Back' }).click();
+	await picker(page).getByRole('option', { name: 'Reviewer' }).click();
+	await picker(page).getByRole('option', { name: /Ann Lee/ }).click();
+	await expect(page.locator('main [data-key]')).toHaveCount(1);
+	await expect(row(page, 'DEMO-3')).toBeVisible();
+});
+
+test('timeline: a bar from the start date to the due date, the undated folded at the end', async ({ page }) => {
+	const jira = await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-1').waitFor();
+	await page.keyboard.press('g');
+	await page.keyboard.press('t');
+	await expect(row(page, 'DEMO-2').getByTitle('Nov 25 – Dec 1')).toBeVisible();
+	await expect(row(page, 'DEMO-1')).toHaveCount(0);
+	await page.getByRole('button', { name: /No dates 4/ }).click();
+	await expect(row(page, 'DEMO-1')).toBeVisible();
+	// from Display too, which stays open while the timeline scrolls itself to today
+	await page.keyboard.press('g');
+	await page.keyboard.press('l');
+	await page.getByRole('button', { name: 'Display' }).click();
+	await page.getByRole('dialog', { name: 'Display' }).getByRole('button', { name: 'Timeline' }).click();
+	await expect(row(page, 'DEMO-2')).toBeVisible();
+	await expect(page.getByRole('dialog', { name: 'Display' })).toBeVisible();
+	// a row's assignee and status change from here, as in the list
+	await row(page, 'DEMO-2').locator('[data-prop="assignee"]').click();
+	await expect(page).not.toHaveURL(/DEMO-2/);
+	await picker(page).getByRole('option', { name: /Ann Lee/ }).click();
+	await expect.poll(() => jira.writes.at(-1)).toMatchObject({ path: 'api/2/issue/DEMO-2', body: { fields: { assignee: { accountId: 'ann' } } } });
+	await row(page, 'DEMO-2').locator('[data-status]').click();
+	await expect(picker(page).getByRole('option', { name: /In Development/ })).toBeVisible();
 });
 
 test('an issue in full: text, properties, activity; Esc goes back', async ({ page }) => {
@@ -796,6 +829,34 @@ test.describe('a touch screen', () => {
 	});
 });
 
+test('a phone shows where it goes: an issue slides in and back out, another view fades', async ({ page }) => {
+	await page.setViewportSize({ width: 393, height: 852 });
+	await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-1').waitFor();
+	// each move the page announced for its view transition, and its end
+	await page.evaluate(() => {
+		const w = window as unknown as { moves: string[] };
+		w.moves = [];
+		new MutationObserver(() => w.moves.push(document.documentElement.dataset.nav ?? 'done')).observe(document.documentElement, { attributeFilter: ['data-nav'] });
+	});
+	const moves = () => page.evaluate(() => (window as unknown as { moves: string[] }).moves);
+	await row(page, 'DEMO-1').click();
+	await expect(detail(page)).toContainText('Login button does nothing');
+	await expect.poll(moves).toEqual(['push', 'done']);
+	await page.getByRole('button', { name: 'Back to list' }).click();
+	await expect.poll(moves).toEqual(['push', 'done', 'pop', 'done']);
+	await page.getByRole('button', { name: 'Recently updated' }).click();
+	await expect(page.getByRole('heading', { name: 'Recently updated' })).toBeVisible();
+	await expect.poll(moves).toEqual(['push', 'done', 'pop', 'done', 'fade', 'done']);
+
+	// a wide screen shows both at once: nothing moves
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await row(page, 'DEMO-1').click();
+	await expect(detail(page)).toContainText('Login button does nothing');
+	expect(await moves()).toHaveLength(6);
+});
+
 test('Inbox: the unread dot marks that line read without opening it; lines sit under their day', async ({ page }) => {
 	const jira = await fakeJira(page);
 	await signIn(page);
@@ -1102,4 +1163,36 @@ test('⌘Z still takes a change back after a reload', async ({ page }) => {
 	await expect(assignee).toContainText('Ann Lee');
 	await page.keyboard.press('ControlOrMeta+z');
 	await expect.poll(() => jira.writes.at(-1)?.body).toEqual({ fields: { assignee: { accountId: 'me' } } });
+});
+
+test('a board in Jira’s rank: a card dragged above another of its column stays there, and Jira ranks it', async ({ page }) => {
+	const jira = await fakeJira(page);
+	jira.filters = [{ id: '7', name: 'Ranked', jql: 'project = DEMO ORDER BY Rank ASC' }];
+	await signIn(page);
+	await page.locator('nav').getByRole('button', { name: 'Ranked' }).click();
+	await row(page, 'DEMO-1').waitFor();
+	await page.keyboard.press('2');
+	const open = page.locator('section[aria-label="Open"] [data-key]');
+	await expect(open).toHaveCount(2);
+	await page.locator('main [data-key="DEMO-2"]').dragTo(page.locator('main [data-key="DEMO-1"]'), { targetPosition: { x: 20, y: 3 } });
+	await expect.poll(() => open.evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.key))).toEqual(['DEMO-2', 'DEMO-1']);
+	await expect.poll(() => jira.writes.at(-1)).toMatchObject({ method: 'PUT', path: 'agile/1.0/issue/rank', body: { issues: ['DEMO-2'], rankBeforeIssue: 'DEMO-1' } });
+
+	// My issues is by its update time: a card there has nowhere else in its column to go
+	await page.locator('nav').getByRole('button', { name: 'My issues' }).click();
+	await page.keyboard.press('2');
+	await page.locator('main [data-key="DEMO-2"]').dragTo(page.locator('main [data-key="DEMO-1"]'), { targetPosition: { x: 20, y: 3 } });
+	expect(jira.writes.filter((w) => w.path === 'agile/1.0/issue/rank')).toHaveLength(1);
+});
+
+test('⌘K names the site’s Start date field: a picker of its date fields, and the issues are fetched again', async ({ page }) => {
+	await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-1').waitFor();
+	await page.keyboard.press('ControlOrMeta+k');
+	await page.getByPlaceholder('Search issues, views, actions…').fill('start date');
+	await page.keyboard.press('Enter');
+	await Promise.all([page.waitForEvent('load'), picker(page).getByRole('option', { name: 'Start date' }).click()]);
+	await row(page, 'DEMO-1').waitFor();
+	expect(await page.evaluate(() => JSON.parse(localStorage['jiro.siteFields']))).toEqual({ 'https://demo.atlassian.net': { start: 'customfield_3' } });
 });

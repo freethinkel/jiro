@@ -16,7 +16,8 @@
 	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
 	import X from '@lucide/svelte/icons/x';
 	import { Spring } from 'svelte/motion';
-	import { goto } from '$app/navigation';
+	import { tick } from 'svelte';
+	import { goto, onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { Avatar } from '#lib/shared/components/avatar/index.ts';
 	import { CommandPalette, type Action } from '#lib/modules/app/components/command-palette/index.ts';
@@ -27,6 +28,7 @@
 	import { IssueBoard } from '#lib/modules/issue/components/issue-board/index.ts';
 	import { IssueInsights } from '#lib/modules/issue/components/issue-insights/index.ts';
 	import { IssueList } from '#lib/modules/issue/components/issue-list/index.ts';
+	import { IssueTimeline } from '#lib/modules/issue/components/issue-timeline/index.ts';
 	import { IssueMenu } from '#lib/modules/issue/components/issue-menu/index.ts';
 	import { PropPicker, type Prop } from '#lib/modules/issue/components/prop-picker/index.ts';
 	import { Picker } from '#lib/shared/components/picker/index.ts';
@@ -43,7 +45,7 @@
 	import type { Column } from '#lib/modules/issue/model/index.ts';
 	import { findReleases, overdue, releaseLine, RELEASES, releases } from '#lib/modules/views/model/index.ts';
 	import { ReleaseList } from '#lib/modules/views/components/release-list/index.ts';
-	import { boards, BUILTIN, chosenFacets, cut, extent, more, chosenPeople, choose, displays, listed, lists, matches, oldModes, projects, saveFilter, criteria, searched, searchFor, searchView, setDisplay, setFacets, shownProps, doneOf, DONE_DAYS, insightJql, kidsOf, sync, syncing, viewFor, views, warm, withFilter, type Mode } from '#lib/modules/views/model/index.ts';
+	import { boards, BUILTIN, chosenFacets, cut, extent, more, rank, ranked, chooseField, fieldsFor, chosenPeople, choose, displays, listed, lists, matches, oldModes, projects, reviewerField, saveFilter, criteria, searched, searchFor, searchView, setDisplay, setFacets, shownProps, doneOf, DONE_DAYS, insightJql, kidsOf, sync, syncing, viewFor, views, warm, withFilter, type Mode, type Role } from '#lib/modules/views/model/index.ts';
 	import { error, me } from '#lib/modules/session/model/index.ts';
 	import { diagnostics, ISSUES, load, ready, signOut } from '#lib/modules/app/model/index.ts';
 	import type { Box } from '#lib/shared/helpers/ui.ts';
@@ -92,7 +94,7 @@
 	$effect(() => void (kids && sync(kids, false, undefined, true)));
 	/** Search for the issues behind an Insights number, the Filter folded in. */
 	function searchInsight(clause: string, days: number) {
-		searchFor(withFilter(insightJql(view, clause, days), chosen, facets), {});
+		searchFor(withFilter(insightJql(view, clause, days), chosen, facets, $reviewerField), {});
 		go('search', null);
 	}
 
@@ -100,7 +102,7 @@
 	const display = $derived($displays[view.id] ?? {});
 	const mode = $derived(display.mode ?? oldModes[view.id] ?? (view.board ? 'board' : 'list'));
 	const show = $derived(shownProps(display));
-	const groups = $derived(group(shown, display.group ?? GROUP, display.order ?? 'jira'));
+	const groups = $derived(mode !== 'board' ? group(shown, display.group ?? GROUP, display.order ?? 'jira') : []);
 	// the rows in the order on screen: J/K step through them
 	const order = $derived(mode !== 'board' ? groups.flatMap((g) => g.issues) : columns(shown, [], view.board?.columns).flatMap((c) => c.issues));
 	const setMode = (m: Mode) => setDisplay(view.id, { mode: m });
@@ -109,7 +111,7 @@
 	async function saveAs(name: string) {
 		displayMenu = null;
 		try {
-			const v = await saveFilter(name, withFilter(view.jql, chosen, facets));
+			const v = await saveFilter(name, withFilter(view.jql, chosen, facets, $reviewerField));
 			setDisplay(v.id, { ...display, mode });
 			go(v.id, null);
 		} catch (e) {
@@ -124,6 +126,27 @@
 	const media = matchMedia('(max-width: 767px)');
 	let narrow = $state(media.matches);
 	media.addEventListener('change', (e) => (narrow = e.matches));
+	// A phone's moves between pages, shown as iOS shows them: an issue slides in over the list from the right and back
+	// out, anything else (another view, the next issue) fades. The browser's view transition, the motion in app.css by
+	// <html data-nav>; none where Safari's own back swipe has shown the move already
+	onNavigate((nav) => {
+		const [from, to] = [nav.from?.params, nav.to?.params];
+		if (!narrow || !from || !to || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+		if (nav.type === 'popstate' && nav.event.hasUAVisualTransition) return;
+		const kind = !from.key && to.key ? 'push' : from.key && !to.key ? 'pop' : from.key !== to.key || from.view !== to.view ? 'fade' : null;
+		if (!kind) return;
+		return new Promise<void>((resolve) => {
+			document.documentElement.dataset.nav = kind;
+			const moved = document.startViewTransition(async () => {
+				resolve();
+				await nav.complete.catch(() => {});
+				// the issue's own code, loaded with the first one opened: the page to slide in is the issue, not a blank
+				if (to.key) await import('#lib/modules/issue/components/issue-detail/issue-detail.svelte').then(tick, () => {});
+			});
+			moved.finished.catch(() => {}).then(() => delete document.documentElement.dataset.nav);
+		});
+	});
+
 	let drawer = $state(false);
 	/** Where a touch on the open sidebar began. */
 	let swipe: Touch | null = null;
@@ -249,6 +272,9 @@
 	let creating = $state<boolean | Column>(false);
 	/** A property's editor on the issue in front (open or looked at): its value there is the button. */
 	const editProp = (id: string) => document.querySelector<HTMLElement>(`[data-edit="${id}"]`)?.click();
+	// the site's Start date or Reviewer field, named from the palette where Jira's name for it isn't the English one
+	let fieldPick = $state<{ role: Role; fields: Array<{ id: string; name: string }>; current?: string } | null>(null);
+	const pickField = (role: Role) => fieldsFor(role).then((r) => (fieldPick = { role, ...r }), report);
 	const actions = $derived.by((): Action[] => {
 		const t = target;
 		const out: Action[] = [];
@@ -277,7 +303,10 @@
 			{ id: 'list', label: 'Show as list', hint: 'G L', run: () => setMode('list') },
 			{ id: 'board', label: 'Show as board', hint: 'G B', run: () => setMode('board') },
 			{ id: 'insights', label: 'Show insights', hint: 'G I', run: () => setMode('insights') },
+			{ id: 'timeline', label: 'Show as timeline', hint: 'G T', run: () => setMode('timeline') },
 			{ id: 'sync', label: 'Sync now', run: () => sync(view, true) },
+			{ id: 'start-field', label: 'Start date field…', run: () => pickField('start') },
+			{ id: 'reviewer-field', label: 'Reviewer field…', run: () => pickField('reviewer') },
 			{ id: 'diagnostics', label: 'Copy diagnostics', run: () => navigator.clipboard.writeText(diagnostics()).then(() => say('Diagnostics copied', true), report) },
 			{ id: 'report', label: 'Report a problem…', run: () => window.open(`${ISSUES}/new?body=${encodeURIComponent(`What happened:\n\n\n${diagnostics()}`)}`, '_blank') }
 		);
@@ -349,7 +378,7 @@
 	/**
 	 * Linear's keys. ⌘K the palette, ⌘. copies the issue's link. In the list J/K (↓/↑) move the highlight, Enter opens,
 	 * Space looks; on an open issue J/K go to the next and previous, Esc back. S status, A assignee, P priority, L labels
-	 * (on the issue in front), T log time, W watch, O Jira, C a new issue, G L / G B list or board, 1/2 too, / the search,
+	 * (on the issue in front), T log time, W watch, O Jira, C a new issue, G L / G B / G I / G T list, board, insights or timeline, 1–4 too, / the search,
 	 * X marks the row for a change to several, ? the keys.
 	 */
 	function keydown(e: KeyboardEvent) {
@@ -375,11 +404,11 @@
 		if (e.key === 'Escape' && displayMenu) return void (displayMenu = null);
 		if (e.metaKey || e.ctrlKey || e.altKey || typing || document.querySelector('[role=dialog], dialog[open]')) return;
 		const k = e.key.toLowerCase();
-		if (Date.now() - gAt < 1000 && (k === 'l' || k === 'b' || k === 'i')) {
+		if (Date.now() - gAt < 1000 && (k === 'l' || k === 'b' || k === 'i' || k === 't')) {
 			gAt = 0;
-			setMode(k === 'l' ? 'list' : k === 'b' ? 'board' : 'insights');
+			setMode(k === 'l' ? 'list' : k === 'b' ? 'board' : k === 'i' ? 'insights' : 'timeline');
 		} else if (k === 'g') gAt = Date.now();
-		else if (e.key === '1' || e.key === '2' || e.key === '3') setMode((['list', 'board', 'insights'] as const)[+e.key - 1]);
+		else if (e.key >= '1' && e.key <= '4') setMode((['list', 'board', 'insights', 'timeline'] as const)[+e.key - 1]);
 		else if (e.key === '/') {
 			e.preventDefault();
 			document.querySelector<HTMLInputElement>('input[type=search]')?.focus();
@@ -597,9 +626,12 @@
 					{:else if mode === 'insights'}
 						<IssueInsights issues={counted} name={view.name} {show} {capped} onopen={openIssue} onsearch={searchInsight} />
 					{:else if mode === 'board'}
-						<IssueBoard issues={shown} {show} unread={(i) => unread($seen, i)} config={view.board?.columns} selected={peek ?? cursor} onselect={tap} oncreate={(c) => (creating = c)} onerror={report} {marked} onmark={mark} onprop={pickProp} />
+						<!-- a view of its own: the board renders its first cards anew, not the last view's count -->
+						{#key view.id}<IssueBoard issues={shown} {show} unread={(i) => unread($seen, i)} config={view.board?.columns} selected={peek ?? cursor} onselect={tap} oncreate={(c) => (creating = c)} onerror={report} {marked} onmark={mark} onprop={pickProp} onrank={ranked(view.jql) ? (k, to) => rank(view, k, to).catch(report) : undefined} />{/key}
+					{:else if mode === 'timeline'}
+						{#key view.id}<IssueTimeline {groups} {show} unread={(i) => unread($seen, i)} selected={peek ?? cursor} onselect={openIssue} onstatus={pickStatus} onprop={pickProp} />{/key}
 					{:else}
-						<IssueList {groups} {show} unread={(i) => unread($seen, i)} selected={peek ?? cursor} onselect={tap} onstatus={pickStatus} onmove={display.group === 'none' ? undefined : (k, g) => moveToGroup(k, display.group ?? GROUP, g).catch(report)} {marked} onmark={mark} onprop={pickProp} more={capped} onend={() => more(view)} />
+						{#key view.id}<IssueList {groups} {show} unread={(i) => unread($seen, i)} selected={peek ?? cursor} onselect={tap} onstatus={pickStatus} onmove={display.group === 'none' ? undefined : (k, g) => moveToGroup(k, display.group ?? GROUP, g).catch(report)} {marked} onmark={mark} onprop={pickProp} more={capped} onend={() => more(view)} />{/key}
 					{/if}
 				{/if}
 			</main>
@@ -631,6 +663,20 @@
 		>
 			{#snippet icon(t: Transition)}<StatusIcon cat={t.to.cat} name={t.to.name} />{/snippet}
 		</Picker>
+	{/if}
+
+	{#if fieldPick}
+		{@const role = fieldPick.role}
+		{@const x = innerWidth / 2 - 8 * rem()}
+		<!-- under where the palette was; the cached issues go with the choice, so the page starts over -->
+		<Picker
+			anchor={{ left: x, right: x, top: 6 * rem(), bottom: 6 * rem() }}
+			options={[{ id: '', label: 'By Jira’s name for it', value: null }, ...fieldPick.fields.map((f) => ({ id: f.id, label: f.name, value: f.id as string | null }))]}
+			current={fieldPick.current ?? ''}
+			placeholder="{role === 'start' ? 'Start date' : 'Reviewer'} field…"
+			onpick={(id: string | null) => chooseField(role, id).then(() => location.reload(), report)}
+			onclose={() => (fieldPick = null)}
+		/>
 	{/if}
 
 	{#if rowProp}

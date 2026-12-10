@@ -164,6 +164,54 @@
 	}
 }
 
+/* A phone's moves between pages (issues.svelte starts the view transition and says which on <html data-nav>): `push`
+   slides the issue in from the right over the list, which gives way a little, as iOS's navigation does; `pop` is the
+   same backwards; `fade` is a short cross-fade. Only ever started on a phone with motion allowed. */
+:root[data-nav]::view-transition-old(root),
+:root[data-nav]::view-transition-new(root) {
+	animation: 0.38s cubic-bezier(0.32, 0.72, 0, 1) both;
+	mix-blend-mode: normal;
+}
+:root[data-nav='push']::view-transition-old(root) {
+	animation-name: nav-aside;
+}
+:root[data-nav='push']::view-transition-new(root) {
+	animation-name: nav-in;
+}
+:root[data-nav='pop']::view-transition-old(root) {
+	z-index: 1;
+	animation-name: nav-in;
+	animation-direction: reverse;
+	animation-timing-function: cubic-bezier(1, 0, 0.68, 0.28);
+}
+:root[data-nav='pop']::view-transition-new(root) {
+	animation-name: nav-aside;
+	animation-direction: reverse;
+	animation-timing-function: cubic-bezier(1, 0, 0.68, 0.28);
+}
+:root[data-nav='fade']::view-transition-old(root) {
+	animation: 0.18s ease both nav-fade reverse;
+}
+:root[data-nav='fade']::view-transition-new(root) {
+	animation: 0.18s ease both nav-fade;
+}
+@keyframes nav-in {
+	from {
+		translate: 100% 0;
+	}
+}
+@keyframes nav-aside {
+	to {
+		translate: -30% 0;
+		filter: brightness(0.92);
+	}
+}
+@keyframes nav-fade {
+	from {
+		opacity: 0;
+	}
+}
+
 /* iOS's floating glass: a phone's toolbar buttons, as Linear's */
 @utility glass {
 	background: color-mix(in srgb, var(--raised) 72%, transparent);

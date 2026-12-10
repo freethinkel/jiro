@@ -1,0 +1,157 @@
+<script lang="ts">
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import Ellipsis from '@lucide/svelte/icons/ellipsis';
+	import { untrack } from 'svelte';
+	import type { Group } from '#lib/modules/issue/model/grouping.ts';
+	import type { Prop } from '#lib/modules/issue/components/prop-picker/index.ts';
+	import type { Cat, Issue } from '#lib/shared/jira/api.ts';
+	import { kept, rem } from '#lib/shared/helpers/ui.ts';
+	import { Avatar } from '#lib/shared/components/avatar/index.ts';
+	import { JiraIcon } from '#lib/shared/components/jira-icon/index.ts';
+	import { StatusIcon } from '#lib/modules/issue/components/status-icon/index.ts';
+	import { dateOf, dayOf, months, span, today } from '#lib/modules/issue/model/index.ts';
+
+	// Jira's Timeline: the list's groups and rows, each issue a bar from its start date to its due date on the months
+	// around them; one date, a diamond on it. The issues with neither wait at the end, folded.
+	let {
+		groups,
+		show,
+		unread,
+		selected,
+		onselect,
+		onstatus,
+		onprop
+	}: { groups: Group[]; /** The properties a row shows (Display): the ones its narrow column has room for, TIMELINE_PROPS. */ show: string[]; /** Updated since last looked at: its title bold. */ unread: (i: Issue) => boolean; selected: string | null; onselect: (key: string) => void; /** A row's status icon clicked: its picker, under it. */ onstatus: (el: Element, issue: Issue) => void; /** Its priority or assignee clicked, as in the list. */ onprop: (el: Element, issue: Issue, prop: Prop) => void } = $props();
+	const has = (p: string) => show.includes(p);
+
+	function click(e: MouseEvent, issue: Issue) {
+		const icon = (e.target as Element).closest('[data-status]');
+		const prop = (e.target as Element).closest<HTMLElement>('[data-prop]');
+		if (prop) onprop(prop, issue, prop.dataset.prop as Prop);
+		else if (icon) onstatus(icon, issue);
+		else onselect(issue.key);
+	}
+
+	type Zoom = 'weeks' | 'months' | 'quarters';
+	const ZOOMS: [Zoom, string][] = [['weeks', 'Weeks'], ['months', 'Months'], ['quarters', 'Quarters']];
+	/** How wide a day is at each zoom, in rem. */
+	const WIDTH: Record<Zoom, number> = { weeks: 2.25, months: 0.6, quarters: 0.25 };
+	const zoom = kept<Zoom>('timelineZoom', 'months');
+	const w = $derived(WIDTH[$zoom] ?? WIDTH.months);
+
+	const COLOR: Record<Cat, string> = { new: 'var(--st-new)', indeterminate: 'var(--st-progress)', done: 'var(--st-done)' };
+	// the left column, and the lines' offset by it: the same width at each size
+	const SIDE = 'w-80 max-md:w-40';
+	const NONE = '~undated';
+	// a group's heading band, as the list's
+	const BAND = 'bg-[color-mix(in_srgb,var(--hover)_80%,var(--surface))]';
+
+	const now = dayOf(today());
+	const rows = $derived.by(() => {
+		const dated = groups.map((g) => ({ ...g, issues: g.issues.filter((i) => span(i)) })).filter((g) => g.issues.length);
+		const undated = groups.flatMap((g) => g.issues.filter((i) => !span(i)));
+		return undated.length ? [...dated, { id: NONE, label: 'No dates', issues: undated } as Group] : dated;
+	});
+	const cal = $derived(months(groups.flatMap((g) => g.issues.map(span).filter((s): s is [number, number] => !!s)), now));
+	const from = $derived(cal[0].start);
+	const days = $derived(cal.reduce((n, m) => n + m.days, 0));
+	const x = (d: number) => `${(d - from) * w}rem`;
+	// the days named under the months: each by weeks, Mondays by months, none by quarters
+	const ticks = $derived($zoom === 'quarters' ? [] : Array.from({ length: days }, (_, n) => from + n).filter((d) => $zoom === 'weeks' || (d + 4) % 7 === 1));
+	const fmt = (d: number) => dateOf(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+	const when = (i: Issue, [a, b]: [number, number]) => (i.start && i.due ? `${fmt(a)} – ${fmt(b)}` : i.due ? `Due ${fmt(a)}` : `Starts ${fmt(a)}`);
+
+	// a group folded or unfolded by hand; untouched, Done and the undated start folded
+	let collapsed = $state<Record<string, boolean>>({});
+	const folded = (g: Group) => collapsed[g.id] ?? (g.id === NONE || g.cat === 'done');
+
+	// today a third of the way across the bars: on opening and on each zoom, not as the issues change
+	let scroller = $state<HTMLElement>();
+	let side = $state<HTMLElement>();
+	const toToday = () => scroller && (scroller.scrollLeft = (now - from) * w * rem() - (scroller.clientWidth - (side?.offsetWidth ?? 0)) / 3);
+	$effect(() => {
+		void $zoom;
+		if (scroller) untrack(toToday);
+	});
+	// ponytail: every dated row renders (content-visibility skips the unseen ones' layout); the list's row budget if a
+	// view with thousands of dated issues opens slowly
+</script>
+
+<div class="flex min-h-0 flex-1 flex-col">
+	<div bind:this={scroller} class="min-h-0 flex-1 overflow-auto pb-[calc(0.75rem+var(--page-bottom)+var(--tab-bar))]">
+		<div class="relative w-max min-w-full">
+			<header class="sticky top-0 z-[3] flex border-b bg-surface">
+				<div bind:this={side} class="sticky left-0 z-[1] flex shrink-0 items-center gap-1 border-r bg-surface px-2 {SIDE}">
+					<div class="flex rounded-md border p-0.5">
+						{#each ZOOMS as [z, label] (z)}
+							<button class="h-chip rounded-sm px-2 text-control {$zoom === z ? 'bg-selected text-text' : 'text-text-muted hover:text-text'}" aria-pressed={$zoom === z} title={label} onclick={() => zoom.set(z)}><span class="max-md:hidden">{label}</span><span class="md:hidden">{label[0]}</span></button>
+						{/each}
+					</div>
+					<button class="h-chip rounded-md px-2 text-control text-text-muted hover:bg-hover hover:text-text" onclick={toToday}>Today</button>
+				</div>
+				<div class="relative h-12 shrink-0" style:width="{days * w}rem">
+					<!-- a month's name keeps to the left edge while its month is in sight (clip, not hidden: sticky needs it) -->
+					{#each cal as m (m.start)}
+						<span class="absolute top-0 h-6 overflow-x-clip border-l text-small leading-6 text-text-muted" style:left={x(m.start)} style:width="{m.days * w}rem"><span class="sticky left-80 px-1.5 whitespace-nowrap max-md:left-40">{m.label}</span></span>
+					{/each}
+					{#each ticks as d (d)}
+						<span class="absolute top-6 h-6 pl-1 text-tiny leading-6 tabular-nums {d === now ? 'font-medium text-link' : 'text-text-faint'}" style:left={x(d)}>{dateOf(d).getUTCDate()}</span>
+					{/each}
+				</div>
+			</header>
+
+			<div class="relative">
+				<!-- the months' lines and today's, under the bars and the left column -->
+				<div class="pointer-events-none absolute inset-y-0 left-80 max-md:left-40" style:width="{days * w}rem">
+					{#each cal as m (m.start)}<div class="absolute inset-y-0 border-l" style:left={x(m.start)}></div>{/each}
+					<div class="absolute inset-y-0 w-[2px] -translate-x-1/2 bg-link" style:left="calc({x(now)} + {w / 2}rem)"></div>
+				</div>
+
+				{#each rows as g (g.id)}
+					<button class="flex h-9 w-full items-center text-left text-text max-md:h-12 {BAND}" aria-expanded={!folded(g)} onclick={() => (collapsed[g.id] = !folded(g))}>
+						<!-- opaque too: the months' lines pass under it -->
+						<span class="sticky left-0 z-[1] flex h-full shrink-0 items-center gap-2 pl-2.5 {BAND} {SIDE}">
+							<ChevronRight class="size-3.5 text-text-faint transition {folded(g) ? '' : 'rotate-90'}" />
+							{#if g.cat}<StatusIcon cat={g.cat} />{/if}
+							<span class="truncate font-medium">{g.label}</span>
+							<span class="text-text-faint tabular-nums">{g.issues.length}</span>
+						</span>
+					</button>
+					{#if !folded(g)}
+						{#each g.issues as i (i.key)}
+							{@const s = span(i)}
+							<button class="group/row flex h-9 w-full text-left [contain-intrinsic-size:auto_2.25rem] [content-visibility:auto] max-md:h-12 {selected === i.key ? 'bg-accent-tint' : 'mouse-hover:bg-hover'}" data-key={i.key} onclick={(e) => click(e, i)}>
+								<!-- opaque, so the bars scroll under it; its tint inside -->
+								<span class="sticky left-0 z-[1] shrink-0 border-r bg-surface {SIDE}">
+									<span class="flex h-full items-center gap-2 pr-3 pl-4 {selected === i.key ? 'bg-accent-tint' : '[@media(hover:hover)]:group-hover/row:bg-hover'}">
+										<!-- the list's row, as far as the column has room; a phone's has it for the title alone -->
+										{#if has('priority')}<span class="-m-1 grid w-6 shrink-0 place-items-center rounded p-1 hover:bg-selected max-md:hidden" data-prop="priority" title="Change priority (P)">{#if i.priority}<JiraIcon url={i.priorityIcon} title={i.priority} />{:else}<Ellipsis class="size-icon-sm text-text-faint" aria-label="No priority" />{/if}</span>{/if}
+										{#if has('key')}<span class="shrink-0 text-text-muted tabular-nums max-md:hidden">{i.key}</span>{/if}
+										<span class="-m-1 grid shrink-0 place-items-center rounded p-1 hover:bg-selected" data-status title="Change status (S)"><StatusIcon cat={i.status.cat} name={i.status.name} /></span>
+										{#if has('type')}<span class="grid shrink-0 place-items-center max-md:hidden"><JiraIcon url={i.typeIcon} title={i.type} /></span>{/if}
+										<span class="min-w-0 flex-1 truncate text-text {unread(i) ? 'font-medium' : ''}">{i.summary}</span>
+										{#if has('assignee')}<span class="-m-1 grid shrink-0 place-items-center rounded-full p-1 hover:bg-selected max-md:hidden" data-prop="assignee" title="Assign (A)"><Avatar user={i.assignee} /></span>{/if}
+									</span>
+								</span>
+								<span class="relative shrink-0" style:width="{days * w}rem">
+									{#if s && !(i.start && i.due)}
+										<span class="absolute top-1/2 size-3 -translate-1/2 rotate-45 rounded-xs" style:left="calc({x(s[0])} + {w / 2}rem)" style:background={COLOR[i.status.cat]} title={when(i, s)}></span>
+									{:else if s}
+										<span
+											class="absolute top-1/2 flex h-6 -translate-y-1/2 items-center overflow-hidden rounded-md border px-1.5 text-tiny whitespace-nowrap text-text"
+											style:left={x(s[0])}
+											style:width="{(s[1] - s[0] + 1) * w}rem"
+											style:border-color={COLOR[i.status.cat]}
+											style:background="color-mix(in srgb, {COLOR[i.status.cat]} 25%, var(--surface))"
+											title={when(i, s)}>{i.summary}</span
+										>
+									{/if}
+								</span>
+							</button>
+						{/each}
+					{/if}
+				{/each}
+			</div>
+		</div>
+	</div>
+</div>

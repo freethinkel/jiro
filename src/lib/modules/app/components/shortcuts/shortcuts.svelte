@@ -10,7 +10,7 @@
 				['C', 'New issue'],
 				['⌘ Z', 'Undo the last change'],
 				['/', 'Search the list'],
-				['G L · G B · G I', 'List · board · insights (1 · 2 · 3)'],
+				['G L · G B · G I · G T', 'List · board · insights · timeline (1 – 4)'],
 				['?', 'This list']
 			]
 		],

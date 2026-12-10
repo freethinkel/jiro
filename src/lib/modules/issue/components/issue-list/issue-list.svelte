@@ -5,7 +5,7 @@
 	import type { Group } from '#lib/modules/issue/model/grouping.ts';
 	import type { Prop } from '#lib/modules/issue/components/prop-picker/index.ts';
 	import type { Issue } from '#lib/shared/jira/api.ts';
-	import { color, day } from '#lib/shared/helpers/ui.ts';
+	import { color, day, nearEnd } from '#lib/shared/helpers/ui.ts';
 	import { Avatar } from '#lib/shared/components/avatar/index.ts';
 	import { JiraIcon } from '#lib/shared/components/jira-icon/index.ts';
 	import { StatusIcon } from '#lib/modules/issue/components/status-icon/index.ts';
@@ -69,10 +69,31 @@
 	// the key column as wide as the longest key, so the status icons line up without a gap after DEMO-1
 	const keyWidth = $derived(Math.max(0, ...groups.flatMap((g) => g.issues.map((i) => i.key.length))) + 1);
 
-	// the MRs the rows link to, done ones too as Linear shows them (known once an issue was opened: its fields hold the
-	// link); a folded group asks nothing (mr.model.ts asks four at a time)
+	// the first rows render, more as the end nears, and always down to the selected one: a thousand rows made at once
+	// cost a switch to the view a few hundred ms. A group heading counts as a row; groups past the budget wait whole
+	const ROWS = 80;
+	let grown = $state(ROWS);
+	const limit = $derived.by(() => {
+		let n = 0;
+		for (const g of groups) if (!folded(g)) for (const i of g.issues) if (n++, i.key === selected) return Math.max(grown, n + ROWS);
+		return grown;
+	});
+	/** How many rows of each group render; -1: not the group yet. */
+	const room = $derived.by(() => {
+		let left = limit;
+		return groups.map((g) => {
+			if (left <= 0) return -1;
+			const n = folded(g) ? 0 : Math.min(left, g.issues.length);
+			left -= Math.max(n, 1);
+			return n;
+		});
+	});
+	const rest = $derived(groups.some((g, n) => room[n] === -1 || (!folded(g) && room[n] < g.issues.length)));
+
+	// the MRs the rendered rows link to, done ones too as Linear shows them (known once an issue was opened: its fields
+	// hold the link); a folded group asks nothing (mr.model.ts asks four at a time)
 	$effect(() => {
-		if (has('mrs')) for (const g of groups) if (!folded(g)) for (const i of g.issues) for (const u of mrsOf(i, $linked)) loadMr(u, i.key);
+		if (has('mrs')) groups.forEach((g, n) => g.issues.slice(0, Math.max(0, room[n])).forEach((i) => mrsOf(i, $linked).forEach((u) => loadMr(u, i.key))));
 	});
 
 	function click(e: MouseEvent, issue: Issue) {
@@ -89,7 +110,8 @@
 <!-- one surface, as in Linear: a tinted band heads each group, the rows are told apart by air, not lines -->
 <div class="@container flex min-h-0 flex-1 flex-col">
 	<div class="flex flex-1 flex-col overflow-y-auto px-1.5 pb-[calc(0.75rem+var(--page-bottom)+var(--tab-bar))]">
-		{#each groups as g (g.id)}
+		{#each groups as g, n (g.id)}
+			{#if room[n] !== -1}
 			<!-- overflow-clip, not hidden: the heading stays sticky against the scroller -->
 			<!-- a drop target for a row from another group; the rows are the controls -->
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -108,7 +130,7 @@
 					<span class="text-text-faint tabular-nums">{g.issues.length}</span>
 				</button>
 				{#if !folded(g)}
-					{#each g.issues as i (i.key)}
+					{#each g.issues.slice(0, room[n]) as i (i.key)}
 						<button
 							class="group/row flex h-9 w-full items-center gap-3 rounded-md pr-3 pl-4 max-md:px-3.5 [contain-intrinsic-size:auto_2.25rem] [content-visibility:auto] text-left max-md:h-12 pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none] {marked.includes(i.key) ? 'bg-selected' : selected === i.key ? 'bg-accent-tint' : 'mouse-hover:bg-hover'} {drag === i.key ? 'opacity-40' : ''}"
 							data-key={i.key}
@@ -146,7 +168,9 @@
 					{/each}
 				{/if}
 			</section>
+			{/if}
 		{/each}
-		{#if more}<p bind:this={end} class="flex h-9 shrink-0 items-center px-4 text-small text-text-faint" role="status">Loading more issues…</p>{/if}
+		{#if rest}<div class="h-px shrink-0" {@attach nearEnd(() => (grown = limit + ROWS * 2))}></div>
+		{:else if more}<p bind:this={end} class="flex h-9 shrink-0 items-center px-4 text-small text-text-faint" role="status">Loading more issues…</p>{/if}
 	</div>
 </div>
