@@ -42,5 +42,7 @@ export const POST: RequestHandler = async ({ request, cookies }) => {
 	if (!me?.displayName) return json({ error: `That doesn’t look like Jira (${res.status})` }, { status: 400 });
 
 	await save(cookies, s);
+	// who signed in where, for `docker logs jiro` on kuzyo; never the token
+	console.log(`${new Date().toISOString()} login ${s.site} ${me.displayName} <${s.email ?? me.name ?? me.key}>`);
 	return json({ user: { id: me.accountId ?? me.name ?? me.key, name: me.displayName, avatar: me.avatarUrls?.['48x48'] }, site: s.site, kind });
 };
