@@ -13,6 +13,9 @@
 	import type { Opt } from '#lib/shared/jira/fields.ts';
 	import { catalog, criteria, loadCatalog, reviewerField, searched, searchFor, teamField, valuesOf, withValues, type Criteria } from '#lib/modules/views/model/index.ts';
 
+	/** `q`: the text the fields read their values from and write theirs into (Search's, or a filter's draft). */
+	let { q, onchange }: { q: string; onchange: (q: string) => void } = $props();
+
 	type Field = keyof Criteria;
 	const FIELDS: Array<[Field, string]> = [
 		['project', 'Project'],
@@ -72,19 +75,18 @@
 	const named = (f: Field, v: string) => options[f].find((o) => o.id === v)?.label ?? v;
 	// the fields write their JQL into Search's text and read what is chosen back from it: the text is the one truth,
 	// edited by hand or by a field
-	const chosen = (f: Field) => valuesOf($searched, f);
+	const chosen = (f: Field) => valuesOf(q, f);
 	const any = $derived(fields.some(([f]) => chosen(f).length));
-	const set = (q: string) => searchFor(q, {});
 
 	function toggle(f: Field, v: string) {
 		const now = chosen(f);
-		set(withValues($searched, f, now.includes(v) ? now.filter((x) => x !== v) : [...now, v]));
+		onchange(withValues(q, f, now.includes(v) ? now.filter((x) => x !== v) : [...now, v]));
 	}
-	const clear = () => set(fields.reduce((q, [f]) => withValues(q, f, []), $searched));
+	const clear = () => onchange(fields.reduce((t, [f]) => withValues(t, f, []), q));
 
-	// fields chosen before they wrote into the text: into it, once
+	// Search's fields chosen before they wrote into its text: into it, once
 	const old = Object.entries(criteria.get()).filter(([, v]) => v?.length) as Array<[Field, string[]]>;
-	if (old.length) set(old.reduce((q, [f, v]) => withValues(q, f, v), searched.get()));
+	if (old.length) searchFor(old.reduce((t, [f, v]) => withValues(t, f, v), searched.get()), {});
 
 	function show(f: Field, e: MouseEvent) {
 		const owner = e.currentTarget as Element;

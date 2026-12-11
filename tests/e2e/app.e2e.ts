@@ -593,6 +593,34 @@ test('Search’s fields show what each value is: a type’s icon, a status, a pe
 	await expect(page.getByRole('option', { name: /Ann Lee/ })).toContainText('AL');
 });
 
+test('a saved filter edits as Search does: its JQL and fields, shown at once; Revert takes it back, Save puts it in Jira', async ({ page }) => {
+	const jira = await fakeJira(page);
+	jira.filters = [{ id: '7', name: 'Everything', jql: 'project = DEMO' }];
+	await signIn(page);
+	await page.locator('nav').getByRole('button', { name: 'Everything' }).click();
+	const text = page.getByRole('searchbox', { name: 'Filter’s JQL' });
+	await expect(text).toHaveValue('project = DEMO');
+	await row(page, 'DEMO-1').waitFor();
+	await page.getByRole('button', { name: 'Status' }).click();
+	await page.getByRole('option', { name: 'In Development' }).click();
+	await page.keyboard.press('Escape');
+	await expect(text).toHaveValue('project = DEMO AND status in ("In Development")');
+	await expect(row(page, 'DEMO-4')).toBeVisible();
+	await expect(row(page, 'DEMO-1')).toHaveCount(0);
+	// put back: the filter as Jira has it
+	await page.getByRole('button', { name: 'Revert' }).click();
+	await expect(text).toHaveValue('project = DEMO');
+	await expect(row(page, 'DEMO-1')).toBeVisible();
+	// typed, then saved
+	await text.fill('project = DEMO AND status in ("In Development")');
+	await text.press('Enter');
+	await expect(row(page, 'DEMO-1')).toHaveCount(0);
+	await page.getByRole('button', { name: 'Save', exact: true }).click();
+	await expect.poll(() => jira.filters[0].jql).toBe('project = DEMO AND status in ("In Development")');
+	await expect(page.getByRole('button', { name: 'Revert' })).toHaveCount(0);
+	await expect(row(page, 'DEMO-4')).toBeVisible();
+});
+
 test('New filter opens an empty Search', async ({ page }) => {
 	await fakeJira(page);
 	await signIn(page);
@@ -1169,6 +1197,8 @@ test('a board in Jira’s rank: a card dragged above another of its column stays
 	jira.filters = [{ id: '7', name: 'Ranked', jql: 'project = DEMO ORDER BY Rank ASC' }];
 	await signIn(page);
 	await page.locator('nav').getByRole('button', { name: 'Ranked' }).click();
+	// DEMO-1 is on My issues too: the filter's page first
+	await expect(page).toHaveURL(/\/f-7$/);
 	await row(page, 'DEMO-1').waitFor();
 	await page.keyboard.press('2');
 	const open = page.locator('section[aria-label="Open"] [data-key]');

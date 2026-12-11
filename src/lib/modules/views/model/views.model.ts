@@ -200,7 +200,7 @@ export const projects = computed(issues, (all) => {
 export const searched = kept('search', '');
 
 // JQL reads as JQL by its operators; anything else is Jira's text search, as a prefix (the palette's way)
-const JQL = /[=~<>]|\border\s+by\b|\bis\s+(not\s+)?empty\b|\bin\s*\(/i;
+const JQL = /[=~<>]|\w\(|\border\s+by\b|\bis\s+(not\s+)?empty\b|\bin\s*\(/i;
 
 /**
  * Search's fields, Jira's basic search: values of each, any of them; all fields. A person (Assignee, Reporter,
@@ -276,6 +276,35 @@ export function withValues(q: string, f: Field, values: string[]): string {
 	else if (clause) where = where ? `${topOr(where) ? `(${where})` : where} AND ${clause}` : clause;
 	where = where.replace(/\s+AND\s+AND\s+/gi, ' AND ').replace(/^\s*AND\s+|\s+AND\s*$/gi, '').trim();
 	return [where, order && `ORDER BY ${order.trim()}`].filter(Boolean).join(' ');
+}
+
+/**
+ * A saved filter's text as it is being edited on its page, by view id: Search's way (words or JQL, the fields), shown at
+ * once, Jira's filter left as it was until saved. ponytail: in memory, gone with a reload; kept() it if drafts should last
+ */
+export const drafts = atom<Record<string, string>>({});
+/** Words as Jira's text search, as Search reads them; JQL as it is. */
+export const asJql = (q: string) => (JQL.test(q.trim()) ? q.trim() : q.trim() && `text ~ ${quote(`${q.trim()}*`)}`);
+/** The view as its page shows it: a filter with its draft's JQL. */
+export const drafted = (v: View, d: Record<string, string>): View => (d[v.id] !== undefined ? { ...v, jql: asJql(d[v.id]) } : v);
+
+/** Edits a filter's text: its list is asked again; the filter's own JQL, or nothing, puts it back. */
+export function editFilter(v: View, q: string) {
+	const { [v.id]: _, ...rest } = drafts.get();
+	drafts.set(asJql(q) && asJql(q) !== v.jql ? { ...rest, [v.id]: q } : rest);
+	const { [v.id]: __, ...l } = lists.get();
+	lists.set(l);
+	return sync(drafted(v, drafts.get()), true);
+}
+
+/** Saves a filter's draft to Jira as its JQL. */
+export async function saveDraft(v: View) {
+	const jql = asJql(drafts.get()[v.id] ?? '');
+	if (!jql) return;
+	const f = await api('PUT', `api/2/filter/${v.id.slice(2)}`, { name: v.name, jql });
+	keepFilters(filters.get().map((x) => (x.id === v.id ? { ...x, jql: f.jql ?? jql } : x)));
+	const { [v.id]: _, ...rest } = drafts.get();
+	drafts.set(rest);
 }
 
 /** Searches again: the last search's list goes, so a refused JQL shows Jira's error, not the old results. */

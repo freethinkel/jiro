@@ -156,6 +156,12 @@ export async function fakeJira(page: Page) {
 				jira.filters.push(f);
 				return json(route, { ...f, favourite: body.favourite });
 			}
+			const edited = method === 'PUT' ? path.match(/^api\/2\/filter\/(\d+)$/)?.[1] : undefined;
+			if (edited) {
+				const f = jira.filters.find((x) => x.id === edited)!;
+				f.jql = body.jql;
+				return json(route, f);
+			}
 			// a rank: the issue goes just before or after the other, in the order every search answers in
 			if (path === 'agile/1.0/issue/rank') {
 				const moved = find(body.issues[0])!;

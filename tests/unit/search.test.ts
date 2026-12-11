@@ -55,3 +55,11 @@ test('Search’s fields write into the text and read from it', async () => {
 	expect(withValues('x = 1', 'reviewer', ['u1'])).toBe('x = 1');
 	reviewerField.set(undefined);
 });
+
+test('a filter’s text reads as Search’s: JQL as it is (a function call too), words as text search', async () => {
+	const { asJql } = await import('#lib/modules/views/model/views.model.ts');
+	expect(asJql('issue in watchedIssues()')).toBe('issue in watchedIssues()');
+	expect(asJql(' project = A ')).toBe('project = A');
+	expect(asJql('login bug')).toBe('text ~ "login bug*"');
+	expect(asJql('  ')).toBe('');
+});
