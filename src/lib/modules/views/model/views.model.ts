@@ -203,14 +203,16 @@ export const searched = kept('search', '');
 const JQL = /[=~<>]|\border\s+by\b|\bis\s+(not\s+)?empty\b|\bin\s*\(/i;
 
 /**
- * Search's fields, Jira's basic search: values of each, any of them; all fields. Assignee: an id, `me` or `none`. Team:
- * a team's id, in the site's Team field (none: the field is left out).
+ * Search's fields, Jira's basic search: values of each, any of them; all fields. A person (Assignee, Reporter,
+ * Reviewer): an id, `me` or `none`. Team and Reviewer: in the site's field (none: the field is left out).
  */
-export type Criteria = Partial<Record<'project' | 'issuetype' | 'status' | 'assignee' | 'labels' | 'team', string[]>>;
+export type Criteria = Partial<Record<'project' | 'issuetype' | 'status' | 'priority' | 'assignee' | 'reporter' | 'reviewer' | 'labels' | 'team', string[]>>;
 export const criteria = kept<Criteria>('criteria', {});
 
 const quote = (s: string) => `"${s.replace(/["\\]/g, '\\$&')}"`;
-const value = (field: string, v: string) => (field === 'assignee' && v === 'me' ? 'currentUser()' : field === 'assignee' && v === 'none' ? 'EMPTY' : quote(v));
+/** The fields whose values are people: `me` and `none` stand for currentUser() and EMPTY. */
+const PERSON: string[] = ['assignee', 'reporter', 'reviewer'];
+const value = (field: string, v: string) => (PERSON.includes(field) && v === 'me' ? 'currentUser()' : PERSON.includes(field) && v === 'none' ? 'EMPTY' : quote(v));
 
 /**
  * The Search view of `q` and the fields: words are Jira's text search, as a prefix (the palette's way); JQL goes as it
@@ -220,11 +222,9 @@ export function searchView(q: string, c: Criteria = {}): View {
 	const t = q.trim();
 	const typed = JQL.test(t);
 	const [w, order] = typed ? t.split(/\border\s+by\b/i) : [t && `text ~ ${quote(`${t}*`)}`];
-	const team = teamField.get();
-	const name = (f: string) => (f !== 'team' ? f : team ? `cf[${team.replace('customfield_', '')}]` : null);
 	const fields = Object.entries(c)
-		.filter(([f, v]) => v?.length && name(f))
-		.map(([f, v]) => `${name(f)} in (${v!.map((x) => value(f, x)).join(', ')})`);
+		.filter(([f, v]) => v?.length && jqlName(f as Field))
+		.map(([f, v]) => `${jqlName(f as Field)} in (${v!.map((x) => value(f, x)).join(', ')})`);
 	const where = w?.trim();
 	// typed JQL in brackets: its ORs stay its own
 	const jql = [where && typed && fields.length ? `(${where})` : where, ...fields].filter(Boolean).join(' AND ');
@@ -232,8 +232,11 @@ export function searchView(q: string, c: Criteria = {}): View {
 }
 
 type Field = keyof Criteria;
-/** A Search field's name in JQL: the Team field by its id (none where the site has no Team field). */
-const jqlName = (f: Field) => (f !== 'team' ? f : teamField.get() ? `cf[${teamField.get()!.replace('customfield_', '')}]` : null);
+/** A Search field's name in JQL: Team and Reviewer by the site's field's id (none where the site has no such field). */
+function jqlName(f: Field) {
+	const id = f === 'team' ? teamField.get() : f === 'reviewer' ? reviewerField.get() : f;
+	return id && f !== id ? `cf[${id.replace('customfield_', '')}]` : id || null;
+}
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // `name in (…)`: its list may hold a quoted ")" or a call (currentUser())
 const clauseOf = (name: string) => new RegExp(`(?<![\\w\\[])${escape(name)}\\s+in\\s*\\(((?:"(?:[^"\\\\]|\\\\.)*"|\\w+\\(\\)|[^)"])*)\\)`, 'i');
@@ -254,7 +257,7 @@ export function valuesOf(q: string, f: Field): string[] {
 	if (!m) return [];
 	return [...m[1].matchAll(/"((?:[^"\\]|\\.)*)"|([^,\s][^,]*)/g)]
 		.map((x) => (x[1] !== undefined ? x[1].replace(/\\(.)/g, '$1') : x[2].trim()))
-		.map((v) => (f === 'assignee' && /^currentUser\(\)$/i.test(v) ? 'me' : f === 'assignee' && /^EMPTY$/i.test(v) ? 'none' : v));
+		.map((v) => (PERSON.includes(f) && /^currentUser\(\)$/i.test(v) ? 'me' : PERSON.includes(f) && /^EMPTY$/i.test(v) ? 'none' : v));
 }
 
 /**
@@ -284,21 +287,22 @@ export function searchFor(q = searched.get(), c = criteria.get()) {
 	return sync(searchView(q, c), true);
 }
 
-/** What Search's fields offer: the site's projects, types and statuses, fetched once per page load. */
-export type Catalog = { projects: Issue['project'][]; types: Array<{ name: string; icon?: string }>; statuses: Status[] };
+/** What Search's fields offer: the site's projects, types, statuses and priorities, fetched once per page load. */
+export type Catalog = { projects: Issue['project'][]; types: Array<{ name: string; icon?: string }>; statuses: Status[]; priorities: Array<{ name: string; icon?: string }> };
 export const catalog = atom<Catalog | null>(null);
 let cataloging: Promise<void> | undefined;
 
 // ponytail: in memory, asked again on each page load; keep it in SQLite if Search should offer them offline (the cached
 // issues' values are offered meanwhile)
 export const loadCatalog = () =>
-	(cataloging ??= Promise.all([api<any[]>('GET', 'api/2/project'), api<any[]>('GET', 'api/2/issuetype'), api<any[]>('GET', 'api/2/status')])
-		.then(([p, t, s]) =>
+	(cataloging ??= Promise.all([api<any[]>('GET', 'api/2/project'), api<any[]>('GET', 'api/2/issuetype'), api<any[]>('GET', 'api/2/status'), api<any[]>('GET', 'api/2/priority')])
+		.then(([p, t, s, y]) =>
 			catalog.set({
 				projects: p.map((x) => ({ key: x.key, name: x.name, avatar: x.avatarUrls?.['32x32'] })),
 				// one per name: a site has a type of each name per project, with the same icon or near it
 				types: [...new Map(t.map((x) => [x.name as string, { name: x.name as string, icon: x.iconUrl as string | undefined }])).values()],
-				statuses: [...new Map(s.map((x) => [x.name, status(x)])).values()]
+				statuses: [...new Map(s.map((x) => [x.name, status(x)])).values()],
+				priorities: y.map((x) => ({ name: x.name as string, icon: x.iconUrl as string | undefined }))
 			})
 		)
 		.catch((e) => {

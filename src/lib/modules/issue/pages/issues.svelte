@@ -610,7 +610,7 @@
 						</div>
 						{/if}
 					</header>
-					{#if view.id === 'search'}<SearchFields jql={view.jql} />{/if}
+					{#if view.id === 'search'}<SearchFields />{/if}
 					{#if view.id === RELEASES.id}
 						<ReleaseList onpick={(id) => go(id, null)} />
 					{:else if !view.jql && !view.board}

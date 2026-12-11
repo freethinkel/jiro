@@ -1,5 +1,7 @@
 import { json } from '@sveltejs/kit';
+import { JIRO_HOSTS } from '$app/env/private';
 import { reachable, saveToken } from '#lib/server/gitlab.ts';
+import { reach } from '#lib/server/guard.ts';
 import type { RequestHandler } from './$types';
 
 /** { url: any URL on the GitLab, token }: checks the token against /user and keeps it for that GitLab's host. */
@@ -19,7 +21,7 @@ export const POST: RequestHandler = async ({ request, cookies }) => {
 	if (!token) return json({ error: 'Paste a token' }, { status: 400 });
 	let res: Response;
 	try {
-		res = await fetch(`https://${host}/api/v4/user`, { headers: { 'PRIVATE-TOKEN': token } });
+		({ res } = await reach(`https://${host}/api/v4/user`, { headers: { 'PRIVATE-TOKEN': token } }, JIRO_HOSTS));
 	} catch {
 		return json({ error: `Can’t reach ${host}` }, { status: 502 });
 	}

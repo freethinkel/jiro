@@ -11,22 +11,23 @@
 	import { me } from '#lib/modules/session/model/index.ts';
 	import { choices, findTeams, issues, people as known, searchPeople } from '#lib/modules/issue/model/index.ts';
 	import type { Opt } from '#lib/shared/jira/fields.ts';
-	import { catalog, criteria, loadCatalog, searched, searchFor, teamField, valuesOf, withValues, type Criteria } from '#lib/modules/views/model/index.ts';
-
-	/** Search's JQL as the fields make it, shown under them. */
-	let { jql }: { jql: string } = $props();
+	import { catalog, criteria, loadCatalog, reviewerField, searched, searchFor, teamField, valuesOf, withValues, type Criteria } from '#lib/modules/views/model/index.ts';
 
 	type Field = keyof Criteria;
 	const FIELDS: Array<[Field, string]> = [
 		['project', 'Project'],
 		['issuetype', 'Type'],
 		['status', 'Status'],
+		['priority', 'Priority'],
 		['assignee', 'Assignee'],
+		['reporter', 'Reporter'],
+		['reviewer', 'Reviewer'],
 		['labels', 'Labels'],
 		['team', 'Team']
 	];
-	// Team only where the site has the field
-	const fields = $derived(FIELDS.filter(([f]) => f !== 'team' || $teamField));
+	// Team and Reviewer only where the site has the field
+	const fields = $derived(FIELDS.filter(([f]) => (f !== 'team' || $teamField) && (f !== 'reviewer' || $reviewerField)));
+	const PERSON: Field[] = ['assignee', 'reporter', 'reviewer'];
 
 	$effect(() => void loadCatalog());
 	// the teams: the cached ones at once (`choices`), Jira's after; typed, Jira's that match
@@ -55,11 +56,15 @@
 		return [...by.values()];
 	}
 	const people = $derived(uniq($known.filter((u) => u.id !== $me?.user.id).map((u) => option(u.id, u.name, { user: u }))));
+	const persons = $derived([option('me', 'Me', { user: $me?.user ?? null }), option('none', 'Nobody', { user: null }), ...people]);
 	const options = $derived<Record<Field, Option[]>>({
 		project: uniq([...($catalog?.projects ?? []), ...cached.map((i) => i.project)].map((p) => option(p.key, `${p.name} (${p.key})`, { project: p }))),
 		issuetype: uniq([...($catalog?.types ?? []), ...cached.map((i) => ({ name: i.type, icon: i.typeIcon }))].map((t) => option(t.name, t.name, { icon: t.icon }))),
 		status: uniq([...($catalog?.statuses ?? []), ...cached.map((i) => i.status)].map((s) => option(s.name, s.name, { cat: s.cat }))),
-		assignee: uniq([option('me', 'Me', { user: $me?.user ?? null }), option('none', 'Unassigned', { user: null }), ...people]),
+		priority: uniq([...($catalog?.priorities ?? []), ...cached.flatMap((i) => (i.priority ? [{ name: i.priority, icon: i.priorityIcon }] : []))].map((p) => option(p.name, p.name, { icon: p.icon }))),
+		assignee: [option('me', 'Me', { user: $me?.user ?? null }), option('none', 'Unassigned', { user: null }), ...people],
+		reporter: persons,
+		reviewer: persons,
 		labels: uniq(cached.flatMap((i) => i.labels).map((l) => option(l, l, { label: l }))),
 		team: uniq([...found, ...(($teamField && $choices[$teamField]) || [])].map((t) => option(t.id, t.name, { icon: t.icon, team: true })))
 	});
@@ -100,7 +105,6 @@
 		</button>
 	{/each}
 	{#if any}<button class="h-control rounded-md px-2 text-control text-text-faint hover:bg-hover hover:text-text" onclick={clear}>Clear</button>{/if}
-	{#if jql}<code class="w-full truncate pt-0.5 font-mono text-tiny text-text-faint select-all" title={jql}>{jql}</code>{/if}
 </div>
 
 {#if open}
@@ -114,7 +118,7 @@
 		multi
 		placeholder="{FIELDS.find(([x]) => x === f)?.[1]}…"
 		create={f === 'labels' ? (q) => option(q, q, { label: q }) : undefined}
-		onquery={f === 'assignee' ? searchPeople : f === 'team' ? findTeam : undefined}
+		onquery={PERSON.includes(f) ? searchPeople : f === 'team' ? findTeam : undefined}
 		onpick={(v: Look) => toggle(f, v.id)}
 		onclose={() => (open = null)}
 	>

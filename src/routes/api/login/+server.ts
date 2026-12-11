@@ -1,4 +1,6 @@
 import { json } from '@sveltejs/kit';
+import { JIRO_HOSTS } from '$app/env/private';
+import { reach } from '#lib/server/guard.ts';
 import { authorization, reachable, save, type Session } from '#lib/server/session.ts';
 import type { RequestHandler } from './$types';
 
@@ -27,7 +29,7 @@ export const POST: RequestHandler = async ({ request, cookies }) => {
 
 	let res: Response;
 	try {
-		res = await fetch(`${s.site}/rest/api/2/myself`, { headers: { Authorization: authorization(s), Accept: 'application/json' } });
+		({ res } = await reach(`${s.site}/rest/api/2/myself`, { headers: { Authorization: authorization(s), Accept: 'application/json' } }, JIRO_HOSTS));
 	} catch {
 		// 400, not 502: the address is the user's to fix, and Cloudflare's tunnel swaps a 502's body for its own page
 		return json({ error: `Can’t reach ${s.site}` }, { status: 400 });

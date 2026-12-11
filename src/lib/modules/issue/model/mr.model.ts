@@ -50,10 +50,15 @@ export const mrLinks = (i: Issue): string[] => [
 /** The issue's MRs: from its opened fields, and from what the last sync of its list read (`l`: `linked`). */
 export const mrsOf = (i: Issue, l: Record<string, string[]>) => [...new Set([...mrLinks(i), ...(l[i.key] ?? [])])];
 
-/** The fields an MR link was seen in, in the opened issues: a list's sync asks for these too. */
-export const mrFields = (all: Record<string, Issue>) => [
-	...new Set(Object.values(all).flatMap((i) => Object.entries(i.props ?? {}).flatMap(([id, p]) => (p.items.some((it) => mrUrl(it.href)) ? [id] : []))))
-];
+/** The fields an MR link was ever seen in, kept in SQLite: a wiped cache (a new SCHEMA) doesn't forget them. */
+export const mrFieldIds = atom<string[]>([]);
+/** The fields an MR link was seen in, in the opened issues and before: a list's sync asks for these too. */
+export function mrFields(all: Record<string, Issue>) {
+	const opened = Object.values(all).flatMap((i) => Object.entries(i.props ?? {}).flatMap(([id, p]) => (p.items.some((it) => mrUrl(it.href)) ? [id] : [])));
+	const now = [...new Set([...mrFieldIds.get(), ...opened])];
+	if (now.length > mrFieldIds.get().length) mrFieldIds.set(now), db.set('mrFields', now);
+	return now;
+}
 
 /** The MRs in a field's raw value, whatever its type (a URL, text, a document). */
 export const mrsIn = (v: unknown) => [...new Set((JSON.stringify(v ?? null).match(ANY_MR) ?? []).map((u) => mrUrl(u)!))];

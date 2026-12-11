@@ -6,7 +6,7 @@ export const variables = defineEnvVars({
 		schema: (v) => v === '1' || v === 'true'
 	},
 	JIRO_HOSTS: {
-		description: 'The hosts the proxies may call, comma-separated, by name or as *.domain. Unset: *.atlassian.net,gitlab.com. Add a Server/DC Jira or a GitLab of your own',
+		description: 'Only these hosts for the proxies, comma-separated, by name or as *.domain. Unset: any host outside the server\'s own network',
 		schema: (v) => v || undefined
 	},
 	JIRO_SECRET: {

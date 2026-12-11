@@ -7,7 +7,7 @@ import { accounts, me } from '#lib/modules/session/model/session.model.ts';
 import { choices, fieldMeta, issues, known, restoreEditable, seen } from '#lib/modules/issue/model/issue.model.ts';
 import { queue } from '#lib/modules/issue/model/queue.model.ts';
 import { undos } from '#lib/modules/issue/model/edit.model.ts';
-import { pipelineEvents } from '#lib/modules/issue/model/mr.model.ts';
+import { mrFieldIds, pipelineEvents } from '#lib/modules/issue/model/mr.model.ts';
 import { releases } from '#lib/modules/views/model/releases.model.ts';
 import { adoptViews, boards, filters, inboxSince, lists, reviewerField, startField, teamField, type List } from '#lib/modules/views/model/views.model.ts';
 
@@ -48,6 +48,7 @@ export async function load() {
 	seen.set(kv.seen ?? {});
 	known.set(kv.people ?? {});
 	choices.set(kv.choices ?? {});
+	mrFieldIds.set(kv.mrFields ?? []);
 	// Inbox's first run here: what came before it is read
 	inboxSince.set(kv.inboxSince ?? Date.now());
 	if (shown && !kv.inboxSince) db.set('inboxSince', inboxSince.get());

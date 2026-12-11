@@ -1,6 +1,6 @@
 import { json } from '@sveltejs/kit';
-import { JIRO_READONLY } from '$app/env/private';
-import { inert } from '#lib/server/guard.ts';
+import { JIRO_HOSTS, JIRO_READONLY } from '$app/env/private';
+import { inert, reach } from '#lib/server/guard.ts';
 import { authorization, read } from '#lib/server/session.ts';
 import type { RequestHandler } from './$types';
 
@@ -24,7 +24,8 @@ const proxy: RequestHandler = async ({ params: p, url, request, cookies }) => {
 	// bytes as they came: JSON, or an attachment's multipart form
 	const body = request.method === 'GET' ? undefined : await request.arrayBuffer();
 	try {
-		const res = await fetch(`${s.site}/rest/${params.path}${url.search}`, {
+		const asked = `${s.site}/rest/${params.path}${url.search}`;
+		const { res, url: came } = await reach(asked, {
 			method: request.method,
 			headers: {
 				Authorization: authorization(s),
@@ -36,7 +37,7 @@ const proxy: RequestHandler = async ({ params: p, url, request, cookies }) => {
 				'X-Atlassian-Token': 'no-check'
 			},
 			body
-		});
+		}, JIRO_HOSTS);
 		const type = res.headers.get('Content-Type') ?? 'application/json';
 		const headers = new Headers({
 			'Content-Type': type,
@@ -47,7 +48,7 @@ const proxy: RequestHandler = async ({ params: p, url, request, cookies }) => {
 		});
 		for (const h of ['Content-Length', 'Content-Range', 'Accept-Ranges', 'Retry-After']) if (res.headers.has(h)) headers.set(h, res.headers.get(h)!);
 		// where Jira sent the request on: an attachment's content redirects to its media file, whose id an ADF media node needs
-		if (res.redirected) headers.set('X-Jira-Location', res.url);
+		if (came !== asked) headers.set('X-Jira-Location', came);
 		return new Response(res.body, { status: res.status, headers });
 	} catch {
 		return json({ error: `Can’t reach ${s.site}` }, { status: 502 });

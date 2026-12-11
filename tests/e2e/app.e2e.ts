@@ -565,7 +565,6 @@ test('Search’s fields make JQL, as Jira’s basic search does', async ({ page 
 	await page.getByRole('button', { name: 'Status' }).click();
 	await page.getByRole('option', { name: 'In Development' }).click();
 	await page.keyboard.press('Escape');
-	await expect(page.locator('main code')).toHaveText('status in ("In Development") ORDER BY updated DESC');
 	await expect(row(page, 'DEMO-3')).toBeVisible();
 	await expect(row(page, 'DEMO-1')).toHaveCount(0);
 	await expect(page.getByRole('button', { name: 'Status' })).toContainText('Status: In Development');

@@ -45,4 +45,13 @@ test('Search’s fields write into the text and read from it', async () => {
 	teamField.set(null);
 	expect(withValues('x = 1', 'team', ['t-1'])).toBe('x = 1');
 	teamField.set(undefined);
+	// Reporter and Reviewer are people too; Reviewer by the site's field
+	expect(withValues('', 'reporter', ['me', 'u1'])).toBe('reporter in (currentUser(), "u1")');
+	const { reviewerField } = await import('#lib/modules/views/model/views.model.ts');
+	reviewerField.set('customfield_10042');
+	expect(withValues('', 'reviewer', ['none'])).toBe('cf[10042] in (EMPTY)');
+	expect(valuesOf('cf[10042] in (currentUser())', 'reviewer')).toEqual(['me']);
+	reviewerField.set(null);
+	expect(withValues('x = 1', 'reviewer', ['u1'])).toBe('x = 1');
+	reviewerField.set(undefined);
 });
