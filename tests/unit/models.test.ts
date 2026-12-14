@@ -175,8 +175,13 @@ test('sync errors: a background board Jira refuses is no error of the page; no a
 	error.set('');
 	const board = { id: 'b-7', name: 'Board', jql: '', board: { id: 7, type: 'kanban' } };
 	jiraSays = (method, url) => (url.includes('board/7/configuration') ? new Response(JSON.stringify({ errorMessages: ['No access'] }), { status: 403 }) : undefined);
-	await sync(board, true, 0, true);
+	// a quiet sync's refusal goes to the console only: caught here, not printed among the results
+	const warn = console.warn;
+	const warned: unknown[] = [];
+	console.warn = (...a: unknown[]) => void warned.push(a[0]);
+	await sync(board, true, 0, true).finally(() => (console.warn = warn));
 	expect(error.get()).toBe('');
+	expect(warned).toEqual(["Board wasn't synced:"]);
 
 	await sync(board, true);
 	expect(error.get()).toBe('No access');
