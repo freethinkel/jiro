@@ -16,6 +16,31 @@ export const fieldMeta = atom<Record<string, Meta>>({});
  */
 export const seen = atom<Record<string, string>>({});
 
+/**
+ * Server/DC's Epic Link field (`customfield_N`): an epic's issues name it there, not in `parent` as on Cloud. Null
+ * where there's none (Cloud), undefined till a view's sync asks.
+ */
+export const epicField = atom<string | null | undefined>(undefined);
+
+/** JQL for the issues under these epics (keys, comma-separated). */
+export const under = (keys: string) => {
+	const f = epicField.get();
+	return f ? `cf[${f.replace('customfield_', '')}] in (${keys})` : `parent in (${keys})`;
+};
+
+/**
+ * An issue's epic from Server/DC's Epic Link (`raw`: as Jira sent it, with that field), as its `parent`: the epic as
+ * cached, if it is; none when the link is gone. A sub-task's own parent stays.
+ */
+export function epicOf(issue: Issue, raw: any) {
+	const f = epicField.get();
+	if (!f || raw.fields?.parent) return;
+	const key = raw.fields?.[f];
+	if (typeof key !== 'string') return void (issue.parent = null);
+	const e = issues.get()[key];
+	issue.parent = { key, summary: e?.summary ?? '', status: e?.status ?? { id: '', name: '', cat: 'new' }, type: e?.type ?? 'Epic', typeIcon: e?.typeIcon };
+}
+
 /** Shows the issue as it is now and keeps it. */
 export function put(issue: Issue) {
 	issues.set({ ...issues.get(), [issue.key]: issue });
@@ -61,6 +86,7 @@ async function fetchIssue(key: string) {
 		const raw = await api('GET', `${path(key, true)}?fields=${DETAIL.join(',')}&expand=names,schema`);
 		const cached = issues.get()[key];
 		const issue = normalize(raw);
+		epicOf(issue, raw);
 		// until the rest arrives: the last known changes, and transitions while the status is the same
 		issue.history = cached?.history;
 		// the team comes with a view's sync, which knows the Team field's id
@@ -71,12 +97,13 @@ async function fetchIssue(key: string) {
 		// the files' media ids found last time: the text shows its files at once
 		const ids = new Map(cached?.attachments?.map((a) => [a.id, a.mediaId]));
 		issue.attachments = issue.attachments?.map((a) => ({ ...a, mediaId: ids.get(a.id) }));
-		// an epic's issues come from a search below: the last ones meanwhile
-		if (raw.fields.issuetype?.hierarchyLevel > 0) issue.subtasks = cached?.subtasks;
+		// an epic's issues come from a search below: the last ones meanwhile. Server/DC's types have no hierarchyLevel
+		const epic = raw.fields.issuetype?.hierarchyLevel > 0 || (!!epicField.get() && /epic/i.test(issue.type));
+		if (epic) issue.subtasks = cached?.subtasks;
 		put(issue);
 		learn(issue);
 		// ponytail: an epic's first 100 issues
-		const kids = raw.fields.issuetype?.hierarchyLevel > 0 ? search(me.get()!.kind, `parent = ${key} ORDER BY created ASC`, FIELDS, 100) : null;
+		const kids = epic ? search(me.get()!.kind, `${under(key)} ORDER BY created ASC`, FIELDS, 100) : null;
 		// ponytail: one request per file new since last time, all at once; batch them if hundreds of files show up
 		const found = cloud ? Promise.all((issue.attachments ?? []).map(async (a) => a.mediaId ?? (await mediaIdOf(a.id)))) : null;
 		const [late, children, media] = await Promise.all([slow, kids, found]);

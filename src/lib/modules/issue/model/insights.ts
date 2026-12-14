@@ -187,7 +187,6 @@ export type Epic = { issue: Issue; counts: Record<Cat, number>; total: number; l
  * The open epics among `issues` (by type, or the parent of cached issues that are no sub-tasks: a story with sub-tasks is
  * no epic), each with its children
  * in the cache by status category and when it or a child last changed: the longest still first.
- * ponytail: children by `parent`, Cloud's; Server/DC's Epic Link field is not read, so its epics show none
  */
 export function epics(issues: Issue[], all: Issue[]): Epic[] {
 	const kids = new Map<string, Issue[]>();

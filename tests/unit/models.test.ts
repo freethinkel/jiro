@@ -359,3 +359,27 @@ test('the fields MR links go in, by their names: a text or URL field called MR, 
 		])
 	).toEqual(['c1', 'c2', 'c3', 'c4']);
 });
+
+test('Server/DC: an issue under an epic by Epic Link shows it as its parent; the epic\'s issues are asked by that field', async () => {
+	const { epicField, epicOf, under } = await import('#lib/modules/issue/model/index.ts');
+	const { normalize } = await import('#lib/shared/jira/api.ts');
+	epicField.set(null);
+	expect(under('A-1,A-2')).toBe('parent in (A-1,A-2)');
+	epicField.set('customfield_10101');
+	expect(under('A-1')).toBe('cf[10101] in (A-1)');
+	issues.set({ ...issues.get(), 'A-1': { ...normalize(raw('A-1', '2026-01-01')), type: 'Epic' } });
+	const r = { ...raw('A-9', '2026-01-01'), fields: { ...raw('A-9', '2026-01-01').fields, customfield_10101: 'A-1' } };
+	const story = normalize(r);
+	epicOf(story, r);
+	expect(story.parent).toMatchObject({ key: 'A-1', summary: 'A-1', type: 'Epic' });
+	// the link taken away: no parent, though the cached issue had one
+	const gone = { ...story };
+	epicOf(gone, raw('A-9', '2026-01-02'));
+	expect(gone.parent).toBeNull();
+	// a sub-task keeps its own parent
+	const s = { ...r, fields: { ...r.fields, parent: { key: 'A-3' } } };
+	const sub = normalize(s);
+	epicOf(sub, s);
+	expect(sub.parent!.key).toBe('A-3');
+	epicField.set(undefined);
+});

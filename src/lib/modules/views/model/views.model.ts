@@ -5,7 +5,7 @@ import * as db from '#lib/shared/db/db.ts';
 import { and, api, FIELDS, JiraError, normalize, search, stale, status, user, type Issue, type Status, type View } from '#lib/shared/jira/api.ts';
 import { kept } from '#lib/shared/helpers/ui.ts';
 import { fail, me, offline, recover, unreachable } from '#lib/modules/session/model/session.model.ts';
-import { issues, open, seen } from '#lib/modules/issue/model/issue.model.ts';
+import { epicField, epicOf, issues, open, seen, under } from '#lib/modules/issue/model/issue.model.ts';
 import { eventsOf, type Event } from '#lib/modules/issue/model/events.ts';
 import { flush, send } from '#lib/modules/issue/model/queue.model.ts';
 import { guessMrFields, linked, mrFields, mrGuess, mrsIn, pipelineEvents } from '#lib/modules/issue/model/mr.model.ts';
@@ -59,11 +59,11 @@ export function doneOf(view: View): View | null {
 /**
  * The issues of these epics, wherever they are: an epic's progress in Insights counts them all, not only those some
  * synced view has. Null for none.
- * ponytail: the first 100 epics, by `parent` (Cloud's; Server/DC's Epic Link is not asked, its sync just fails quietly)
+ * ponytail: the first 100 epics
  */
 export function kidsOf(view: View, epics: string[]): View | null {
 	if (!epics.length) return null;
-	return { id: `${view.id}~kids`, name: `${view.name}, epics' issues`, jql: `parent in (${[...epics].sort().slice(0, 100).join(',')})` };
+	return { id: `${view.id}~kids`, name: `${view.name}, epics' issues`, jql: under([...epics].sort().slice(0, 100).join(',')) };
 }
 
 /**
@@ -126,13 +126,16 @@ export async function chooseField(role: Role, id: string | null) {
  * view's sync fetches them with the rest.
  */
 async function findFields() {
-	if (teamField.get() !== undefined && mrGuess.get() !== null) return [teamField.get(), startField.get(), reviewerField.get()];
+	if (teamField.get() !== undefined && epicField.get() !== undefined && mrGuess.get() !== null) return [teamField.get(), startField.get(), reviewerField.get()];
 	try {
 		const all: any[] = await api('GET', 'api/2/field');
 		teamField.set(all.find((f) => f.schema?.type === 'team')?.id ?? null);
 		// the user's choice, else by its English name (the palette's "Start date field…" names a renamed or translated one)
 		startField.set(chosen('start') ?? GUESS.start(all));
 		reviewerField.set(chosen('reviewer') ?? GUESS.reviewer(all));
+		// Server/DC's; Cloud's epics are parents, and its leftover Epic Link field is let be
+		epicField.set((me.get()?.kind === 'server' && all.find((f) => f.schema?.custom === 'com.pyxis.greenhopper.jira:gh-epic-link')?.id) || null);
+		db.set('epicField', epicField.get());
 		mrGuess.set(guessMrFields(all));
 		db.set('mrGuess', mrGuess.get());
 		db.set('teamField', teamField.get());
@@ -140,7 +143,7 @@ async function findFields() {
 		db.set('reviewerField', reviewerField.get());
 	} catch (e) {
 		// Jira refused (no such API): no such fields; no answer at all: asked again on the next sync
-		if (e instanceof JiraError) teamField.set(null), startField.set(null), reviewerField.set(null), mrGuess.set([]);
+		if (e instanceof JiraError) teamField.set(null), startField.set(null), reviewerField.set(null), epicField.set(null), mrGuess.set([]);
 	}
 	return [teamField.get(), startField.get(), reviewerField.get()];
 }
@@ -534,11 +537,12 @@ async function run(view: View, quiet: boolean) {
 		const light = await search(kind, view.jql, ['updated', ...mr], reach(view.id));
 		const keys = stale(issues.get(), light.map((r) => ({ key: r.key, updated: r.fields.updated })));
 		const fresh: Record<string, Issue> = {};
-		const fields = [...FIELDS, ...[team, start, reviewer].filter((f): f is string => !!f)];
+		const fields = [...FIELDS, ...[team, start, reviewer, epicField.get()].filter((f): f is string => !!f)];
 		for (let i = 0; i < keys.length; i += 100) {
 			for (const r of await search(kind, `key in (${keys.slice(i, i + 100).join(',')})`, fields)) {
 				// comments and transitions stay from the last time it was opened, until it is opened again
 				fresh[r.key] = { ...issues.get()[r.key], ...normalize(r) };
+				epicOf(fresh[r.key], r);
 				if (team) fresh[r.key].team = r.fields[team]?.name || r.fields[team]?.title || r.fields[team]?.value || null;
 				if (start) fresh[r.key].start = r.fields[start]?.slice(0, 10) || null;
 				if (reviewer) fresh[r.key].reviewers = [r.fields[reviewer] ?? []].flat().flatMap((u) => user(u) ?? []);
