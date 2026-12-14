@@ -15,7 +15,8 @@
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"brand-assets": "bun scripts/brand-assets.ts",
-		"test:e2e": "playwright test"
+		"test:e2e": "playwright test",
+		"demo": "vite build && JIRO_DEMO=1 PORT=5190 node build"
 	},
 	"devDependencies": {
 		"@playwright/test": "^1.65.2",

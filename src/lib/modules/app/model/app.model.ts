@@ -71,11 +71,11 @@ function show(site: string, page = '/') {
 	location.replace(page);
 }
 
-/** Signed in to a site, one more or one again: it is shown. Each site keeps its own cache. */
-export async function signIn(m: Me) {
+/** Signed in to a site, one more or one again: it is shown (at `page`). Each site keeps its own cache. */
+export async function signIn(m: Me, page = '/') {
 	db.use(m.site);
 	await db.set('me', m);
-	show(m.site);
+	show(m.site, page);
 }
 
 /** Shows another site signed in to. */

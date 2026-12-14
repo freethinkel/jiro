@@ -2,6 +2,7 @@
 	import favicon from '#lib/assets/favicon.svg';
 	import type { Kind, Me } from '#lib/shared/jira/api.ts';
 	import { lastSite, signIn } from '#lib/modules/app/model/index.ts';
+	import { choose } from '#lib/modules/views/model/index.ts';
 
 	// one more site: the one shown is still there to go back to
 	const adding = !!lastSite.get();
@@ -29,6 +30,14 @@
 			busy = false;
 		}
 	}
+
+	// the demo (JIRO_DEMO) signs in by itself, onto its sprint board with the whole team on it; a real one answers 404
+	if (!adding)
+		fetch('/api/login').then(async (res) => {
+			if (!res.ok) return;
+			choose('b-1', []);
+			await signIn((await res.json()) as Me, '/b-1');
+		});
 
 	const field = 'h-9 rounded-md border bg-card px-3 text-text placeholder:text-text-faint';
 </script>

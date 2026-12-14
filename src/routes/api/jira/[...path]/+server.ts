@@ -1,5 +1,6 @@
 import { json } from '@sveltejs/kit';
-import { JIRO_HOSTS, JIRO_READONLY } from '$app/env/private';
+import { JIRO_DEMO, JIRO_HOSTS, JIRO_READONLY } from '$app/env/private';
+import { answer } from '#lib/server/demo.ts';
 import { inert, reach } from '#lib/server/guard.ts';
 import { authorization, read } from '#lib/server/session.ts';
 import type { RequestHandler } from './$types';
@@ -17,6 +18,7 @@ const proxy: RequestHandler = async ({ params: p, url, request, cookies }) => {
 	const params = { path: rest.join('/') };
 	const s = await read(cookies, host);
 	if (!s) return json({ error: 'Not signed in' }, { status: 401 });
+	if (JIRO_DEMO) return answer(request.method, params.path, url, request);
 	// JIRO_READONLY=1 (.env in development, against a real Jira): nothing but reads reaches it
 	if (JIRO_READONLY && request.method !== 'GET' && !SEARCH.test(params.path)) {
 		return json({ error: 'Read-only (JIRO_READONLY): nothing was sent to Jira' }, { status: 403 });

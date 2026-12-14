@@ -1,11 +1,19 @@
-import { json } from '@sveltejs/kit';
-import { JIRO_HOSTS } from '$app/env/private';
+import { json, type Cookies } from '@sveltejs/kit';
+import { JIRO_DEMO, JIRO_HOSTS } from '$app/env/private';
+import { DEMO } from '#lib/server/demo.ts';
 import { reach } from '#lib/server/guard.ts';
 import { authorization, reachable, save, type Session } from '#lib/server/session.ts';
 import type { RequestHandler } from './$types';
 
+const demo = async (cookies: Cookies) => (await save(cookies, DEMO), json({ user: { id: 'kai', name: 'Kai Lindqvist' }, site: DEMO.site, kind: DEMO.kind }));
+
+/** The made-up Jira (JIRO_DEMO) signs in with no form: the sign-in page asks here first. Otherwise there is none. */
+export const GET: RequestHandler = ({ cookies }) => (JIRO_DEMO ? demo(cookies) : json({}, { status: 404 }));
+
 /** Checks the credentials against Jira's /myself and keeps them in the session cookie; answers who signed in. */
 export const POST: RequestHandler = async ({ request, cookies }) => {
+	// the made-up Jira: whatever was typed signs in to it
+	if (JIRO_DEMO) return demo(cookies);
 	const b = (await request.json().catch(() => ({}))) as Record<string, unknown>;
 	const kind = b.kind === 'server' ? 'server' : 'cloud';
 	let url: URL;
