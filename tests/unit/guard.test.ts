@@ -1,6 +1,13 @@
 // bun test: what the proxies may call, and how they pass a file on
 import { expect, test } from 'bun:test';
-import { inert, listed, local, reach } from '#lib/server/guard.ts';
+import { dial, inert, listed, local, reach } from '#lib/server/guard.ts';
+
+test('a connection is refused as it opens when its name answers on the server\'s network', async () => {
+	const ask = (host: string, all: boolean) => new Promise<[Error | null, unknown]>((ok) => dial(host, { all }, (e, a) => ok([e, a])));
+	for (const host of ['localhost', '127.0.0.1', '::1']) expect((await ask(host, false))[0]?.message).toContain("server's network");
+	expect(await ask('8.8.8.8', false)).toEqual([null, '8.8.8.8']);
+	expect(await ask('8.8.8.8', true)).toEqual([null, [{ address: '8.8.8.8', family: 4 }]]);
+});
 
 test('the proxies call any host, or with JIRO_HOSTS the listed ones only', () => {
 	// no JIRO_HOSTS: any host (its address is reach's to check), and nothing that reads as another

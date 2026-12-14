@@ -1,6 +1,8 @@
 // What keeps the two proxies (Jira's, GitLab's) from being turned on the server's own network, or on the page.
+import { lookup as resolve, type LookupAddress } from 'node:dns';
 import { lookup } from 'node:dns/promises';
-import { BlockList, isIP } from 'node:net';
+import { BlockList, isIP, type LookupFunction } from 'node:net';
+import { Agent, fetch } from 'undici';
 
 /**
  * Whether the proxies may call `host` (a URL's host, with its port if it has one). With a JIRO_HOSTS list (`hosts`):
@@ -30,20 +32,33 @@ export function local(ip: string) {
 }
 
 /**
+ * Connections that refuse the server's network at the moment they open: the addresses checked are the ones dialled,
+ * so a name that answers outside for reach's check and inside a moment later (DNS rebinding) gets nowhere.
+ */
+export const dial: LookupFunction = (host, options, done) =>
+	resolve(host, { ...options, all: true }, (err, all: LookupAddress[]) => {
+		if (err) return done(err, '', 0);
+		if (!all.length || all.some((a) => local(a.address))) return done(new Error(`On the server's network: ${host}`), '', 0);
+		if (options.all) return (done as unknown as (e: null, a: LookupAddress[]) => void)(null, all);
+		done(null, all[0].address, all[0].family);
+	});
+// bun's undici ignores a dispatcher: there only reach's own check holds; the server runs on Node
+const outside = new Agent({ connect: { lookup: dial } });
+
+/**
  * fetch for the proxies: https only, to a listed host (`hosts`: JIRO_HOSTS), or with no list to any whose addresses
- * are all outside the server's network; each redirect checked again (Jira's files live on Atlassian's media hosts),
- * the credentials left behind when it leaves the origin. `url`: where the answer came from at last.
+ * are all outside the server's network, checked here for a clear answer and again as the connection opens; each
+ * redirect checked again (Jira's files live on Atlassian's media hosts), the credentials left behind when it leaves the
+ * origin. `url`: where the answer came from at last.
  * The server fetches what a cookie names, and a cookie is the browser's to write: unchecked, anyone could read the
  * server's own network through it.
- * ponytail: the name is resolved here and again by fetch, so a DNS answer that changes in between (rebinding) slips
- * through; pin the address with an undici Agent's `connect.lookup` if this Jiro runs beside anything worth that
  */
 export async function reach(url: string, init: RequestInit = {}, hosts?: string): Promise<{ res: Response; url: string }> {
 	for (let hop = 0; hop < 5; hop++) {
 		const u = new URL(url);
 		if (u.protocol !== 'https:' || !listed(u.host, hosts)) throw new Error(`Not allowed: ${u.host}`);
 		if (!hosts && (await lookup(u.hostname.replace(/^\[|\]$/g, ''), { all: true })).some((a) => local(a.address))) throw new Error(`On the server's network: ${u.host}`);
-		const res = await fetch(url, { ...init, redirect: 'manual' });
+		const res = (await fetch(url, { ...(init as object), redirect: 'manual', ...(hosts ? {} : { dispatcher: outside }) })) as unknown as Response;
 		const to = res.status >= 300 && res.status < 400 && res.headers.get('Location');
 		if (!to) return { res, url };
 		const next = new URL(to, url);
