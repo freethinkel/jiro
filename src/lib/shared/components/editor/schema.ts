@@ -69,9 +69,8 @@ const Panel = Node.create({
 });
 
 /**
- * Jira's expand: its title, then its blocks, edited as any.
- * ponytail: always open; a node view with a toggle if it should fold as in Jira (a <details> toggled inside the editor
- * is redrawn shut)
+ * Jira's expand: its title, then its blocks, edited as any; shut, as in Jira, till its title is clicked. A comment's
+ * HTML has a <details>; the editor its own toggle, which an edit inside doesn't redraw (a <details> there would be).
  */
 const Expand = Node.create({
 	name: 'expand',
@@ -79,7 +78,27 @@ const Expand = Node.create({
 	content: 'block+',
 	defining: true,
 	addAttributes: () => ({ title: { default: '', rendered: false }, nested: { default: false, rendered: false }, adf: { default: null, rendered: false } }),
-	renderHTML: ({ node }) => ['div', { class: 'adf-expand' }, ['div', { class: 'adf-expand-title', contenteditable: 'false' }, node.attrs.title || 'Details'], ['div', 0]]
+	renderHTML: ({ node }) => ['details', { class: 'adf-expand' }, ['summary', { class: 'adf-expand-title' }, node.attrs.title || 'Details'], ['div', 0]],
+	addNodeView: () => ({ node }) => {
+		const dom = document.createElement('div');
+		dom.className = 'adf-expand';
+		dom.toggleAttribute('data-shut', true);
+		const title = document.createElement('button');
+		title.type = 'button';
+		title.className = 'adf-expand-title';
+		title.contentEditable = 'false';
+		title.textContent = node.attrs.title || 'Details';
+		title.onclick = () => dom.toggleAttribute('data-shut');
+		const contentDOM = document.createElement('div');
+		dom.append(title, contentDOM);
+		return {
+			dom,
+			contentDOM,
+			update: (n) => n.type === node.type && ((title.textContent = n.attrs.title || 'Details'), true),
+			stopEvent: (e) => title.contains(e.target as globalThis.Node),
+			ignoreMutation: (m) => title.contains(m.target) || (m.target === dom && m.type === 'attributes')
+		};
+	}
 });
 
 export type Person = { id: string; label: string };

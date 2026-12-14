@@ -231,10 +231,37 @@
   margin: 0.6em 0;
 }
 .tiptap .adf-expand-title {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  width: 100%;
+  font: inherit;
   font-weight: 590;
+  text-align: left;
   color: var(--text-muted);
   margin-bottom: 0.3em;
-  cursor: default;
+  cursor: pointer;
+  list-style: none;
+}
+.tiptap .adf-expand-title::-webkit-details-marker {
+  display: none;
+}
+.tiptap .adf-expand-title::before {
+  content: '›';
+  display: inline-block;
+  transition: rotate 0.15s;
+}
+.tiptap .adf-expand:is(details[open], div:not([data-shut])) > .adf-expand-title::before {
+  rotate: 90deg;
+}
+.tiptap .adf-expand:is(details:not([open]), [data-shut]) {
+  padding-bottom: 0.4em;
+}
+.tiptap .adf-expand:is(details:not([open]), [data-shut]) > .adf-expand-title {
+  margin-bottom: 0;
+}
+.tiptap .adf-expand[data-shut] > div:last-child {
+  display: none;
 }
 .tiptap .adf-status {
   font-size: 0.6875rem;

@@ -104,6 +104,22 @@ test('a description’s task list shows its boxes; a tick reaches Jira as done',
 		.toEqual([['a', 'DONE'], ['b', 'DONE']]);
 });
 
+test('a description’s expand is shut, as in Jira, and opens at its title; an edit inside leaves it open', async ({ page }) => {
+	const jira = await fakeJira(page);
+	jira.issues.find((i) => i.key === 'DEMO-1')!.fields.description = { type: 'doc', version: 1, content: [{ type: 'expand', attrs: { title: 'Logs' }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'stack trace here' }] }] }] } as any;
+	await signIn(page);
+	await row(page, 'DEMO-1').click();
+	const expand = detail(page).locator('.adf-expand');
+	await expect(expand.getByRole('button', { name: 'Logs' })).toBeVisible();
+	await expect(expand.getByText('stack trace here')).toBeHidden();
+	await expand.getByRole('button', { name: 'Logs' }).click();
+	await expect(expand.getByText('stack trace here')).toBeVisible();
+	await expand.getByText('stack trace here').click();
+	await page.keyboard.press('End');
+	await page.keyboard.type(' and more');
+	await expect(expand.getByText('stack trace here and more')).toBeVisible();
+});
+
 test('an issue in full: text, properties, activity; Esc goes back', async ({ page }) => {
 	await fakeJira(page);
 	await signIn(page);
