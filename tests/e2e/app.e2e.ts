@@ -657,6 +657,22 @@ test('a saved filter renames from its title; its edit not saved yet stays over a
 	await expect(page.getByRole('button', { name: 'Revert' })).toBeVisible();
 });
 
+test('a filter’s JQL on several lines shows on one; Status lists by category, a chosen one Jira has none of kept', async ({ page }) => {
+	const jira = await fakeJira(page);
+	jira.filters = [{ id: '7', name: 'Lines', jql: 'project = DEMO\nAND status IN (Ghost)' }];
+	// the site's statuses, done first (later routes come first)
+	const cat = (name: string, key: string) => ({ name, statusCategory: { key } });
+	await page.route(/\/api\/2\/(project|issuetype|status)$/, (route) =>
+		route.fulfill({ json: route.request().url().endsWith('status') ? [cat('Done', 'done'), cat('In Development', 'indeterminate'), cat('Open', 'new')] : [] })
+	);
+	await signIn(page);
+	await page.locator('nav').getByRole('button', { name: 'Lines' }).click();
+	await expect(page.getByRole('searchbox', { name: 'Filter’s JQL' })).toHaveValue('project = DEMO AND status IN (Ghost)');
+	await expect(page.getByRole('button', { name: 'Revert' })).toHaveCount(0);
+	await page.getByRole('button', { name: 'Status' }).click();
+	await expect(page.getByRole('option')).toHaveText([/Ghost/, /Open/, /In Development/, /Done/]);
+});
+
 test('New filter opens an empty Search', async ({ page }) => {
 	await fakeJira(page);
 	await signIn(page);

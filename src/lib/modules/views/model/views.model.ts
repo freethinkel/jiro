@@ -291,6 +291,8 @@ export function withValues(q: string, f: Field, values: string[]): string {
  * once, Jira's filter left as it was until saved; kept in this browser till then.
  */
 export const drafts = kept<Record<string, string>>('drafts', {});
+/** JQL on one line, for a one-line field: Jira keeps a filter's line breaks, which a field would drop, gluing words. */
+export const oneLine = (jql: string) => jql.replace(/\s*\n\s*/g, ' ').trim();
 /** Words as Jira's text search, as Search reads them; JQL as it is. */
 export const asJql = (q: string) => (JQL.test(q.trim()) ? q.trim() : q.trim() && `text ~ ${quote(`${q.trim()}*`)}`);
 /** The view as its page shows it: a filter with its draft's JQL. */
@@ -299,7 +301,7 @@ export const drafted = (v: View, d: Record<string, string>): View => (d[v.id] !=
 /** Edits a filter's text: its list is asked again; the filter's own JQL, or nothing, puts it back. */
 export function editFilter(v: View, q: string) {
 	const { [v.id]: _, ...rest } = drafts.get();
-	drafts.set(asJql(q) && asJql(q) !== v.jql ? { ...rest, [v.id]: q } : rest);
+	drafts.set(asJql(q) && oneLine(asJql(q)) !== oneLine(v.jql) ? { ...rest, [v.id]: q } : rest);
 	const { [v.id]: __, ...l } = lists.get();
 	lists.set(l);
 	return sync(drafted(v, drafts.get()), true);

@@ -58,12 +58,14 @@
 		}
 		return [...by.values()];
 	}
+	const CATS = ['new', 'indeterminate', 'done'];
 	const people = $derived(uniq($known.filter((u) => u.id !== $me?.user.id).map((u) => option(u.id, u.name, { user: u }))));
 	const persons = $derived([option('me', 'Me', { user: $me?.user ?? null }), option('none', 'Nobody', { user: null }), ...people]);
 	const options = $derived<Record<Field, Option[]>>({
 		project: uniq([...($catalog?.projects ?? []), ...cached.map((i) => i.project)].map((p) => option(p.key, `${p.name} (${p.key})`, { project: p }))),
 		issuetype: uniq([...($catalog?.types ?? []), ...cached.map((i) => ({ name: i.type, icon: i.typeIcon }))].map((t) => option(t.name, t.name, { icon: t.icon }))),
-		status: uniq([...($catalog?.statuses ?? []), ...cached.map((i) => i.status)].map((s) => option(s.name, s.name, { cat: s.cat }))),
+		// by category, as a workflow runs: to do, in progress, done
+		status: uniq([...($catalog?.statuses ?? []), ...cached.map((i) => i.status)].map((s) => option(s.name, s.name, { cat: s.cat }))).sort((a, b) => CATS.indexOf(a.value.cat!) - CATS.indexOf(b.value.cat!)),
 		priority: uniq([...($catalog?.priorities ?? []), ...cached.flatMap((i) => (i.priority ? [{ name: i.priority, icon: i.priorityIcon }] : []))].map((p) => option(p.name, p.name, { icon: p.icon }))),
 		assignee: [option('me', 'Me', { user: $me?.user ?? null }), option('none', 'Unassigned', { user: null }), ...people],
 		reporter: persons,
@@ -115,7 +117,7 @@
 	<Picker
 		anchor={open.anchor}
 		owner={open.owner}
-		options={options[f].toSorted((a, b) => Number(first.includes(b.id)) - Number(first.includes(a.id)))}
+		options={[...first.filter((v) => !options[f].some((o) => o.id === v)).map((v) => option(v, v)), ...options[f]].toSorted((a, b) => Number(first.includes(b.id)) - Number(first.includes(a.id)))}
 		current={chosen(f)}
 		multi
 		placeholder="{FIELDS.find(([x]) => x === f)?.[1]}…"

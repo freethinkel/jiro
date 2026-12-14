@@ -45,7 +45,7 @@
 	import type { Column } from '#lib/modules/issue/model/index.ts';
 	import { findReleases, overdue, releaseLine, RELEASES, releases } from '#lib/modules/views/model/index.ts';
 	import { ReleaseList } from '#lib/modules/views/components/release-list/index.ts';
-	import { boards, BUILTIN, chosenFacets, cut, extent, more, rank, ranked, chooseField, fieldsFor, chosenPeople, choose, displays, listed, lists, matches, oldModes, projects, reviewerField, saveFilter, drafts, drafted, editFilter, renameFilter, saveDraft, criteria, searched, searchFor, searchView, setDisplay, setFacets, shownProps, doneOf, DONE_DAYS, insightJql, kidsOf, sync, syncing, viewFor, views, warm, withFilter, type Mode, type Role } from '#lib/modules/views/model/index.ts';
+	import { boards, BUILTIN, chosenFacets, cut, extent, more, rank, ranked, chooseField, fieldsFor, chosenPeople, choose, displays, listed, lists, matches, oldModes, projects, reviewerField, saveFilter, drafts, drafted, editFilter, oneLine, renameFilter, saveDraft, criteria, searched, searchFor, searchView, setDisplay, setFacets, shownProps, doneOf, DONE_DAYS, insightJql, kidsOf, sync, syncing, viewFor, views, warm, withFilter, type Mode, type Role } from '#lib/modules/views/model/index.ts';
 	import { error, me } from '#lib/modules/session/model/index.ts';
 	import { diagnostics, ISSUES, load, ready, signOut } from '#lib/modules/app/model/index.ts';
 	import type { Box } from '#lib/shared/helpers/ui.ts';
@@ -638,14 +638,14 @@
 						<div class="flex items-center gap-1 px-3 pb-2">
 							<form class="flex h-control min-w-0 flex-1 items-center gap-1.5 rounded-md border bg-card px-2 ring-within" onsubmit={(e) => (e.preventDefault(), editFilter(base, new FormData(e.currentTarget).get('q') as string))}>
 								<Search class="size-icon-sm shrink-0 text-text-faint" />
-								<input class="h-full min-w-0 flex-1 bg-transparent text-text outline-none placeholder:text-text-faint" type="search" name="q" aria-label="Filter’s JQL" placeholder="Search text, or JQL: project = ABC AND status = Open" value={draft ?? base.jql} />
+								<input class="h-full min-w-0 flex-1 bg-transparent text-text outline-none placeholder:text-text-faint" type="search" name="q" aria-label="Filter’s JQL" placeholder="Search text, or JQL: project = ABC AND status = Open" value={draft ?? oneLine(base.jql)} />
 							</form>
 							{#if draft !== undefined}
 								<button class="h-control shrink-0 rounded-md px-2 text-control text-text-muted hover:bg-hover hover:text-text" onclick={() => editFilter(base, base.jql)}>Revert</button>
 								<button class="h-control shrink-0 rounded-md bg-accent px-2 text-control text-on-accent hover:opacity-90" onclick={() => saveDraft(base).catch(report)}>Save</button>
 							{/if}
 						</div>
-						<SearchFields q={draft ?? base.jql} onchange={(q) => editFilter(base, q)} />
+						<SearchFields q={draft ?? oneLine(base.jql)} onchange={(q) => editFilter(base, q)} />
 					{/if}
 					{#if view.id === RELEASES.id}
 						<ReleaseList onpick={(id) => go(id, null)} />

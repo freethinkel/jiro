@@ -76,3 +76,8 @@ test('a field typed as `field = value` reads as chosen; the next choice makes it
 	expect(valuesOf('status != Open', 'status')).toEqual([]);
 	expect(valuesOf('status not in (Open)', 'status')).toEqual([]);
 });
+
+test('a filter’s JQL from Jira, its line breaks gone for a one-line field, words kept apart', async () => {
+	const { oneLine } = await import('#lib/modules/views/model/views.model.ts');
+	expect(oneLine('project = VN\nAND status IN ("Review")\r\n  AND x = 1 ')).toBe('project = VN AND status IN ("Review") AND x = 1');
+});
