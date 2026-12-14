@@ -398,3 +398,24 @@ test('Server/DC: an issue under an epic by Epic Link shows it as its parent; the
 	expect(sub.parent!.key).toBe('A-3');
 	epicField.set(undefined);
 });
+
+test('filters by name: Cloud\'s filter search; Server/DC\'s gadget picker, each filter\'s JQL asked after', async () => {
+	const { findFilters } = await import('#lib/modules/views/model/index.ts');
+	const asked: string[] = [];
+	jiraSays = (method, url) => {
+		asked.push(url.replace(/^.*?\/api\/jira\/[^/]+\//, ''));
+		if (url.includes('filter/search')) return new Response(JSON.stringify({ values: [{ id: '1', name: 'Bugs', jql: 'type = Bug' }] }));
+		if (url.includes('gadget/1.0/pickers/filters')) return new Response(JSON.stringify({ filters: [{ id: '7', name: 'Ops bugs', nameHtml: '<b>Ops</b> bugs' }] }));
+		if (url.endsWith('api/2/filter/7')) return new Response(JSON.stringify({ id: '7', name: 'Ops bugs', jql: 'project = OPS' }));
+	};
+	try {
+		me.set({ user: { id: 'u', name: 'U' }, site: 'https://x.atlassian.net', kind: 'cloud' });
+		expect(await findFilters('bug')).toEqual([{ id: 'f-1', name: 'Bugs', jql: 'type = Bug' }]);
+		me.set({ user: { id: 'u', name: 'U' }, site: 'https://jira.acme.com', kind: 'server' });
+		asked.length = 0;
+		expect(await findFilters('ops bug')).toEqual([{ id: 'f-7', name: 'Ops bugs', jql: 'project = OPS' }]);
+		expect(asked).toEqual(['gadget/1.0/pickers/filters?fieldName=quickfind&query=ops%20bug', 'api/2/filter/7']);
+	} finally {
+		jiraSays = undefined;
+	}
+});

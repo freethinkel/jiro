@@ -474,9 +474,21 @@ export async function unfavourite(id: string) {
 	keepFilters(filters.get().filter((f) => f.id !== id));
 }
 
-/** Jira's filters with that in their name: the user's and those shared with them, favourite or not. */
-// ponytail: Cloud's filter search; Server/DC has none, so there the palette lists favourites only
+/**
+ * Jira's filters with that in their name: the user's and those shared with them, favourite or not. Server/DC has no
+ * filter search in its REST API: there the dashboard gadgets' filter picker finds them (10, without their JQL, asked
+ * then of each).
+ * ponytail: the picker is undocumented; gone or changed in some version, the palette lists favourites only, as before
+ */
 export async function findFilters(name: string): Promise<View[]> {
+	if (me.get()?.kind === 'server') {
+		const r = await api('GET', `gadget/1.0/pickers/filters?fieldName=quickfind&query=${encodeURIComponent(name)}`);
+		const found: any[] = (r?.filters ?? []).slice(0, 10);
+		return Promise.all(found.map(async (f) => {
+			const full = await api('GET', `api/2/filter/${encodeURIComponent(f.id)}`);
+			return { id: `f-${full.id}`, name: full.name, jql: full.jql ?? '' };
+		}));
+	}
 	const r = await api('GET', `api/2/filter/search?filterName=${encodeURIComponent(name)}&expand=jql&maxResults=10`);
 	return r.values.map((f: any) => ({ id: `f-${f.id}`, name: f.name, jql: f.jql ?? '' }));
 }
