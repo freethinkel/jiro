@@ -9,7 +9,7 @@ import { queue } from '#lib/modules/issue/model/queue.model.ts';
 import { undos } from '#lib/modules/issue/model/edit.model.ts';
 import { mrFieldIds, mrGuess, pipelineEvents } from '#lib/modules/issue/model/mr.model.ts';
 import { releases } from '#lib/modules/views/model/releases.model.ts';
-import { adoptViews, boards, filters, inboxSince, lists, reviewerField, startField, teamField, type List } from '#lib/modules/views/model/views.model.ts';
+import { adoptViews, boards, catalog, filters, inboxSince, lists, reviewerField, startField, teamField, type List } from '#lib/modules/views/model/views.model.ts';
 
 /** The cache is read: the page can render. */
 export const ready = atom(false);
@@ -38,6 +38,7 @@ export async function load() {
 	me.set(kv.me ?? null);
 	adoptViews(kv.views);
 	filters.set(kv.filters ?? []);
+	catalog.set(kv.catalog ?? null);
 	teamField.set(current ? kv.teamField : undefined);
 	startField.set(current ? kv.startField : undefined);
 	reviewerField.set(current ? kv.reviewerField : undefined);

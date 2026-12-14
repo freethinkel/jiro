@@ -337,27 +337,29 @@ export function searchFor(q = searched.get(), c = criteria.get()) {
 	return sync(searchView(q, c), true);
 }
 
-/** What Search's fields offer: the site's projects, types, statuses and priorities, fetched once per page load. */
+/**
+ * What Search's fields offer: the site's projects, types, statuses and priorities, fetched once per page load and kept,
+ * so they're offered offline too.
+ */
 export type Catalog = { projects: Issue['project'][]; types: Array<{ name: string; icon?: string }>; statuses: Status[]; priorities: Array<{ name: string; icon?: string }> };
 export const catalog = atom<Catalog | null>(null);
 let cataloging: Promise<void> | undefined;
 
-// ponytail: in memory, asked again on each page load; keep it in SQLite if Search should offer them offline (the cached
-// issues' values are offered meanwhile)
 export const loadCatalog = () =>
 	(cataloging ??= Promise.all([api<any[]>('GET', 'api/2/project'), api<any[]>('GET', 'api/2/issuetype'), api<any[]>('GET', 'api/2/status'), api<any[]>('GET', 'api/2/priority')])
-		.then(([p, t, s, y]) =>
+		.then(([p, t, s, y]) => {
 			catalog.set({
 				projects: p.map((x) => ({ key: x.key, name: x.name, avatar: x.avatarUrls?.['32x32'] })),
 				// one per name: a site has a type of each name per project, with the same icon or near it
 				types: [...new Map(t.map((x) => [x.name as string, { name: x.name as string, icon: x.iconUrl as string | undefined }])).values()],
 				statuses: [...new Map(s.map((x) => [x.name, status(x)])).values()],
 				priorities: y.map((x) => ({ name: x.name as string, icon: x.iconUrl as string | undefined }))
-			})
-		)
+			});
+			db.set('catalog', catalog.get());
+		})
 		.catch((e) => {
 			cataloging = undefined;
-			console.warn('Search’s fields have only the cached values:', e);
+			console.warn('Search’s fields have only the values kept from before:', e);
 		}));
 
 /** Inbox's events, newest first: others' comments and changes on its issues, as far as they were fetched. */

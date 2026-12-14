@@ -614,6 +614,18 @@ test('Search’s fields make JQL, as Jira’s basic search does', async ({ page 
 	await expect(text).toHaveValue('');
 });
 
+test('Search’s fields offer the site’s projects offline too, as they were last fetched', async ({ page }) => {
+	const jira = await fakeJira(page);
+	await signIn(page);
+	await page.getByRole('button', { name: 'Search', exact: true }).click();
+	await page.getByRole('button', { name: 'Project', exact: true }).click();
+	await expect(page.getByRole('option', { name: /Operations/ })).toBeVisible();
+	jira.offline = true;
+	await page.reload();
+	await page.getByRole('button', { name: 'Project', exact: true }).click();
+	await expect(page.getByRole('option', { name: /Operations/ })).toBeVisible();
+});
+
 test('Search’s fields show what each value is: a type’s icon, a status, a person', async ({ page }) => {
 	await fakeJira(page);
 	await signIn(page);

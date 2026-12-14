@@ -239,6 +239,9 @@ export async function fakeJira(page: Page) {
 				{ id: '20', name: '2.0', released: false, startDate: '2099-12-01', releaseDate: '2099-12-20' }
 			]);
 		if (path === 'api/2/myself') return json(route, ME);
+		// Search's catalog: a project no issue here is in
+		if (path === 'api/2/project') return json(route, [{ key: 'DEMO', name: 'Demo' }, { key: 'OPS', name: 'Operations' }]);
+		if (path === 'api/2/issuetype' || path === 'api/2/status' || path === 'api/2/priority') return json(route, []);
 		if (path === 'api/2/field') return json(route, [{ id: 'customfield_1', name: 'Team', schema: { type: 'team' } }, { id: 'customfield_3', name: 'Start date', schema: { type: 'date' } }, { id: 'customfield_9', name: 'Reviewer', schema: { type: 'user' } }]);
 		if (path === 'api/2/issueLinkType') return json(route, { issueLinkTypes: LINK_TYPES });
 		if (path === 'api/2/filter/favourite') return json(route, jira.filters);
