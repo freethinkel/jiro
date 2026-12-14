@@ -573,7 +573,10 @@
 					<div class="-mx-2 flex flex-col">{#each issue.subtasks as s (s.key)}{@render ref(s)}{/each}</div>
 				</section>
 			{:else if loaded}
-				<button class="mx-auto -mb-4 flex h-control w-full max-w-[46rem] items-center gap-1.5 rounded-md text-control text-text-faint hover:text-text" onclick={() => (adding = true)}><Plus class="size-icon-sm" />Add sub-issue</button>
+				<!-- as Link an issue under it -->
+				<section class="mx-auto -mb-4 flex w-full max-w-[46rem] flex-col">
+					<button class="-ml-2 flex h-control items-center gap-1.5 self-start rounded-md px-2 text-control text-text-faint hover:bg-hover hover:text-text" onclick={() => (adding = true)}><Plus class="size-icon-sm" />Add sub-issue</button>
+				</section>
 			{/if}
 
 			{#if loaded}
