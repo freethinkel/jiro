@@ -33,6 +33,11 @@ test('Search’s fields write into the text and read from it', async () => {
 	// words become text search; a top-level OR goes in brackets, once
 	expect(withValues('login bug', 'assignee', ['me', 'none'])).toBe('text ~ "login bug*" AND assignee in (currentUser(), EMPTY)');
 	expect(valuesOf('assignee in (currentUser(), EMPTY)', 'assignee')).toEqual(['me', 'none']);
+	// a person's `is EMPTY` is `none` chosen, and a choice replaces it; a negation is nothing chosen
+	expect(valuesOf('project = VN AND assignee is EMPTY', 'assignee')).toEqual(['none']);
+	expect(withValues('assignee is EMPTY AND project = VN', 'assignee', ['me'])).toBe('assignee in (currentUser()) AND project = VN');
+	for (const q of ['assignee is not EMPTY', 'assignee != currentUser()', 'assignee not in (currentUser())', 'status not in (Done)']) expect(valuesOf(q, q.startsWith('status') ? 'status' : 'assignee')).toEqual([]);
+	expect(withValues('status not in (Done)', 'status', ['Open'])).toBe('status not in (Done) AND status in ("Open")');
 	const or = withValues('a = 1 OR b = 2', 'labels', ['ui']);
 	expect(or).toBe('(a = 1 OR b = 2) AND labels in ("ui")');
 	expect(withValues(or, 'issuetype', ['Bug'])).toBe('(a = 1 OR b = 2) AND labels in ("ui") AND issuetype in ("Bug")');

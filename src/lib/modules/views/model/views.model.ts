@@ -247,9 +247,9 @@ function jqlName(f: Field) {
 }
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // `name in (…)`, its list may hold a quoted ")" or a call (currentUser()); or `name = value`, one value: quoted, a call
-// or a word (`!=` is no choice)
-const clauseOf = (name: string) =>
-	new RegExp(`(?<![\\w\\[])${escape(name)}\\s*(?:\\s+in\\s*\\(((?:"(?:[^"\\\\]|\\\\.)*"|\\w+\\(\\)|[^)"])*)\\)|=\\s*("(?:[^"\\\\]|\\\\.)*"|\\w+\\(\\)|[\\w.-]+))`, 'i');
+// or a word (`!=` is no choice); a person's `name is EMPTY` too, the same as `in (EMPTY)`
+const clauseOf = (name: string, person = false) =>
+	new RegExp(`(?<![\\w\\[])${escape(name)}\\s*(?:\\s+in\\s*\\(((?:"(?:[^"\\\\]|\\\\.)*"|\\w+\\(\\)|[^)"])*)\\)|=\\s*("(?:[^"\\\\]|\\\\.)*"|\\w+\\(\\)|[\\w.-]+)${person ? '|\\s+is\\s+(EMPTY)\\b' : ''})`, 'i');
 // an OR outside any brackets: what an AND added after it would split
 function topOr(s: string) {
 	let depth = 0;
@@ -260,13 +260,13 @@ function topOr(s: string) {
 /**
  * The values a Search field has in the typed JQL, as its `field in (…)` lists them: the fields' buttons read the text.
  * `status = Open`, typed by hand, reads as Open chosen; a field's next choice makes it an `in (…)`.
- * ponytail: `in` and `=` only; `not in`, `!=` and `is EMPTY` show as nothing chosen
+ * A negation (`not in`, `!=`, `is not EMPTY`) is no choice of the field's: nothing chosen, and a choice adds to it with AND.
  */
 export function valuesOf(q: string, f: Field): string[] {
 	const name = jqlName(f);
-	const m = name && q.match(clauseOf(name));
+	const m = name && q.match(clauseOf(name, PERSON.includes(f)));
 	if (!m) return [];
-	return [...(m[1] ?? m[2]).matchAll(/"((?:[^"\\]|\\.)*)"|([^,\s][^,]*)/g)]
+	return [...(m[1] ?? m[2] ?? m[3]).matchAll(/"((?:[^"\\]|\\.)*)"|([^,\s][^,]*)/g)]
 		.map((x) => (x[1] !== undefined ? x[1].replace(/\\(.)/g, '$1') : x[2].trim()))
 		.map((v) => (PERSON.includes(f) && /^currentUser\(\)$/i.test(v) ? 'me' : PERSON.includes(f) && /^EMPTY$/i.test(v) ? 'none' : v));
 }
@@ -283,7 +283,8 @@ export function withValues(q: string, f: Field, values: string[]): string {
 	const [w, order] = t.split(/\border\s+by\b/i);
 	const clause = values.length ? `${name} in (${values.map((v) => value(f, v)).join(', ')})` : '';
 	let where = w.trim();
-	if (clauseOf(name).test(where)) where = where.replace(clauseOf(name), clause);
+	const own = clauseOf(name, PERSON.includes(f));
+	if (own.test(where)) where = where.replace(own, clause);
 	else if (clause) where = where ? `${topOr(where) ? `(${where})` : where} AND ${clause}` : clause;
 	where = where.replace(/\s+AND\s+AND\s+/gi, ' AND ').replace(/^\s*AND\s+|\s+AND\s*$/gi, '').trim();
 	return [where, order && `ORDER BY ${order.trim()}`].filter(Boolean).join(' ');
