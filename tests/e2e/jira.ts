@@ -104,7 +104,8 @@ export async function fakeJira(page: Page) {
 	const json = (route: Route, data: unknown, status = 200) => route.fulfill({ status, json: data });
 
 	// signs in to the site asked for: demo.atlassian.net has the issues, any other none
-	await page.route('**/api/login', (route) => json(route, { user: { id: ME.accountId, name: ME.displayName }, site: route.request().postDataJSON()?.site || 'https://demo.atlassian.net', kind: 'cloud' }));
+	// GET: the demo's sign-in, which a real Jiro has none of
+	await page.route('**/api/login', (route) => route.request().method() === 'GET' ? json(route, {}, 404) : json(route, { user: { id: ME.accountId, name: ME.displayName }, site: route.request().postDataJSON()?.site || 'https://demo.atlassian.net', kind: 'cloud' }));
 	await page.route('**/api/logout', (route) => json(route, {}));
 	// GitLab through Jiro's proxy: no token until one is given, then DEMO-1's MR with its pipeline
 	await page.route('**/api/gitlab/**', (route) => {
@@ -159,7 +160,7 @@ export async function fakeJira(page: Page) {
 			const edited = method === 'PUT' ? path.match(/^api\/2\/filter\/(\d+)$/)?.[1] : undefined;
 			if (edited) {
 				const f = jira.filters.find((x) => x.id === edited)!;
-				f.jql = body.jql;
+				Object.assign(f, { name: body.name ?? f.name, jql: body.jql ?? f.jql });
 				return json(route, f);
 			}
 			// a rank: the issue goes just before or after the other, in the order every search answers in

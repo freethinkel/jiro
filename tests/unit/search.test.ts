@@ -63,3 +63,16 @@ test('a filter’s text reads as Search’s: JQL as it is (a function call too),
 	expect(asJql('login bug')).toBe('text ~ "login bug*"');
 	expect(asJql('  ')).toBe('');
 });
+
+test('a field typed as `field = value` reads as chosen; the next choice makes it a list', async () => {
+	const { valuesOf, withValues } = await import('#lib/modules/views/model/views.model.ts');
+	expect(valuesOf('project = DEMO AND status = Open', 'status')).toEqual(['Open']);
+	expect(valuesOf('status = "In Review" ORDER BY created', 'status')).toEqual(['In Review']);
+	expect(valuesOf('assignee = currentUser()', 'assignee')).toEqual(['me']);
+	expect(withValues('project = DEMO AND status = Open ORDER BY created', 'status', ['Open', 'Done'])).toBe('project = DEMO AND status in ("Open", "Done") ORDER BY created');
+	expect(withValues('status = Open AND project = DEMO', 'status', [])).toBe('project = DEMO');
+	// not a choice: another field that starts the same, a negation
+	expect(valuesOf('statusCategory = Done', 'status')).toEqual([]);
+	expect(valuesOf('status != Open', 'status')).toEqual([]);
+	expect(valuesOf('status not in (Open)', 'status')).toEqual([]);
+});

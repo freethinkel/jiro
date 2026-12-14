@@ -8,7 +8,7 @@ import { fail, me, offline, recover, unreachable } from '#lib/modules/session/mo
 import { issues, open, seen } from '#lib/modules/issue/model/issue.model.ts';
 import { eventsOf, type Event } from '#lib/modules/issue/model/events.ts';
 import { flush, send } from '#lib/modules/issue/model/queue.model.ts';
-import { linked, mrFields, mrsIn, pipelineEvents } from '#lib/modules/issue/model/mr.model.ts';
+import { guessMrFields, linked, mrFields, mrGuess, mrsIn, pipelineEvents } from '#lib/modules/issue/model/mr.model.ts';
 import { chosenFacets, chosenPeople, displays, setDisplay, withFilter } from './display.model.ts';
 import { findReleases, RELEASES, releases } from './releases.model.ts';
 
@@ -121,21 +121,26 @@ export async function chooseField(role: Role, id: string | null) {
 	await db.clearIssues();
 }
 
-/** The Team, Start date and Reviewer fields' ids, asked of Jira the first time: a view's sync fetches them with the rest. */
+/**
+ * The Team, Start date and Reviewer fields' ids, and the ones MR links likely go in, asked of Jira the first time: a
+ * view's sync fetches them with the rest.
+ */
 async function findFields() {
-	if (teamField.get() !== undefined) return [teamField.get(), startField.get(), reviewerField.get()];
+	if (teamField.get() !== undefined && mrGuess.get() !== null) return [teamField.get(), startField.get(), reviewerField.get()];
 	try {
 		const all: any[] = await api('GET', 'api/2/field');
 		teamField.set(all.find((f) => f.schema?.type === 'team')?.id ?? null);
 		// the user's choice, else by its English name (the palette's "Start date field…" names a renamed or translated one)
 		startField.set(chosen('start') ?? GUESS.start(all));
 		reviewerField.set(chosen('reviewer') ?? GUESS.reviewer(all));
+		mrGuess.set(guessMrFields(all));
+		db.set('mrGuess', mrGuess.get());
 		db.set('teamField', teamField.get());
 		db.set('startField', startField.get());
 		db.set('reviewerField', reviewerField.get());
 	} catch (e) {
 		// Jira refused (no such API): no such fields; no answer at all: asked again on the next sync
-		if (e instanceof JiraError) teamField.set(null), startField.set(null), reviewerField.set(null);
+		if (e instanceof JiraError) teamField.set(null), startField.set(null), reviewerField.set(null), mrGuess.set([]);
 	}
 	return [teamField.get(), startField.get(), reviewerField.get()];
 }
@@ -238,8 +243,10 @@ function jqlName(f: Field) {
 	return id && f !== id ? `cf[${id.replace('customfield_', '')}]` : id || null;
 }
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-// `name in (…)`: its list may hold a quoted ")" or a call (currentUser())
-const clauseOf = (name: string) => new RegExp(`(?<![\\w\\[])${escape(name)}\\s+in\\s*\\(((?:"(?:[^"\\\\]|\\\\.)*"|\\w+\\(\\)|[^)"])*)\\)`, 'i');
+// `name in (…)`, its list may hold a quoted ")" or a call (currentUser()); or `name = value`, one value: quoted, a call
+// or a word (`!=` is no choice)
+const clauseOf = (name: string) =>
+	new RegExp(`(?<![\\w\\[])${escape(name)}\\s*(?:\\s+in\\s*\\(((?:"(?:[^"\\\\]|\\\\.)*"|\\w+\\(\\)|[^)"])*)\\)|=\\s*("(?:[^"\\\\]|\\\\.)*"|\\w+\\(\\)|[\\w.-]+))`, 'i');
 // an OR outside any brackets: what an AND added after it would split
 function topOr(s: string) {
 	let depth = 0;
@@ -249,13 +256,14 @@ function topOr(s: string) {
 
 /**
  * The values a Search field has in the typed JQL, as its `field in (…)` lists them: the fields' buttons read the text.
- * ponytail: only `in (…)`, the form the fields write; `status = Open` typed by hand shows as nothing chosen.
+ * `status = Open`, typed by hand, reads as Open chosen; a field's next choice makes it an `in (…)`.
+ * ponytail: `in` and `=` only; `not in`, `!=` and `is EMPTY` show as nothing chosen
  */
 export function valuesOf(q: string, f: Field): string[] {
 	const name = jqlName(f);
 	const m = name && q.match(clauseOf(name));
 	if (!m) return [];
-	return [...m[1].matchAll(/"((?:[^"\\]|\\.)*)"|([^,\s][^,]*)/g)]
+	return [...(m[1] ?? m[2]).matchAll(/"((?:[^"\\]|\\.)*)"|([^,\s][^,]*)/g)]
 		.map((x) => (x[1] !== undefined ? x[1].replace(/\\(.)/g, '$1') : x[2].trim()))
 		.map((v) => (PERSON.includes(f) && /^currentUser\(\)$/i.test(v) ? 'me' : PERSON.includes(f) && /^EMPTY$/i.test(v) ? 'none' : v));
 }
@@ -280,9 +288,9 @@ export function withValues(q: string, f: Field, values: string[]): string {
 
 /**
  * A saved filter's text as it is being edited on its page, by view id: Search's way (words or JQL, the fields), shown at
- * once, Jira's filter left as it was until saved. ponytail: in memory, gone with a reload; kept() it if drafts should last
+ * once, Jira's filter left as it was until saved; kept in this browser till then.
  */
-export const drafts = atom<Record<string, string>>({});
+export const drafts = kept<Record<string, string>>('drafts', {});
 /** Words as Jira's text search, as Search reads them; JQL as it is. */
 export const asJql = (q: string) => (JQL.test(q.trim()) ? q.trim() : q.trim() && `text ~ ${quote(`${q.trim()}*`)}`);
 /** The view as its page shows it: a filter with its draft's JQL. */
@@ -305,6 +313,13 @@ export async function saveDraft(v: View) {
 	keepFilters(filters.get().map((x) => (x.id === v.id ? { ...x, jql: f.jql ?? jql } : x)));
 	const { [v.id]: _, ...rest } = drafts.get();
 	drafts.set(rest);
+}
+
+/** Renames a filter in Jira; its JQL stays Jira's (a draft stays a draft). */
+export async function renameFilter(v: View, name: string) {
+	const base = filters.get().find((x) => x.id === v.id) ?? v;
+	await api('PUT', `api/2/filter/${v.id.slice(2)}`, { name, jql: base.jql });
+	keepFilters(filters.get().map((x) => (x.id === v.id ? { ...x, name } : x)));
 }
 
 /** Searches again: the last search's list goes, so a refused JQL shows Jira's error, not the old results. */
@@ -511,12 +526,12 @@ async function run(view: View, quiet: boolean) {
 		// a board's filter and columns change in Jira now and then: read again hourly
 		if (view.board && (!view.jql || Date.now() - (view.board.resolved ?? 0) > 3600_000)) view = await resolveBoard(view);
 		// to the view's reach (`extent`): 5000 at first, more as its end is scrolled to
-		// the fields MR links were seen in: the rows show their pipelines without being opened
+		const [team, start, reviewer] = await findFields();
+		// the fields MR links are in: the rows show their pipelines without being opened
 		const mr = mrFields(issues.get());
 		const light = await search(kind, view.jql, ['updated', ...mr], reach(view.id));
 		const keys = stale(issues.get(), light.map((r) => ({ key: r.key, updated: r.fields.updated })));
 		const fresh: Record<string, Issue> = {};
-		const [team, start, reviewer] = await findFields();
 		const fields = [...FIELDS, ...[team, start, reviewer].filter((f): f is string => !!f)];
 		for (let i = 0; i < keys.length; i += 100) {
 			for (const r of await search(kind, `key in (${keys.slice(i, i + 100).join(',')})`, fields)) {

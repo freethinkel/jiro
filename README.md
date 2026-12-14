@@ -39,7 +39,8 @@ A push to `main` is live on `jiro.freethinkel.dev` within a minute, the checks (
 
 ## Known limits
 
-- A view stops at 1000 issues.
+- A view syncs its first 5000 issues, and 1000 more each time its list is scrolled to the end; a reload starts at 5000 again.
+- An expand shows open in the editor; it doesn't fold as in Jira.
 - On Server/DC, descriptions and comments render a common subset of wiki markup (`src/lib/shared/jira/wiki.ts`); panels, colours, images and macros show as text.
 - Creating an issue and attaching a file need Jira at that moment: they are not queued offline.
 - The new issue form sets the create screen's required fields only when they are choices, dates, numbers or text.

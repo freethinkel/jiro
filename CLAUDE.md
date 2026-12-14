@@ -80,5 +80,6 @@ tests/e2e/        # Playwright against the fake Jira in tests/e2e/jira.ts
 ## Checks
 
 - `bun run check` (types), `bun test` (unit), `bun run test:e2e` (Playwright).
-- Vite allows one dev server per project: with one already running, point e2e at it with `E2E_PORT=<its port>`.
+- e2e builds the app and serves the build on port 5198 (`vite preview`), clear of the dev server's lock and hot reloads;
+  `E2E_PORT=<port>` points a run at a server already up instead.
 - Mark a deliberate simplification with a `ponytail:` comment naming its ceiling and the upgrade path.

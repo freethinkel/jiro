@@ -88,6 +88,22 @@ test('timeline: a bar from the start date to the due date, the undated folded at
 	await expect(picker(page).getByRole('option', { name: /In Development/ })).toBeVisible();
 });
 
+test('a description’s task list shows its boxes; a tick reaches Jira as done', async ({ page }) => {
+	const jira = await fakeJira(page);
+	const item = (localId: string, state: string, text: string) => ({ type: 'taskItem', attrs: { localId, state }, content: [{ type: 'text', text }] });
+	jira.issues.find((i) => i.key === 'DEMO-1')!.fields.description = { type: 'doc', version: 1, content: [{ type: 'taskList', attrs: { localId: 'l1' }, content: [item('a', 'TODO', 'cancel the old pipeline'), item('b', 'DONE', 'keep deploys')] }] } as any;
+	await signIn(page);
+	await row(page, 'DEMO-1').click();
+	const boxes = detail(page).locator('li[data-type="taskItem"] input[type="checkbox"]');
+	await expect(boxes).toHaveCount(2);
+	await expect(boxes.nth(1)).toBeChecked();
+	await expect(detail(page).locator('li[data-type="taskItem"] > div').first()).toHaveText('cancel the old pipeline');
+	await boxes.first().check();
+	await expect
+		.poll(() => (jira.writes.findLast((w) => w.body?.fields?.description) as any)?.body.fields.description.content[0].content.map((i: any) => [i.attrs.localId, i.attrs.state]))
+		.toEqual([['a', 'DONE'], ['b', 'DONE']]);
+});
+
 test('an issue in full: text, properties, activity; Esc goes back', async ({ page }) => {
 	await fakeJira(page);
 	await signIn(page);
@@ -621,6 +637,26 @@ test('a saved filter edits as Search does: its JQL and fields, shown at once; Re
 	await expect(row(page, 'DEMO-4')).toBeVisible();
 });
 
+test('a saved filter renames from its title; its edit not saved yet stays over a reload', async ({ page }) => {
+	const jira = await fakeJira(page);
+	jira.filters = [{ id: '7', name: 'Everything', jql: 'project = DEMO' }];
+	await signIn(page);
+	await page.locator('nav').getByRole('button', { name: 'Everything' }).click();
+	await page.getByRole('button', { name: 'Everything', exact: true }).last().click();
+	await page.getByRole('textbox', { name: 'Filter name' }).fill('All of DEMO');
+	await page.keyboard.press('Enter');
+	await expect(page.getByRole('heading', { name: 'All of DEMO' })).toBeVisible();
+	await expect.poll(() => jira.filters[0]).toEqual({ id: '7', name: 'All of DEMO', jql: 'project = DEMO' });
+	// edited, not saved: still there after a reload
+	const text = page.getByRole('searchbox', { name: 'Filter’s JQL' });
+	await text.fill('project = DEMO AND status = Open');
+	await text.press('Enter');
+	await expect(page.getByRole('button', { name: 'Status' })).toContainText('Status: Open');
+	await page.reload();
+	await expect(text).toHaveValue('project = DEMO AND status = Open');
+	await expect(page.getByRole('button', { name: 'Revert' })).toBeVisible();
+});
+
 test('New filter opens an empty Search', async ({ page }) => {
 	await fakeJira(page);
 	await signIn(page);
@@ -681,6 +717,16 @@ test('an MR’s running pipeline is asked again till it ends; a failure shows it
 	await expect(detail(page).getByRole('link', { name: 'unit tests' })).toHaveAttribute('href', /jobs\/9$/);
 	await page.locator('nav').getByRole('button', { name: 'Inbox' }).click();
 	await expect(page.locator('#inbox [data-key="DEMO-1"]')).toContainText('Pipeline failed: unit tests');
+});
+
+test('rows show the pipelines of MRs in a field named for them, no issue opened', async ({ page }) => {
+	const jira = await fakeJira(page);
+	jira.gitlab = true;
+	// the site's fields: one called MR (later routes come first)
+	await page.route(/\/api\/2\/field$/, (route) => route.fulfill({ json: [{ id: 'customfield_1', name: 'Team', schema: { type: 'team' } }, { id: 'customfield_2', name: 'MR', schema: { type: 'string' } }] }));
+	await signIn(page);
+	// the first sync finds the field and asks for it
+	await expect(row(page, 'DEMO-3').locator('[data-pipeline="failed"]')).toBeVisible();
 });
 
 test('rows show the pipelines of MRs in a field an opened issue had one in, without being opened', async ({ page }) => {

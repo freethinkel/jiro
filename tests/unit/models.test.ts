@@ -342,3 +342,20 @@ test('a site’s Start date and Reviewer: Jira’s English names by default, the
 	expect([startField.get(), reviewerField.get()]).toEqual(['customfield_3', null]);
 	jiraSays = undefined;
 });
+
+test('the fields MR links go in, by their names: a text or URL field called MR, merge or pull request', async () => {
+	const { guessMrFields } = await import('#lib/modules/issue/model/mr.model.ts');
+	const f = (id: string, name: string, type: string, items?: string) => ({ id, name, schema: { type, items } });
+	expect(
+		guessMrFields([
+			f('c1', 'MR url', 'string'),
+			f('c2', 'Merge Requests', 'array', 'string'),
+			f('c3', 'Pull request', 'any'),
+			f('c4', 'GitLab MR', 'string'),
+			f('c5', 'Priority', 'string'),
+			f('c6', 'Sprint', 'array', 'json'),
+			f('c7', 'MR reviewer', 'user'),
+			f('c8', 'Mrs Smith notes', 'string')
+		])
+	).toEqual(['c1', 'c2', 'c3', 'c4']);
+});

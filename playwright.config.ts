@@ -2,7 +2,8 @@ import { defineConfig, devices } from '@playwright/test';
 
 // The app in a real browser against a fake Jira (e2e/jira.ts answers /api/login and /api/jira/** in the browser), so a
 // run never reaches a real one: the test browser has no session, and the proxy would refuse it anyway.
-// Vite runs one dev server per project: with yours already up, point the run at it (E2E_PORT=5173 bun run test:e2e)
+// A run builds the app and serves the build on its own port: no dev server's lock or hot reloads in its way. To test
+// what a dev server already up serves, point the run at it (E2E_PORT=5173 bun run test:e2e)
 const port = process.env.E2E_PORT ?? '5198';
 
 export default defineConfig({
@@ -17,5 +18,5 @@ export default defineConfig({
 		trace: 'retain-on-failure'
 	},
 	projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
-	webServer: { command: `bun run dev --port ${port} --strictPort`, url: `http://localhost:${port}/login`, reuseExistingServer: true }
+	webServer: { command: `bun run build && bun run preview --port ${port} --strictPort`, url: `http://localhost:${port}/login`, reuseExistingServer: true, timeout: 180_000 }
 });

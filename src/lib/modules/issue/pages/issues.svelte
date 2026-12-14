@@ -45,7 +45,7 @@
 	import type { Column } from '#lib/modules/issue/model/index.ts';
 	import { findReleases, overdue, releaseLine, RELEASES, releases } from '#lib/modules/views/model/index.ts';
 	import { ReleaseList } from '#lib/modules/views/components/release-list/index.ts';
-	import { boards, BUILTIN, chosenFacets, cut, extent, more, rank, ranked, chooseField, fieldsFor, chosenPeople, choose, displays, listed, lists, matches, oldModes, projects, reviewerField, saveFilter, drafts, drafted, editFilter, saveDraft, criteria, searched, searchFor, searchView, setDisplay, setFacets, shownProps, doneOf, DONE_DAYS, insightJql, kidsOf, sync, syncing, viewFor, views, warm, withFilter, type Mode, type Role } from '#lib/modules/views/model/index.ts';
+	import { boards, BUILTIN, chosenFacets, cut, extent, more, rank, ranked, chooseField, fieldsFor, chosenPeople, choose, displays, listed, lists, matches, oldModes, projects, reviewerField, saveFilter, drafts, drafted, editFilter, renameFilter, saveDraft, criteria, searched, searchFor, searchView, setDisplay, setFacets, shownProps, doneOf, DONE_DAYS, insightJql, kidsOf, sync, syncing, viewFor, views, warm, withFilter, type Mode, type Role } from '#lib/modules/views/model/index.ts';
 	import { error, me } from '#lib/modules/session/model/index.ts';
 	import { diagnostics, ISSUES, load, ready, signOut } from '#lib/modules/app/model/index.ts';
 	import type { Box } from '#lib/shared/helpers/ui.ts';
@@ -57,6 +57,13 @@
 	const filterView = $derived(base.id.startsWith('f-'));
 	/** Search's name for the view it is saved as; null while not saving. */
 	let naming = $state<string | null>(null);
+	/** A saved filter's new name while it is typed; null while not renaming. */
+	let renaming = $state<string | null>(null);
+	function rename() {
+		const name = renaming?.trim();
+		renaming = null;
+		if (name && name !== base.name) renameFilter(base, name).catch(report);
+	}
 	/** The issue open in the main panel. */
 	const key = $derived(page.params.key ?? null);
 	const current = $derived(key ? $issues[key] : undefined);
@@ -65,7 +72,8 @@
 
 	// whose issues a view shows: by default only mine, except in the built-in views, which are about me already
 	// (Reported by me would hide what I filed for others)
-	const chosen = $derived($chosenPeople[view.id] ?? (BUILTIN.some((v) => v.id === view.id) || view.id === 'search' || view.release || !$me ? [] : [$me.user.id]));
+	// whose issues: everyone's where the JQL says whose (a built-in view, Search, a saved filter, a release); else the user's
+	const chosen = $derived($chosenPeople[view.id] ?? (BUILTIN.some((v) => v.id === view.id) || view.id === 'search' || filterView || view.release || !$me ? [] : [$me.user.id]));
 	const persons = $derived(people(all, $me?.user.id));
 	const facets = $derived($chosenFacets[view.id] ?? []);
 	const filterCount = $derived(chosen.length + facets.length);
@@ -550,7 +558,17 @@
 						{:else}
 							<!-- a release: the way back up to the page that lists them -->
 							{#if view.release}<button class="shrink-0 rounded-md px-1 text-title text-text-faint hover:bg-hover hover:text-text" onclick={() => go(RELEASES.id, null)}>Releases</button><span class="shrink-0 text-text-faint" aria-hidden="true">›</span>{/if}
-							<h1 class="min-w-0 truncate text-title font-medium text-text max-md:font-bold">{view.name}</h1>
+							{#if renaming !== null}
+								<form class="min-w-0 flex-1" onsubmit={(e) => (e.preventDefault(), rename())}>
+									<!-- svelte-ignore a11y_autofocus -->
+									<input class="h-control w-full max-w-80 rounded-md border bg-card px-2 text-title font-medium" aria-label="Filter name" bind:value={renaming} autofocus onkeydown={(e) => e.key === 'Escape' && (e.stopPropagation(), (renaming = null))} onblur={rename} />
+								</form>
+							{:else if filterView}
+								<!-- a saved filter's name: a click renames it in Jira -->
+								<h1 class="min-w-0 truncate"><button class="max-w-full truncate rounded-md px-1 -mx-1 text-title font-medium text-text hover:bg-hover max-md:font-bold" title="Rename" onclick={() => (renaming = view.name)}>{view.name}</button></h1>
+							{:else}
+								<h1 class="min-w-0 truncate text-title font-medium text-text max-md:font-bold">{view.name}</h1>
+							{/if}
 							<!-- a release: whose it is, its dates, how much of it is done -->
 							{#if view.release}<span class="min-w-0 shrink truncate text-small {overdue(view) ? 'text-danger' : 'text-text-faint'}" data-release>{releaseLine(view, all)}</span>{/if}
 						{/if}

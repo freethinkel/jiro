@@ -2,6 +2,7 @@
 // Jira document is lost by editing it here.
 import { Extension, Mark, Node } from '@tiptap/core';
 import type { DOMOutputSpec } from '@tiptap/pm/model';
+import { TaskItem, TaskList } from '@tiptap/extension-list';
 import Mention from '@tiptap/extension-mention';
 import { TableKit } from '@tiptap/extension-table';
 import { Placeholder } from '@tiptap/extensions';
@@ -53,7 +54,32 @@ const AdfMarks = Mark.create({
 /** Keeps the ADF extras Tiptap has no use for (a table's layout, a cell's background, a paragraph's alignment). */
 const AdfAttrs = Extension.create({
 	name: 'adfAttrs',
-	addGlobalAttributes: () => [{ types: ['table', 'tableCell', 'tableHeader', 'paragraph', 'heading'], attributes: { adf: { default: null, rendered: false } } }]
+	addGlobalAttributes: () => [{ types: ['table', 'tableCell', 'tableHeader', 'paragraph', 'heading', 'taskList', 'taskItem'], attributes: { adf: { default: null, rendered: false } } }]
+});
+
+/** Jira's panel (info, note, warning, error, success): its blocks, edited as any; its type and colour kept. */
+const Panel = Node.create({
+	name: 'panel',
+	group: 'block',
+	// what ADF lets a panel hold: no table, no other panel
+	content: '(paragraph|heading|bulletList|orderedList|codeBlock|taskList|horizontalRule|adfBlock)+',
+	defining: true,
+	addAttributes: () => ({ panelType: { default: 'info', rendered: false }, adf: { default: null, rendered: false } }),
+	renderHTML: ({ node }) => ['div', { class: 'adf-panel', 'data-panel': node.attrs.panelType }, 0]
+});
+
+/**
+ * Jira's expand: its title, then its blocks, edited as any.
+ * ponytail: always open; a node view with a toggle if it should fold as in Jira (a <details> toggled inside the editor
+ * is redrawn shut)
+ */
+const Expand = Node.create({
+	name: 'expand',
+	group: 'block',
+	content: 'block+',
+	defining: true,
+	addAttributes: () => ({ title: { default: '', rendered: false }, nested: { default: false, rendered: false }, adf: { default: null, rendered: false } }),
+	renderHTML: ({ node }) => ['div', { class: 'adf-expand' }, ['div', { class: 'adf-expand-title', contenteditable: 'false' }, node.attrs.title || 'Details'], ['div', 0]]
 });
 
 export type Person = { id: string; label: string };
@@ -62,7 +88,12 @@ export type Person = { id: string; label: string };
 export const extensions = (placeholder = '', people?: Partial<SuggestionOptions<Person>>) => [
 	StarterKit.configure({ link: { autolink: true, openOnClick: false, defaultProtocol: 'https' }, trailingNode: false }),
 	TableKit.configure({ table: { resizable: false } }),
+	TaskList,
+	// the editor's own view of an item names its type too, as the static HTML of a comment does: the CSS finds both
+	TaskItem.configure({ nested: true, HTMLAttributes: { 'data-type': 'taskItem' } }),
 	Mention.configure({ HTMLAttributes: { class: 'mention' }, ...(people && { suggestion: people }) }),
+	Panel,
+	Expand,
 	opaque('adfBlock', false),
 	opaque('adfInline', true),
 	AdfMarks,

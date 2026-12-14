@@ -52,12 +52,24 @@ export const mrsOf = (i: Issue, l: Record<string, string[]>) => [...new Set([...
 
 /** The fields an MR link was ever seen in, kept in SQLite: a wiped cache (a new SCHEMA) doesn't forget them. */
 export const mrFieldIds = atom<string[]>([]);
-/** The fields an MR link was seen in, in the opened issues and before: a list's sync asks for these too. */
+/** The site's fields an MR link likely goes in, by their names, asked of Jira once and kept; null till then. */
+export const mrGuess = atom<string[] | null>(null);
+
+// "MR", "MR url", "Merge request", "Pull requests", "GitLab MR": a text or URL field; MR and PR in capitals ("Mrs" isn't)
+const mrName = (name: string) => /merge.?requests?|pull.?requests?|gitlab/i.test(name) || /\b(MR|PR)s?\b/.test(name);
+/** The fields of the site's (api/2/field) whose name says they hold MR links, and whose type can. */
+export const guessMrFields = (all: Array<{ id: string; name: string; schema?: { type?: string; items?: string } }>) =>
+	all.filter((f) => mrName(f.name) && (f.schema?.type === 'string' || f.schema?.type === 'any' || (f.schema?.type === 'array' && f.schema.items === 'string'))).map((f) => f.id);
+
+/**
+ * The fields an MR link is in, as far as Jiro knows: by their names, and the ones it was seen in in the opened issues
+ * and before. A list's sync asks for these too, so the rows show the pipelines without the issues being opened.
+ */
 export function mrFields(all: Record<string, Issue>) {
 	const opened = Object.values(all).flatMap((i) => Object.entries(i.props ?? {}).flatMap(([id, p]) => (p.items.some((it) => mrUrl(it.href)) ? [id] : [])));
-	const now = [...new Set([...mrFieldIds.get(), ...opened])];
-	if (now.length > mrFieldIds.get().length) mrFieldIds.set(now), db.set('mrFields', now);
-	return now;
+	const seen = [...new Set([...mrFieldIds.get(), ...opened])];
+	if (seen.length > mrFieldIds.get().length) mrFieldIds.set(seen), db.set('mrFields', seen);
+	return [...new Set([...seen, ...(mrGuess.get() ?? [])])];
 }
 
 /** The MRs in a field's raw value, whatever its type (a URL, text, a document). */
