@@ -757,6 +757,8 @@ test('rows show the pipelines of MRs in a field an opened issue had one in, with
 });
 
 test('Inbox: a popover by Search; what came before its first run is read, what others do after is unread until the issue is opened', async ({ page }) => {
+	// the fake's events are of early December, and Inbox shows two weeks: its clock stays there
+	await page.clock.setFixedTime(new Date('2026-12-05T12:00:00Z'));
 	const jira = await fakeJira(page);
 	await signIn(page);
 	const bell = page.locator('nav').getByRole('button', { name: 'Inbox' });
