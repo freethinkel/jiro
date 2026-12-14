@@ -24,6 +24,8 @@
 	import Check from '@lucide/svelte/icons/check';
 	import Copy from '@lucide/svelte/icons/copy';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import ChevronUp from '@lucide/svelte/icons/chevron-up';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import Eye from '@lucide/svelte/icons/eye';
@@ -106,6 +108,12 @@
 	const pin = (id: string) => pinned.set($pinned.includes(id) ? $pinned.filter((x) => x !== id) : [...$pinned, id]);
 	let showMore = $state(false);
 	const loaded = $derived(issue.description !== undefined);
+
+	// the files' slider: its arrows show on hover, each only while there is more that way
+	let slider = $state<HTMLElement>();
+	let more = $state({ back: false, on: false });
+	const edges = () => slider && (more = { back: slider.scrollLeft > 1, on: slider.scrollLeft + slider.clientWidth < slider.scrollWidth - 1 });
+	const slide = (dir: 1 | -1) => slider?.scrollBy({ left: dir * slider.clientWidth, behavior: 'smooth' });
 
 	// an image clicked (an attachment, or one in the text or a comment): the issue's images in a viewer, from that one;
 	// ⌘/Ctrl/Shift-click still opens it in a tab
@@ -507,16 +515,24 @@
 					<p class="text-text-faint">No description</p>
 				{/if}
 				{#if issue.attachments?.length}
-					<div class="mt-2 flex flex-wrap gap-2">
+					<!-- Jira's pages of files as a slider: two rows of columns that snap; few files stretch to the width, many
+					     scroll. Padded so a card's delete button isn't clipped. -->
+					<div class="group/files relative" role="group" aria-label="Files" onpointerenter={edges}>
+					<div
+						bind:this={slider}
+						onscroll={edges}
+						class="-m-1.5 mt-0.5 grid scroll-px-1.5 auto-cols-[minmax(13rem,1fr)] grid-flow-col snap-x snap-mandatory gap-2 overflow-x-auto overscroll-x-contain p-1.5 [scrollbar-width:thin]"
+						class:grid-rows-2={issue.attachments.length > 3}
+					>
 						{#each issue.attachments as a (a.id)}
-							<div class="group/file relative flex max-w-60 min-w-0">
+							<div class="group/file relative min-w-0 snap-start">
 							<button
 								class="absolute -top-1.5 -right-1.5 z-[1] grid size-5 place-items-center rounded-full border bg-card text-text-faint opacity-0 shadow-sm group-hover/file:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 hover:text-danger"
 								aria-label="Delete {a.name}"
 								title="Delete file"
 								onclick={() => confirm(`Delete ${a.name}?`) && detach(issue.key, a.id).catch(onerror)}><X class="size-3" /></button
 							>
-							<a class="flex h-12 max-w-60 min-w-0 items-center gap-2.5 overflow-hidden rounded-md border bg-card pr-3 hover:bg-hover" href={url(a)} target="_blank" rel="noreferrer" title={a.name} data-image={rich && a.mime.startsWith('image/') ? a.name : undefined}>
+							<a class="flex h-12 w-full min-w-0 items-center gap-2.5 overflow-hidden rounded-md border bg-card pr-3 hover:bg-hover" href={url(a)} target="_blank" rel="noreferrer" title={a.name} data-image={rich && a.mime.startsWith('image/') ? a.name : undefined}>
 								{#if rich && a.mime.startsWith('image/')}
 									<img class="h-full w-12 shrink-0 border-r object-cover" src={rest(`api/3/attachment/thumbnail/${encodeURIComponent(a.id)}`)} alt="" loading="lazy" />
 								{:else}
@@ -531,6 +547,17 @@
 							</a>
 							</div>
 						{/each}
+					</div>
+					{#each [[-1, more.back, ChevronLeft, 'Previous files', '-left-3'], [1, more.on, ChevronRight, 'Next files', '-right-3']] as const as [dir, shown, Icon, label, side] (dir)}
+						{#if shown}
+							<button
+								class="absolute top-1/2 {side} z-[2] grid size-7 -translate-y-1/2 place-items-center rounded-full border bg-card text-text-muted opacity-0 shadow-sm group-hover/files:opacity-100 focus-visible:opacity-100 pointer-coarse:hidden hover:text-text"
+								aria-label={label}
+								title={label}
+								onclick={() => slide(dir)}><Icon class="size-icon-sm" /></button
+							>
+						{/if}
+					{/each}
 					</div>
 				{/if}
 			</div>

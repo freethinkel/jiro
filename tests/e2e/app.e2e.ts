@@ -1120,6 +1120,18 @@ test('a file deletes from its card, once confirmed', async ({ page }) => {
 	await expect.poll(() => jira.writes.at(-1)).toMatchObject({ method: 'DELETE', path: 'api/2/attachment/a0' });
 });
 
+test('many files slide: the arrows page through them, each shown while there is more that way', async ({ page }) => {
+	const jira = await fakeJira(page);
+	jira.issues[1].fields.attachment = Array.from({ length: 20 }, (_, n) => ({ id: `a${n}`, filename: `shot-${n}.png`, mimeType: 'image/png', size: 2048, created: '2026-12-02T10:00:00.000+0000' }));
+	await signIn(page);
+	await row(page, 'DEMO-2').click();
+	const files = detail(page).getByRole('group', { name: 'Files' });
+	await files.hover();
+	await expect(files.getByRole('button', { name: 'Previous files' })).toHaveCount(0);
+	await files.getByRole('button', { name: 'Next files' }).click();
+	await expect(files.getByRole('button', { name: 'Previous files' })).toBeVisible();
+});
+
 test('⌘Z takes back the last change: an assignee, then several at once', async ({ page }) => {
 	const jira = await fakeJira(page);
 	await signIn(page);
