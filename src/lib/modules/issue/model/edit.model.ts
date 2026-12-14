@@ -142,11 +142,17 @@ async function choice(key: string, field: string, name: string | null) {
  */
 export type Asking = { key: string; to: string; fields: Array<[string, Editable]>; answer: (fields: Record<string, unknown> | null) => void };
 export const asking = atom<Asking | null>(null);
-// one form at a time. ponytail: a move of many issues asks for each; give the rest the first answer if that bites
+// one form at a time; a move of many issues asks once: the same form (project, status, fields) still waiting takes the
+// others' too, its answer or its giving up
 let asked: Promise<unknown> = Promise.resolve();
+const waiting = new Map<string, Promise<Record<string, unknown> | null>>();
 function ask(a: Omit<Asking, 'answer'>) {
+	const same = `${a.key.replace(/-\d+$/, '')}>${a.to}:${a.fields.map(([id]) => id).sort()}`;
+	if (waiting.has(same)) return waiting.get(same)!;
 	const next = asked.then(() => new Promise<Record<string, unknown> | null>((answer) => asking.set({ ...a, answer: (v) => (asking.set(null), answer(v)) })));
 	asked = next;
+	waiting.set(same, next);
+	next.finally(() => waiting.delete(same));
 	return next;
 }
 

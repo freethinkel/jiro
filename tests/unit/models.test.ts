@@ -250,6 +250,16 @@ test('a transition Jira wants a field for: asked, then made again with the answe
 		await again;
 		expect(sent).toHaveLength(3);
 		expect(asking.get()).toBeNull();
+
+		// two at once (marked rows): one form, its answer for both
+		issues.set({ ...issues.get(), 'A-8': { ...issues.get()['A-7'], key: 'A-8' } });
+		const both = Promise.all([transition('A-7', done), transition('A-8', done)]);
+		await until(() => sent.length === 5);
+		await until(() => !!asking.get());
+		asking.get()!.answer({ resolution: { id: '5' } });
+		await both;
+		expect(asking.get()).toBeNull();
+		expect(sent.slice(5)).toEqual([{ transition: { id: '31' }, fields: { resolution: { id: '5' } } }, { transition: { id: '31' }, fields: { resolution: { id: '5' } } }]);
 	} finally {
 		jiraSays = undefined;
 	}
