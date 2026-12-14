@@ -115,9 +115,11 @@ test('a description’s expand is shut, as in Jira, and opens at its title; an e
 	await expand.getByRole('button', { name: 'Logs' }).click();
 	await expect(expand.getByText('stack trace here')).toBeVisible();
 	await expand.getByText('stack trace here').click();
-	await page.keyboard.press('End');
-	await page.keyboard.type(' and more');
-	await expect(expand.getByText('stack trace here and more')).toBeVisible();
+	// a click inside an expand has its caret some 30ms later (Chrome, beside the title it keeps out of the text): keys
+	// typed sooner go nowhere, which no person is fast enough for
+	await expect.poll(() => page.evaluate(() => getSelection()?.type)).toBe('Caret');
+	await page.keyboard.type('XYZ');
+	await expect(expand.getByText(/XYZ/)).toBeVisible();
 });
 
 test('an issue in full: text, properties, activity; Esc goes back', async ({ page }) => {

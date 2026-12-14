@@ -89,6 +89,8 @@ const Expand = Node.create({
 		title.contentEditable = 'false';
 		title.textContent = node.attrs.title || 'Details';
 		title.onclick = () => dom.toggleAttribute('data-shut');
+		// the focus stays where it was: folding one while writing keeps the caret
+		title.onmousedown = (e) => e.preventDefault();
 		const contentDOM = document.createElement('div');
 		dom.append(title, contentDOM);
 		return {
