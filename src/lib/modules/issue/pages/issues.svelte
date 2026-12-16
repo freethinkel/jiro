@@ -41,7 +41,7 @@
 	import { columns, group, GROUP } from '#lib/modules/issue/model/grouping.ts';
 	import { people, UNASSIGNED } from '#lib/shared/helpers/people.ts';
 	import type { Issue, Transition } from '#lib/shared/jira/api.ts';
-	import { flush, issues, look, moveTo, moveToGroup, notice as told, open, queue, seen, transition, undo, unread } from '#lib/modules/issue/model/index.ts';
+	import { cloned, flush, issues, look, moveTo, moveToGroup, notice as told, open, queue, seen, transition, undo, unread } from '#lib/modules/issue/model/index.ts';
 	import type { Column } from '#lib/modules/issue/model/index.ts';
 	import { findReleases, overdue, releaseLine, RELEASES, releases } from '#lib/modules/views/model/index.ts';
 	import { ReleaseList } from '#lib/modules/views/components/release-list/index.ts';
@@ -281,6 +281,14 @@
 	let palette = $state(false);
 	/** The new-issue form: open, or open from a board column's + (the issue then goes to that column). */
 	let creating = $state<boolean | Column>(false);
+	/** The issue a new one is cloned from, its form open. */
+	let cloning = $state<Issue | null>(null);
+	/** Deleted in Jira: off the screen, the list's peek or the open issue. */
+	function deleted(k: string) {
+		if (peek === k) peek = null;
+		if (key === k) back();
+		say(`Deleted ${k}`, true);
+	}
 	/** A property's editor on the issue in front (open or looked at): its value there is the button. */
 	const editProp = (id: string) => document.querySelector<HTMLElement>(`[data-edit="${id}"]`)?.click();
 	// the site's Start date or Reviewer field, named from the palette where Jira's name for it isn't the English one
@@ -731,6 +739,8 @@
 			marked={marked.includes(m.issue.key)}
 			onstatus={() => ((picker = { anchor: m.anchor, owner: m.owner, issue: m.issue }), m.issue.transitions || open(m.issue.key))}
 			oncopy={copy}
+			onclone={(i) => (cloning = i)}
+			ondeleted={deleted}
 			onerror={report}
 			onclose={() => (menu = null)}
 		/>
@@ -752,6 +762,20 @@
 			oncreated={async (k) => {
 				// Jira creates in the workflow's first status: a column further on is a transition away
 				if (typeof creating === 'object') await moveTo(k, creating.statuses).catch(report);
+				sync(view, true);
+				openIssue(k);
+			}}
+		/>
+	{/if}
+
+	{#if cloning}
+		{@const from = cloning}
+		<CreateIssue
+			{from}
+			parent={/sub-?task/i.test(from.type) ? from.parent?.key : undefined}
+			onclose={() => (cloning = null)}
+			oncreated={(k) => {
+				cloned(k, { key: from.key, summary: from.summary, status: from.status, type: from.type, typeIcon: from.typeIcon }).catch(report);
 				sync(view, true);
 				openIssue(k);
 			}}

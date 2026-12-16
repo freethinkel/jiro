@@ -32,6 +32,8 @@ export type Transition = { id: string; name: string; to: Status };
 export type Ref = { key: string; summary: string; status: Status; type: string; typeIcon?: string };
 /** A link to another issue, `label` from this issue's side ("blocks", "is blocked by"); `id`: Jira's, to remove it. */
 export type Link = { id: string; label: string; issue: Ref };
+/** A web page linked to an issue; `icon`: the app's favicon, as Jira has it (Confluence's). */
+export type RemoteLink = { id: string; url: string; title: string; icon?: string };
 /** A kind of link, as Jira names its two sides: "blocks" (outward) and "is blocked by" (inward). */
 export type LinkType = { id: string; name: string; outward: string; inward: string };
 /** Time tracking, in seconds: logged, the original estimate, and what is left. */
@@ -83,6 +85,10 @@ export type Issue = {
   links?: Link[];
   /** Only where the site tracks time. */
   time?: Time;
+  /** A web page linked to it (Jira's remote links): Confluence's, a design, any URL. */
+  remote?: RemoteLink[];
+  /** Flagged as held up (Jira's Flagged field, an impediment): only where the site has the field. */
+  flagged?: boolean;
   /** Whether I watch it, and how many do. */
   watching?: boolean;
   watchers?: number;
@@ -141,6 +147,14 @@ export const DETAIL = ["*all"];
 
 // fields Jiro shows in its own places; the rest become `props`
 export const OWN = new Set([...LISTED, "description", "comment", "attachment", "parent", "subtasks", "issuelinks", "timetracking", "worklog", "watches"]);
+
+/** Jira's remote links as Jiro shows them: a title, else the URL. */
+export const remoteLink = (r: any): RemoteLink => ({
+  id: String(r.id),
+  url: r.object?.url ?? "",
+  title: r.object?.title || r.object?.url || "",
+  icon: r.object?.icon?.url16x16,
+});
 
 // Jira's working time: a week of 5 days, a day of 8 hours (its defaults; a site may set others)
 const UNITS: Record<string, number> = { w: 5 * 8 * 3600, d: 8 * 3600, h: 3600, m: 60 };

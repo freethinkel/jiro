@@ -19,6 +19,7 @@
 		onquery,
 		onpick,
 		onback,
+		menu = false,
 		onclose
 	}: {
 		anchor: Box;
@@ -42,6 +43,8 @@
 		onpick: (value: T) => void;
 		/** A submenu's way up: a back button, and Backspace in an empty field. */
 		onback?: () => void;
+		/** A menu of actions, not a list to look through: a touch screen shows its title, however many there are. */
+		menu?: boolean;
 		onclose: () => void;
 	} = $props();
 
@@ -57,7 +60,7 @@
 	// a touch screen picks with a tap: no highlight following the finger, no digits to press, and a field to type in
 	// only where there is something to look for (many options, a search of Jira's, a new label)
 	const touch = matchMedia('(pointer: coarse)').matches;
-	const typed = $derived(!touch || options.length > 8 || !!create || !!onquery || !!query);
+	const typed = $derived(!touch || (options.length > 8 && !menu) || !!create || !!onquery || !!query);
 	const shown = $derived.by(() => {
 		const q = query.trim().toLowerCase();
 		const found = options.filter((o) => o.label.toLowerCase().includes(q));

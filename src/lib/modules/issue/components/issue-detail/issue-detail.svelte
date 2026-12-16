@@ -27,7 +27,10 @@
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import ChevronUp from '@lucide/svelte/icons/chevron-up';
+	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
+	import Flag from '@lucide/svelte/icons/flag';
+	import Globe from '@lucide/svelte/icons/globe';
 	import Eye from '@lucide/svelte/icons/eye';
 	import EyeOff from '@lucide/svelte/icons/eye-off';
 	import Plus from '@lucide/svelte/icons/plus';
@@ -44,10 +47,11 @@
 	import { arrange, change, editor, quiet, sig, type Editor as Kind, type Opt, type Row } from '#lib/shared/jira/fields.ts';
 	import { wiki } from '#lib/shared/jira/wiki.ts';
 	import { dur, rest, secs, type Attachment, type Change, type Comment, type Issue, type Item, type LinkType, type Ref, type Rich, type User } from '#lib/shared/jira/api.ts';
-	import { assign, attach, comment, deleteComment, describe, detach, editComment, editable, estimate, fieldMeta, findIssues, findPeople, findSprints, people, searchPeople, findTeams, issues, link, linkTypes, logWork, metaKey, mrs, mrUrl, open, prioritize, rename, retype, setField, setLabels, unlink, watch, type Editable } from '#lib/modules/issue/model/index.ts';
+	import { addRemote, assign, attach, cloned, comment, deleteComment, describe, detach, editComment, editable, estimate, fieldMeta, findIssues, findPeople, findSprints, flag, people, removeRemote, searchPeople, findTeams, issues, link, linkTypes, logWork, metaKey, mrs, mrUrl, open, prioritize, rename, retype, setField, setLabels, unlink, watch, type Editable } from '#lib/modules/issue/model/index.ts';
 	import { me } from '#lib/modules/session/model/index.ts';
 	import { ago, color, day, rem, type Box } from '#lib/shared/helpers/ui.ts';
 	import { CreateIssue } from '#lib/modules/issue/components/create-issue/index.ts';
+	import { IssueMenu } from '#lib/modules/issue/components/issue-menu/index.ts';
 	import { ImageViewer } from '#lib/modules/issue/components/image-viewer/index.ts';
 	import { Picker } from '#lib/shared/components/picker/index.ts';
 	import { Avatar } from '#lib/shared/components/avatar/index.ts';
@@ -299,6 +303,30 @@
 
 	/** The new-issue form, for a sub-issue of this one. */
 	let adding = $state(false);
+	/** The header's menu (…): the row's actions; and the new-issue form a Clone opens. */
+	let menu = $state<{ anchor: Box; owner: Element } | null>(null);
+	let cloning = $state(false);
+	const toggleMenu = (e: MouseEvent) => {
+		const el = e.currentTarget as Element;
+		menu = menu?.owner === el ? null : { anchor: el.getBoundingClientRect(), owner: el };
+	};
+
+	/** A sub-issue's assignee picked from beside it: kept with the sub-issue, fetched with this one. */
+	let assigning = $state<{ key: string; anchor: Box; owner: Element } | null>(null);
+	const assignSub = (key: string, e: MouseEvent) => {
+		const el = e.currentTarget as Element;
+		assigning = assigning?.owner === el ? null : { key, anchor: el.getBoundingClientRect(), owner: el };
+	};
+
+	/** A web page linked: its URL (http or https only) and a title, typed in place. */
+	let webLink = $state<{ url: string; title: string } | null>(null);
+	function addWebLink(e: SubmitEvent) {
+		e.preventDefault();
+		const url = webLink!.url.trim();
+		if (!/^https?:\/\/\S+$/i.test(url)) return onerror(new Error(`“${url}” isn’t a web address: https://…`));
+		addRemote(issue.key, url, webLink!.title.trim()).catch(onerror);
+		webLink = null;
+	}
 
 	/** Time typed: logged (Enter), or the estimate; nothing that isn't a duration. */
 	function timed(kind: 'log' | 'estimate', value: string) {
@@ -416,7 +444,7 @@
 {/snippet}
 
 <!-- another issue, a row to open it -->
-{#snippet ref(r: Ref, remove?: () => void)}
+{#snippet ref(r: Ref, remove?: () => void, who = false)}
 	<div class="group/ref flex h-row w-full min-w-0 items-center rounded-md hover:bg-hover">
 		<button class="flex h-full min-w-0 flex-1 items-center gap-2 px-2 text-left" onclick={() => onopen(r.key)}>
 			<StatusIcon cat={r.status.cat} name={r.status.name} />
@@ -424,6 +452,18 @@
 			<span class="shrink-0 text-text-muted tabular-nums">{r.key}</span>
 			<span class="min-w-0 flex-1 truncate text-text">{r.summary}</span>
 		</button>
+		{#if who}
+			<!-- its assignee, as the sub-issue was last fetched (with this one): a picker to change it -->
+			{@const sub = $issues[r.key]}
+			<button
+				class="mr-1 grid size-control shrink-0 place-items-center rounded-md hover:bg-selected disabled:opacity-60"
+				aria-label="{sub?.assignee ? `Assigned to ${sub.assignee.name}` : 'Unassigned'}: change {r.key}’s assignee"
+				title={sub?.assignee?.name ?? 'Unassigned'}
+				data-sub-assignee={r.key}
+				disabled={!sub}
+				onclick={(e) => assignSub(r.key, e)}><Avatar user={sub?.assignee ?? null} /></button
+			>
+		{/if}
 		{#if remove}
 			<button class="mr-1 grid size-6 shrink-0 place-items-center rounded-md text-text-faint opacity-0 max-md:size-9 group-hover/ref:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 hover:bg-selected hover:text-danger" aria-label="Remove link to {r.key}" title="Remove link" onclick={remove}><X class="size-icon-sm" /></button>
 		{/if}
@@ -461,6 +501,9 @@
 				onclick={copyLink}>{#if copied}<Check class="size-icon-sm text-success" />{:else}<Copy class="size-icon-sm" />{/if}</button
 			>
 		</span>
+		{#if issue.flagged}
+			<button class="flex h-control items-center gap-1 rounded-md px-1.5 text-small text-danger hover:bg-hover" title="Flagged: remove the flag" aria-label="Flagged: remove the flag" data-flagged onclick={() => flag(issue.key, false).catch(onerror)}><Flag class="size-icon-sm fill-current" /><span class="max-sm:hidden">Flagged</span></button>
+		{/if}
 		<span class="ml-auto"></span>
 		{#if nav}
 			<span class="text-small text-text-faint tabular-nums max-sm:hidden">{nav.index + 1} / {nav.total}</span>
@@ -483,6 +526,7 @@
 			</button>
 		{/if}
 		<a class="grid size-control place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text" href="{site}/browse/{issue.key}" target="_blank" rel="noreferrer" aria-label="Open in Jira" title="Open in Jira (O)"><ExternalLink class="size-icon" /></a>
+		<button class="grid size-control place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text" aria-label="More actions" title="More actions" data-open={!!menu || undefined} onclick={toggleMenu}><Ellipsis class="size-icon" /></button>
 		{#if !full}
 			<button class="grid size-control place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text" aria-label="Close" title="Close (Space)" onclick={onclose}><X class="size-4" /></button>
 		{/if}
@@ -570,7 +614,7 @@
 						<span class="h-1 w-16 overflow-hidden rounded-full bg-hover"><span class="block h-full bg-[var(--st-done)]" style:width="{(done / issue.subtasks.length) * 100}%"></span></span>
 						<button class="ml-auto grid size-6 place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text" aria-label="Add sub-issue" title="Add sub-issue" onclick={() => (adding = true)}><Plus class="size-icon-sm" /></button>
 					</h2>
-					<div class="-mx-2 flex flex-col">{#each issue.subtasks as s (s.key)}{@render ref(s)}{/each}</div>
+					<div class="-mx-2 flex flex-col">{#each issue.subtasks as s (s.key)}{@render ref(s, undefined, true)}{/each}</div>
 				</section>
 			{:else if loaded}
 				<!-- as Link an issue under it -->
@@ -589,9 +633,46 @@
 							</h2>
 							<div class="-mx-2 flex flex-col">{#each ls ?? [] as l (l.id)}{@render ref(l.issue, l.id.startsWith('pending-') ? undefined : () => unlink(issue.key, l.id).catch(onerror))}{/each}</div>
 						</div>
-					{:else}
-						<button class="-ml-2 flex h-control items-center gap-1.5 self-start rounded-md px-2 text-control text-text-faint hover:bg-hover hover:text-text" onclick={addLink}><Plus class="size-icon-sm" />Link an issue</button>
 					{/each}
+					{#if issue.remote?.length}
+						<div class="flex flex-col">
+							<h2 class="mb-1 flex items-center text-small font-medium text-text-muted">
+								Web links
+								<button class="ml-auto grid size-6 place-items-center rounded-md text-text-faint hover:bg-hover hover:text-text" aria-label="Add a web link" title="Add a web link" onclick={() => (webLink = { url: '', title: '' })}><Plus class="size-icon-sm" /></button>
+							</h2>
+							<div class="-mx-2 flex flex-col">
+								{#each issue.remote as w (w.id)}
+									<!-- anyone on the site writes a link's URL: only http(s) is one here -->
+									{@const href = /^https?:\/\//i.test(w.url) ? w.url : undefined}
+									<div class="group/ref flex h-row w-full min-w-0 items-center rounded-md hover:bg-hover">
+										<a class="flex h-full min-w-0 flex-1 items-center gap-2 px-2" {href} target="_blank" rel="noreferrer" title={w.url}>
+											{#if w.icon}<JiraIcon url={w.icon} title="" />{:else}<Globe class="size-icon-sm shrink-0 text-text-faint" />{/if}
+											<span class="min-w-0 truncate text-text">{w.title}</span>
+											<span class="shrink-0 truncate text-small text-text-faint max-sm:hidden">{href ? new URL(href).host : ''}</span>
+										</a>
+										{#if !w.id.startsWith('pending-')}
+											<button class="mr-1 grid size-6 shrink-0 place-items-center rounded-md text-text-faint opacity-0 max-md:size-9 group-hover/ref:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 hover:bg-selected hover:text-danger" aria-label="Remove web link {w.title}" title="Remove web link" onclick={() => removeRemote(issue.key, w.id).catch(onerror)}><X class="size-icon-sm" /></button>
+										{/if}
+									</div>
+								{/each}
+							</div>
+						</div>
+					{/if}
+					{#if webLink}
+						<!-- svelte-ignore a11y_no_noninteractive_element_interactions: Esc leaves it -->
+						<form class="flex items-center gap-1.5" onsubmit={addWebLink} onkeydown={(e) => e.key === 'Escape' && (e.stopPropagation(), (webLink = null))}>
+							<!-- svelte-ignore a11y_autofocus -->
+							<input class="h-control min-w-0 flex-[2] rounded-md border bg-card px-2 text-text" type="url" placeholder="https://…" aria-label="Web address" autofocus required bind:value={webLink.url} />
+							<input class="h-control min-w-0 flex-1 rounded-md border bg-card px-2 text-text" placeholder="Title (optional)" aria-label="Title" bind:value={webLink.title} />
+							<button class="h-control shrink-0 rounded-md bg-accent px-3 text-on-accent hover:opacity-90">Add</button>
+						</form>
+					{/if}
+					{#if !links.length || (!issue.remote?.length && !webLink)}
+						<div class="-ml-2 flex flex-wrap gap-1">
+							{#if !links.length}<button class="flex h-control items-center gap-1.5 rounded-md px-2 text-control text-text-faint hover:bg-hover hover:text-text" onclick={addLink}><Plus class="size-icon-sm" />Link an issue</button>{/if}
+							{#if !issue.remote?.length && !webLink}<button class="flex h-control items-center gap-1.5 rounded-md px-2 text-control text-text-faint hover:bg-hover hover:text-text" onclick={() => (webLink = { url: '', title: '' })}><Globe class="size-icon-sm" />Add web link</button>{/if}
+						</div>
+					{/if}
 				</section>
 			{/if}
 		</div>
@@ -839,6 +920,51 @@
 
 {#if adding}
 	<CreateIssue parent={issue.key} onclose={() => (adding = false)} oncreated={() => open(issue.key, true)} />
+{/if}
+
+{#if menu}
+	{@const m = menu}
+	<IssueMenu
+		anchor={m.anchor}
+		owner={m.owner}
+		{issue}
+		onopen={onopen}
+		onstatus={() => onstatus(m.owner, issue)}
+		oncopy={(t) => navigator.clipboard.writeText(t).catch(onerror)}
+		onclone={() => (cloning = true)}
+		ondeleted={onclose}
+		{onerror}
+		onclose={() => (menu = null)}
+	/>
+{/if}
+
+{#if cloning}
+	{@const from = issue}
+	<CreateIssue
+		{from}
+		parent={/sub-?task/i.test(from.type) ? from.parent?.key : undefined}
+		onclose={() => (cloning = false)}
+		oncreated={(k) => {
+			cloned(k, { key: from.key, summary: from.summary, status: from.status, type: from.type, typeIcon: from.typeIcon }).catch(onerror);
+			onopen(k);
+		}}
+	/>
+{/if}
+
+{#if assigning}
+	{@const a = assigning}
+	<Picker
+		anchor={a.anchor}
+		owner={a.owner}
+		current={$issues[a.key]?.assignee?.id ?? '-'}
+		options={[{ id: '-', label: 'No assignee', value: null as User | null }, ...$people.map((u) => ({ id: u.id, label: u.name, value: u as User | null }))]}
+		placeholder="Assign {a.key} to…"
+		onquery={searchPeople}
+		onpick={(u: User | null) => assign(a.key, u).catch(onerror)}
+		onclose={() => (assigning = null)}
+	>
+		{#snippet icon(u: User | null)}<Avatar user={u} />{/snippet}
+	</Picker>
 {/if}
 
 {#if viewing}

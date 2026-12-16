@@ -49,6 +49,9 @@ const issue = (n: number, summary: string, status: keyof typeof STATUS, assignee
 		issuelinks: [] as any[],
 		timetracking: {} as Record<string, number>,
 		watches: { isWatching: false, watchCount: 0 },
+		// the site's Flagged: none flagged
+		customfield_5: null as unknown,
+		parent: null as { key: string } | null,
 		// the site's Reviewer: Ann reviews DEMO-3
 		customfield_9: n === 3 ? ANN : null,
 		customfield_1: n === 1 ? TEAMS[0] : null,
@@ -57,7 +60,10 @@ const issue = (n: number, summary: string, status: keyof typeof STATUS, assignee
 	}
 });
 
-const LINK_TYPES = [{ id: '1', name: 'Blocks', outward: 'blocks', inward: 'is blocked by' }];
+const LINK_TYPES = [
+	{ id: '1', name: 'Blocks', outward: 'blocks', inward: 'is blocked by' },
+	{ id: '2', name: 'Cloners', outward: 'clones', inward: 'is cloned by' }
+];
 
 const NAMES = { customfield_1: 'Team', customfield_2: 'MR', summary: 'Summary', status: 'Status' };
 const SCHEMA = { customfield_1: { type: 'option' }, customfield_2: { type: 'string' }, summary: { type: 'string' }, status: { type: 'status' } };
@@ -98,7 +104,9 @@ export async function fakeJira(page: Page) {
 		/** The fields pinned in Jira's issue view, per project key: its preference, a JSON list as text. */
 		pinned: {} as Record<string, string[]>,
 		/** The user's favourite filters. */
-		filters: [] as Array<{ id: string; name: string; jql: string }>
+		filters: [] as Array<{ id: string; name: string; jql: string }>,
+		/** Each issue's web links (remote links), by key. */
+		remote: {} as Record<string, Array<{ id: string; object: { url: string; title: string } }>>
 	};
 	const find = (key: string) => jira.issues.find((i) => i.key === key);
 	const json = (route: Route, data: unknown, status = 200) => route.fulfill({ status, json: data });
@@ -140,7 +148,10 @@ export async function fakeJira(page: Page) {
 			const statuses = jql.match(/status in \(([^)]*)\)/)?.[1].match(/"[^"]*"/g)?.map((s) => s.slice(1, -1));
 			// Insights' searches: assignee = "id"
 			const who = jql.match(/assignee = "([^"]*)"/)?.[1];
-			const found = (keys ? jira.issues.filter((i) => keys.includes(i.key)) : text ? jira.issues.filter((i) => i.fields.summary.toLowerCase().includes(text)) : /^parent (=|in)/.test(jql) ? [] : jira.issues).filter(
+			// an issue's sub-issues: by their parent
+			const under = jql.match(/^parent (?:= ([A-Z]+-\d+)|in \(([^)]*)\))/);
+			const parents = under && (under[1] ? [under[1]] : under[2].split(','));
+			const found = (keys ? jira.issues.filter((i) => keys.includes(i.key)) : text ? jira.issues.filter((i) => i.fields.summary.toLowerCase().includes(text)) : parents ? jira.issues.filter((i) => parents.includes(i.fields.parent?.key ?? '')) : jira.issues).filter(
 				(i) => (!statuses || statuses.includes(i.fields.status.name)) && (!who || i.fields.assignee?.accountId === who)
 			);
 			return json(route, { issues: found, isLast: true });
@@ -171,8 +182,23 @@ export async function fakeJira(page: Page) {
 				jira.issues.splice(body.rankBeforeIssue ? at : at + 1, 0, moved);
 				return route.fulfill({ status: 204 });
 			}
+			// Jira Software's flag, as its boards set it
+			if (path === 'greenhopper/1.0/xboard/issue/flag/flag.json') {
+				for (const k of body.issueKeys) find(k)!.fields.customfield_5 = body.flag ? [{ value: 'Impediment' }] : null;
+				return json(route, {});
+			}
 			const unfav = path.match(/^api\/2\/filter\/(\d+)\/favourite$/)?.[1];
 			if (unfav) jira.filters = jira.filters.filter((f) => f.id !== unfav);
+			else if (method === 'DELETE' && i && /^api\/2\/issue\/[A-Z]+-\d+$/.test(path)) {
+				// its sub-tasks with it, as deleteSubtasks asks
+				jira.issues = jira.issues.filter((x) => x !== i && x.fields.parent?.key !== i.key);
+				for (const x of jira.issues) x.fields.subtasks = (x.fields.subtasks as Array<{ key: string }>).filter((s) => s.key !== i.key);
+				return route.fulfill({ status: 204 });
+			} else if (path.endsWith('/remotelink') && i) {
+				const r = { id: `r${Date.now()}`, object: { url: body.object.url, title: body.object.title } };
+				(jira.remote[i.key] ??= []).push(r);
+				return json(route, { id: r.id }, 201);
+			} else if (/\/remotelink\/[^/]+$/.test(path) && i) jira.remote[i.key] = (jira.remote[i.key] ?? []).filter((r) => r.id !== path.split('/').at(-1));
 			else if (path.endsWith('/transitions') && i) i.fields.status = Object.values(STATUS).find((s) => s.id === body.transition.id)!;
 			else if (path.endsWith('/comment') && i) i.fields.comment.comments.push({ id: `c${Date.now()}`, author: ME, body: body.body, created: new Date().toISOString() });
 			else if (path.endsWith('/worklog') && i) {
@@ -203,7 +229,7 @@ export async function fakeJira(page: Page) {
 				if ('customfield_1' in f) i.fields.customfield_1 = f.customfield_1 && TEAMS.find((t) => t.id === f.customfield_1.id)!;
 			} else if (/^api\/[23]\/issue$/.test(path)) {
 				const n = jira.issues.length + 1;
-				jira.issues.unshift(issue(n, body.fields.summary, 'open', null, { description: body.fields.description ?? null }));
+				jira.issues.unshift(issue(n, body.fields.summary, 'open', null, { description: body.fields.description ?? null, labels: body.fields.labels ?? [], parent: body.fields.parent ?? null }));
 				// a sub-task: on its parent's list
 				const parent = body.fields.parent && find(body.fields.parent.key);
 				if (parent) (parent.fields.subtasks as unknown[]).push({ key: `DEMO-${n}`, fields: { summary: body.fields.summary, status: STATUS.open, issuetype: { name: 'Sub-task' } } });
@@ -212,6 +238,8 @@ export async function fakeJira(page: Page) {
 			return json(route, {}, 200);
 		}
 
+		const web = path.match(/^api\/2\/issue\/([A-Z]+-\d+)\/remotelink$/);
+		if (web) return json(route, jira.remote[web[1]] ?? []);
 		const m = path.match(/^api\/[23]\/issue\/([A-Z]+-\d+)(\/editmeta)?$/);
 		if (m) {
 			const i = find(m[1]);
@@ -242,7 +270,7 @@ export async function fakeJira(page: Page) {
 		// Search's catalog: a project no issue here is in
 		if (path === 'api/2/project') return json(route, [{ key: 'DEMO', name: 'Demo' }, { key: 'OPS', name: 'Operations' }]);
 		if (path === 'api/2/issuetype' || path === 'api/2/status' || path === 'api/2/priority') return json(route, []);
-		if (path === 'api/2/field') return json(route, [{ id: 'customfield_1', name: 'Team', schema: { type: 'team' } }, { id: 'customfield_3', name: 'Start date', schema: { type: 'date' } }, { id: 'customfield_9', name: 'Reviewer', schema: { type: 'user' } }]);
+		if (path === 'api/2/field') return json(route, [{ id: 'customfield_1', name: 'Team', schema: { type: 'team' } }, { id: 'customfield_3', name: 'Start date', schema: { type: 'date' } }, { id: 'customfield_9', name: 'Reviewer', schema: { type: 'user' } }, { id: 'customfield_5', name: 'Flagged', custom: true, schema: { type: 'array', items: 'option' } }]);
 		if (path === 'api/2/issueLinkType') return json(route, { issueLinkTypes: LINK_TYPES });
 		if (path === 'api/2/filter/favourite') return json(route, jira.filters);
 		if (path === 'agile/1.0/board') return json(route, { values: [] });

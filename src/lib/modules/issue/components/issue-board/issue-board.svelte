@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Flag from '@lucide/svelte/icons/flag';
 	import Plus from '@lucide/svelte/icons/plus';
 	import { columns, type Column } from '#lib/modules/issue/model/grouping.ts';
 	import type { BoardColumn, Issue, Status } from '#lib/shared/jira/api.ts';
@@ -106,9 +107,10 @@
 					>
 						<!-- Linear's card: the key, when and who; the title; the properties only if there are any -->
 						<span class="flex min-w-0 flex-col gap-1">
-							{#if show.includes('key') || show.includes('assignee') || show.includes('updated') || unread(i)}
+							{#if show.includes('key') || show.includes('assignee') || show.includes('updated') || unread(i) || i.flagged}
 								<span class="flex h-5 min-w-0 items-center gap-1.5">
 									{#if show.includes('key')}<span class="text-small text-text-muted tabular-nums">{i.key}</span>{/if}
+									{#if i.flagged}<Flag class="size-icon-sm shrink-0 fill-current text-danger" aria-label="Flagged" data-flagged />{/if}
 									{#if unread(i)}<span class="size-1.5 shrink-0 rounded-full bg-accent" title="Updated since you looked"></span>{/if}
 									{#if show.includes('updated')}<span class="text-small text-text-faint" title="Updated {new Date(i.updated).toLocaleString()}">{show.includes('key') ? '· ' : ''}{day(i.updated)}</span>{/if}
 									{#if show.includes('assignee')}<span class="-m-0.5 ml-auto rounded-full p-0.5 hover:bg-hover" data-prop="assignee"><Avatar user={i.assignee} /></span>{/if}

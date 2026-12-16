@@ -1,6 +1,7 @@
 <script lang="ts">
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
+	import Flag from '@lucide/svelte/icons/flag';
 	import Tag from '@lucide/svelte/icons/tag';
 	import type { Group } from '#lib/modules/issue/model/grouping.ts';
 	import type { Prop } from '#lib/modules/issue/components/prop-picker/index.ts';
@@ -146,6 +147,7 @@
 							{#if has('type')}<JiraIcon url={i.typeIcon} title={i.type} />{/if}
 							<!-- the title and the chips give way together, as Linear's: the longer the more; a chip down to its icon, its
 							     text clipped, the title down to a few words -->
+							{#if i.flagged}<Flag class="size-icon-sm shrink-0 fill-current text-danger" aria-label="Flagged" data-flagged />{/if}
 							<span class="min-w-24 flex-auto truncate text-text {unread(i) ? 'font-medium' : ''}">{i.summary}</span>
 							{#if unread(i)}<span class="size-1.5 shrink-0 rounded-full bg-accent" title="Updated since you looked"></span>{/if}
 							<span class="flex min-w-0 items-center justify-end gap-1 overflow-x-clip"><!-- clipped sideways only: a chip stands a little above and below the row's text -->

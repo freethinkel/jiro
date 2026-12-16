@@ -2,7 +2,7 @@
 // Components read the stores as `$issues`, `$seen`…; every change replaces the object.
 import { atom, computed } from 'nanostores';
 import * as db from '#lib/shared/db/db.ts';
-import { api, DETAIL, FIELDS, normalize, OWN, rest, search, user, type Issue, type Ref, type User } from '#lib/shared/jira/api.ts';
+import { api, DETAIL, FIELDS, normalize, OWN, remoteLink, rest, search, user, type Issue, type Ref, type User } from '#lib/shared/jira/api.ts';
 import { pinsOf, stats, type Meta, type Opt } from '#lib/shared/jira/fields.ts';
 import { fail, me } from '#lib/modules/session/model/session.model.ts';
 import { flush } from './queue.model.ts';
@@ -39,6 +39,15 @@ export function epicOf(issue: Issue, raw: any) {
 	if (typeof key !== 'string') return void (issue.parent = null);
 	const e = issues.get()[key];
 	issue.parent = { key, summary: e?.summary ?? '', status: e?.status ?? { id: '', name: '', cat: 'new' }, type: e?.type ?? 'Epic', typeIcon: e?.typeIcon };
+}
+
+/** The site's Flagged field (`customfield_N`); null where there's none, undefined till a view's sync asks. */
+export const flagField = atom<string | null | undefined>(undefined);
+
+/** Whether the issue is flagged, from its Flagged field (`raw`: as Jira sent it, with that field). */
+export function flagOf(issue: Issue, raw: any) {
+	const f = flagField.get();
+	if (f && raw.fields && f in raw.fields) issue.flagged = [raw.fields[f] ?? []].flat().length > 0;
 }
 
 /** Shows the issue as it is now and keeps it. */
@@ -87,12 +96,16 @@ async function fetchIssue(key: string) {
 		const cached = issues.get()[key];
 		const issue = normalize(raw);
 		epicOf(issue, raw);
+		flagOf(issue, raw);
 		// until the rest arrives: the last known changes, and transitions while the status is the same
 		issue.history = cached?.history;
 		// the team comes with a view's sync, which knows the Team field's id
 		issue.team = cached?.team;
 		issue.start = cached?.start;
 		issue.reviewers = cached?.reviewers;
+		// the web links come after; the flag where the site's Flagged field isn't known yet
+		issue.remote = cached?.remote;
+		issue.flagged ??= cached?.flagged;
 		if (cached?.status.id === issue.status.id) issue.transitions = cached.transitions;
 		// the files' media ids found last time: the text shows its files at once
 		const ids = new Map(cached?.attachments?.map((a) => [a.id, a.mediaId]));
@@ -102,16 +115,26 @@ async function fetchIssue(key: string) {
 		if (epic) issue.subtasks = cached?.subtasks;
 		put(issue);
 		learn(issue);
-		// ponytail: an epic's first 100 issues
-		const kids = epic ? search(me.get()!.kind, `${under(key)} ORDER BY created ASC`, FIELDS, 100) : null;
+		// its issues, as a list has them: an epic's (ponytail: its first 100), or the sub-tasks, whose assignees the list
+		// Jira gives with the issue leaves out
+		const kids = epic ? search(me.get()!.kind, `${under(key)} ORDER BY created ASC`, FIELDS, 100) : raw.fields.subtasks?.length ? search(me.get()!.kind, `parent = ${key}`, FIELDS, 100) : null;
 		// ponytail: one request per file new since last time, all at once; batch them if hundreds of files show up
 		const found = cloud ? Promise.all((issue.attachments ?? []).map(async (a) => a.mediaId ?? (await mediaIdOf(a.id)))) : null;
-		const [late, children, media] = await Promise.all([slow, kids, found]);
+		// its web links: a refusal (no permission to see them) shows none
+		const remote = api<any[]>('GET', `${path(key)}/remotelink`).then((r) => r.map(remoteLink), () => undefined);
+		const [late, children, media, links] = await Promise.all([slow, kids, found, remote]);
 		const full = normalize({ ...raw, changelog: late.changelog, transitions: late.transitions });
-		const subtasks = children?.map((r) => {
-			const c = normalize(r);
-			return { key: c.key, summary: c.summary, status: c.status, type: c.type, typeIcon: c.typeIcon };
+		// each kept too, as a sync would: its assignee shows, and changes, under the issue
+		const kept = children?.map((r) => {
+			const c = { ...issues.get()[r.key], ...normalize(r) };
+			epicOf(c, r);
+			return c;
 		});
+		if (kept?.length) {
+			issues.set({ ...issues.get(), ...Object.fromEntries(kept.map((c) => [c.key, c])) });
+			db.putIssues(kept);
+		}
+		const subtasks = epic ? kept?.map((c) => ({ key: c.key, summary: c.summary, status: c.status, type: c.type, typeIcon: c.typeIcon })) : undefined;
 		const now = issues.get()[key];
 		const byId = new Map(issue.attachments?.map((a, n) => [a.id, media?.[n]]));
 		put({
@@ -120,6 +143,7 @@ async function fetchIssue(key: string) {
 			history: full.history,
 			detailed: now.updated,
 			transitions: full.transitions,
+			...(links && { remote: links }),
 			...(subtasks && { subtasks })
 		});
 	} catch (e) {

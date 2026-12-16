@@ -1,7 +1,7 @@
 // Changes to issues: shown at once, sent to Jira (or queued), put back when Jira refuses; and creating issues.
 import { atom } from 'nanostores';
 import * as db from '#lib/shared/db/db.ts';
-import { api, attachment, dur, JiraError, type Attachment, type Comment, type Issue, type Item, type Link, type LinkType, type Ref, type Rich, type Transition, type User } from '#lib/shared/jira/api.ts';
+import { api, attachment, dur, JiraError, type Attachment, type RemoteLink, type Comment, type Issue, type Item, type Link, type LinkType, type Ref, type Rich, type Transition, type User } from '#lib/shared/jira/api.ts';
 import { change, editor, rebuild, type Change, type Opt } from '#lib/shared/jira/fields.ts';
 import { me } from '#lib/modules/session/model/session.model.ts';
 import { editable, editableOf, issues, mediaIdOf, open, path, put, type Editable } from './issue.model.ts';
@@ -22,6 +22,7 @@ export type Step =
 	| { do: 'status'; key: string; id: string; name: string }
 	| { do: 'estimate'; key: string; seconds: number }
 	| { do: 'watch'; key: string; on: boolean }
+	| { do: 'flag'; key: string; on: boolean }
 	| { do: 'unlink'; key: string; other: string; label: string }
 	| { do: 'link'; key: string; label: string; issue: Ref }
 	| { do: 'all'; steps: Step[] };
@@ -79,6 +80,8 @@ async function apply(s: Step): Promise<unknown> {
 			return estimate(s.key, s.seconds);
 		case 'watch':
 			return watch(s.key, s.on);
+		case 'flag':
+			return flag(s.key, s.on);
 		case 'unlink': {
 			// Jira's id came with the issue fetched again after linking
 			if (!issues.get()[s.key]?.links) await open(s.key);
@@ -422,6 +425,74 @@ export async function watch(key: string, on: boolean) {
 		put({ ...issues.get()[key], watching: before.watching, watchers: before.watchers });
 		throw e;
 	}
+}
+
+/**
+ * Flags the issue as held up, or takes the flag off: shown at once; Jira's refusal puts it back and throws. By Jira
+ * Software's own call, as its boards flag: the Flagged field is on no edit screen to set it by.
+ * ponytail: that call is undocumented (Cloud's and DC's alike); gone, Jira refuses and the flag goes back
+ */
+export async function flag(key: string, on: boolean) {
+	const before = issues.get()[key];
+	put({ ...before, flagged: on });
+	const forget = remember(key, on ? 'Flagging' : 'Removing the flag', { do: 'flag', key, on: !on });
+	try {
+		await send(key, 'POST', 'greenhopper/1.0/xboard/issue/flag/flag.json', { issueKeys: [key], flag: on }, on ? 'Flagging' : 'Removing the flag');
+	} catch (e) {
+		forget();
+		put({ ...issues.get()[key], flagged: before.flagged });
+		throw e;
+	}
+}
+
+/**
+ * Deletes the issue in Jira, its sub-tasks with it (an epic's issues stay, without it), then here. Not queued offline,
+ * and no ⌘Z: there is no taking it back.
+ */
+export async function deleteIssue(key: string) {
+	await api('DELETE', `${path(key)}?deleteSubtasks=true`);
+	const all = issues.get();
+	const i = all[key];
+	const gone = [key, ...(i?.subtasks ?? []).filter((s) => /sub-?task/i.test(s.type)).map((s) => s.key)];
+	const next = Object.fromEntries(Object.entries(all).filter(([k]) => !gone.includes(k)));
+	const p = i?.parent && next[i.parent.key];
+	if (p) next[p.key] = { ...p, subtasks: p.subtasks?.filter((s) => s.key !== key) };
+	issues.set(next);
+	db.dropIssues(gone);
+	if (p) db.putIssues([next[p.key]]);
+}
+
+/** Links a web page to the issue: shown at once, then the issue is fetched again for the link's id. */
+export async function addRemote(key: string, url: string, title: string) {
+	const before = issues.get()[key];
+	const pending: RemoteLink = { id: `pending-${Date.now()}`, url, title: title || url };
+	put({ ...before, remote: [...(before.remote ?? []), pending] });
+	try {
+		if (!(await send(key, 'POST', `${path(key)}/remotelink`, { object: { url, title: pending.title } }, 'Adding a web link'))) return;
+	} catch (e) {
+		const now = issues.get()[key];
+		put({ ...now, remote: now.remote?.filter((r) => r.id !== pending.id) });
+		throw e;
+	}
+	await open(key, true);
+}
+
+/** Takes the web link away at once; Jira's refusal puts it back and throws. */
+export async function removeRemote(key: string, id: string) {
+	const before = issues.get()[key];
+	put({ ...before, remote: before.remote?.filter((r) => r.id !== id) });
+	try {
+		await send(key, 'DELETE', `${path(key)}/remotelink/${encodeURIComponent(id)}`, undefined, 'Removing a web link');
+	} catch (e) {
+		put({ ...issues.get()[key], remote: before.remote });
+		throw e;
+	}
+}
+
+/** Links a clone to the issue it was made from, as Jira's own Clone does ("clones"), where the site has that kind. */
+export async function cloned(key: string, from: Ref) {
+	const t = (await linkTypes()).find((t) => /^clon/i.test(t.name));
+	if (t) await link(key, t, true, from);
 }
 
 /** Moves the issue to the status called `name`, by the transition its workflow has into it. */

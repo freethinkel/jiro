@@ -7,9 +7,9 @@
 </script>
 
 <script lang="ts">
-	import { toAdf, type Pm } from '#lib/shared/jira/adf.ts';
+	import { toAdf, toPm, type Adf, type Pm } from '#lib/shared/jira/adf.ts';
 	import type { Box } from '#lib/shared/helpers/ui.ts';
-	import type { User } from '#lib/shared/jira/api.ts';
+	import type { Issue, User } from '#lib/shared/jira/api.ts';
 	import { Avatar } from '#lib/shared/components/avatar/index.ts';
 	import { JiraIcon } from '#lib/shared/components/jira-icon/index.ts';
 	import { Picker } from '#lib/shared/components/picker/index.ts';
@@ -24,12 +24,18 @@
 		project: wanted,
 		into,
 		parent,
+		from,
 		onclose,
 		oncreated
 	}: {
 		/** The project to start in: the view's or the open issue's. */ project?: string;
 		/** The board column it goes to once created, to say so. */ into?: string;
 		/** A sub-issue of this one: in its project, a sub-task type first. */ parent?: string;
+		/**
+		 * A clone of this issue: its project and type, its text, assignee, priority and labels to start with; a sub-task's
+		 * clone is under the same parent. ponytail: not its files, nor its other fields
+		 */
+		from?: Issue;
 		onclose: () => void;
 		oncreated: (key: string) => void;
 	} = $props();
@@ -40,19 +46,25 @@
 	const rich = $derived($me?.kind === 'cloud');
 	let dialog = $state<HTMLDialogElement>();
 	// svelte-ignore state_referenced_locally
-	let project = $state((parent && $issues[parent]?.project.key) || wanted || lastProject.get());
+	let project = $state((parent && $issues[parent]?.project.key) || from?.project.key || wanted || lastProject.get());
 	let types = $state<Opt[]>([]);
 	let type = $state('');
-	let summary = $state('');
+	// svelte-ignore state_referenced_locally
+	let summary = $state(from ? `CLONE - ${from.summary}` : '');
 	let doc = $state<Pm>();
-	let draft = $state('');
+	// svelte-ignore state_referenced_locally
+	let draft = $state(typeof from?.description === 'string' ? from.description : '');
+	// svelte-ignore state_referenced_locally
+	const start: Pm = (from?.description && typeof from.description === 'object' && toPm(from.description as Adf, from.attachments)) || { type: 'doc', content: [{ type: 'paragraph' }] };
 	let fields = $state<Record<string, Editable>>({});
 	/** The create screen's other required fields, with their controls. */
 	let others = $state<ReturnType<typeof FieldForm>>();
 	// Assignee, priority, labels: set as the issue page sets them, by pickers, when the create screen has them
-	let assignee = $state<User | null>(null);
+	// svelte-ignore state_referenced_locally
+	let assignee = $state<User | null>(from?.assignee ?? null);
 	let priority = $state<Opt | null>(null);
-	let labels = $state<string[]>([]);
+	// svelte-ignore state_referenced_locally
+	let labels = $state<string[]>(from?.labels ?? []);
 	let picking = $state<{ what: 'assignee' | 'priority' | 'labels'; anchor: Box; owner: Element } | null>(null);
 	const pick = (what: 'assignee' | 'priority' | 'labels', e: MouseEvent) => {
 		const el = e.currentTarget as Element;
@@ -80,8 +92,8 @@
 			(t) => {
 				if (p !== project) return;
 				types = t;
-				// a sub-issue: the first type, a sub-task one
-				type = (parent ? undefined : t.find((x) => x.id === lastTypes.get()[p])?.id) ?? t[0]?.id ?? '';
+				// a clone: the original's type; a sub-issue: the first type, a sub-task one
+				type = (from && t.find((x) => x.name === from.type)?.id) ?? (parent ? undefined : t.find((x) => x.id === lastTypes.get()[p])?.id) ?? t[0]?.id ?? '';
 			},
 			(e) => (error = e.message)
 		);
@@ -94,8 +106,8 @@
 				(f) => {
 					if (p !== project || t !== type) return;
 					fields = f;
-					// the default priority, as Jira would give it
-					priority ??= f.priority?.options?.find((o) => o.name === 'Medium' || o.name === 'Normal') ?? null;
+					// the original's, or the default priority, as Jira would give it
+					priority ??= f.priority?.options?.find((o) => (from?.priority ? o.name === from.priority : o.name === 'Medium' || o.name === 'Normal')) ?? null;
 				},
 				() => {}
 			);
@@ -116,7 +128,7 @@
 		error = '';
 		try {
 			const key = await create(body);
-			if (!parent) {
+			if (!parent && !from) {
 				lastProject.set(project);
 				lastTypes.set({ ...lastTypes.get(), [project]: type });
 			}
@@ -148,13 +160,13 @@
 			<select class={control} aria-label="Type" bind:value={type} disabled={!types.length}>
 				{#each types as t (t.id)}<option value={t.id}>{t.name}</option>{/each}
 			</select>
-			<span class="ml-auto truncate text-small text-text-faint">{#if parent}Sub-issue of <span class="text-text-muted">{parent}</span>{:else}New issue{#if into}{' '}in <span class="text-text-muted">{into}</span>{/if}{/if}</span>
+			<span class="ml-auto truncate text-small text-text-faint">{#if from}Clone of <span class="text-text-muted">{from.key}</span>{:else if parent}Sub-issue of <span class="text-text-muted">{parent}</span>{:else}New issue{#if into}{' '}in <span class="text-text-muted">{into}</span>{/if}{/if}</span>
 		</div>
 		<div class="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-4 py-3">
 			<!-- svelte-ignore a11y_autofocus -->
 			<input class="bg-transparent py-1 text-[1.125rem] font-medium outline-none placeholder:text-text-faint" placeholder="Issue title" aria-label="Title" autofocus bind:value={summary} required onkeydown={(e) => e.key === 'Enter' && (e.preventDefault(), (e.metaKey || e.ctrlKey) && submit())} />
 			{#if rich}
-				<Editor class="min-h-24 py-1" content={{ type: 'doc', content: [{ type: 'paragraph' }] }} bind:doc people={findPeople} placeholder="Add description…" onsubmit={submit} />
+				<Editor class="min-h-24 py-1" content={start} bind:doc people={findPeople} placeholder="Add description…" onsubmit={submit} />
 			{:else}
 				<textarea
 					class="field-sizing-content min-h-24 resize-none bg-transparent py-1 outline-none placeholder:text-text-faint"

@@ -1331,3 +1331,85 @@ test('⌘K names the site’s Start date field: a picker of its date fields, and
 	await row(page, 'DEMO-1').waitFor();
 	expect(await page.evaluate(() => JSON.parse(localStorage['jiro.siteFields']))).toEqual({ 'https://demo.atlassian.net': { start: 'customfield_3' } });
 });
+
+test('a flag: from a row’s menu, shown on the row and the issue; taken off from the issue’s header', async ({ page }) => {
+	const jira = await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-1').click({ button: 'right' });
+	await picker(page).getByRole('option', { name: /^Flag\b/ }).click();
+	await expect(row(page, 'DEMO-1').locator('[data-flagged]')).toBeVisible();
+	await expect.poll(() => jira.writes.at(-1)).toMatchObject({ path: 'greenhopper/1.0/xboard/issue/flag/flag.json', body: { issueKeys: ['DEMO-1'], flag: true } });
+	await row(page, 'DEMO-1').click();
+	await detail(page).getByRole('button', { name: 'Flagged: remove the flag' }).click();
+	await expect(row(page, 'DEMO-1').locator('[data-flagged]')).toHaveCount(0);
+	await expect.poll(() => jira.writes.at(-1)?.body).toEqual({ issueKeys: ['DEMO-1'], flag: false });
+});
+
+test('delete: once confirmed, the issue is gone from Jira and the list; the open one goes back to the list', async ({ page }) => {
+	const jira = await fakeJira(page);
+	await signIn(page);
+	page.once('dialog', (d) => d.accept());
+	await row(page, 'DEMO-4').click({ button: 'right' });
+	await picker(page).getByRole('option', { name: 'Delete…' }).click();
+	await expect(row(page, 'DEMO-4')).toHaveCount(0);
+	expect(jira.issues.some((i) => i.key === 'DEMO-4')).toBe(false);
+
+	await row(page, 'DEMO-2').click();
+	await page.keyboard.press('Enter');
+	await expect(page).toHaveURL(/\/mine\/DEMO-2$/);
+	page.once('dialog', (d) => d.accept());
+	await detail(page).getByRole('button', { name: 'More actions' }).click();
+	await picker(page).getByRole('option', { name: 'Delete…' }).click();
+	// back to the list, as Esc would
+	await expect(page).not.toHaveURL(/DEMO-2/);
+	await expect(row(page, 'DEMO-2')).toHaveCount(0);
+});
+
+test('clone: the new-issue form filled from the issue; once created, it clones the original', async ({ page }) => {
+	const jira = await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-1').click();
+	await detail(page).getByRole('button', { name: 'More actions' }).click();
+	await picker(page).getByRole('option', { name: 'Clone…' }).click();
+	const form = page.getByRole('dialog', { name: 'New issue' });
+	await expect(form).toContainText('Clone of DEMO-1');
+	await expect(form.getByLabel('Title')).toHaveValue('CLONE - Login button does nothing');
+	await expect(form.locator('.tiptap')).toContainText('Steps to reproduce Login button does nothing');
+	await form.getByRole('button', { name: 'Create issue' }).click();
+	await expect(page).toHaveURL(/\/DEMO-6$/);
+	const made = jira.writes.find((w) => /^api\/[23]\/issue$/.test(w.path))!;
+	expect(made.body.fields).toMatchObject({ summary: 'CLONE - Login button does nothing', labels: ['frontend'], assignee: { accountId: 'me' } });
+	await expect.poll(() => jira.writes.find((w) => w.path === 'api/2/issueLink')?.body).toEqual({ type: { id: '2' }, inwardIssue: { key: 'DEMO-6' }, outwardIssue: { key: 'DEMO-1' } });
+});
+
+test('a web link: added with its title, opened as a link, removed', async ({ page }) => {
+	const jira = await fakeJira(page);
+	await signIn(page);
+	await row(page, 'DEMO-2').click();
+	await detail(page).getByRole('button', { name: 'Add web link' }).click();
+	await detail(page).getByLabel('Web address').fill('https://design.example.com/export');
+	await detail(page).getByLabel('Title').fill('Export mockup');
+	await detail(page).getByRole('button', { name: 'Add', exact: true }).click();
+	const link = detail(page).getByRole('link', { name: /Export mockup/ });
+	await expect(link).toHaveAttribute('href', 'https://design.example.com/export');
+	await expect.poll(() => jira.remote['DEMO-2']?.map((r) => r.object)).toEqual([{ url: 'https://design.example.com/export', title: 'Export mockup' }]);
+	// fetched again with its id: removable
+	await detail(page).getByRole('button', { name: 'Remove web link Export mockup' }).click();
+	await expect(link).toHaveCount(0);
+	await expect.poll(() => jira.remote['DEMO-2']).toEqual([]);
+});
+
+test('a sub-issue’s assignee shows beside it and changes there', async ({ page }) => {
+	const jira = await fakeJira(page);
+	const parent = jira.issues.find((i) => i.key === 'DEMO-1')!;
+	jira.issues.push({ ...jira.issues.find((i) => i.key === 'DEMO-5')!, key: 'DEMO-9', fields: { ...jira.issues.find((i) => i.key === 'DEMO-5')!.fields, summary: 'Write the tests', status: { id: '1', name: 'Open', statusCategory: { key: 'new' } }, assignee: null, parent: { key: 'DEMO-1' } } } as any);
+	(parent.fields.subtasks as unknown[]).push({ key: 'DEMO-9', fields: { summary: 'Write the tests', status: { id: '1', name: 'Open', statusCategory: { key: 'new' } }, issuetype: { name: 'Sub-task' } } });
+	await signIn(page);
+	await row(page, 'DEMO-1').click();
+	const who = detail(page).locator('[data-sub-assignee="DEMO-9"]');
+	await expect(who).toHaveAttribute('aria-label', /^Unassigned/);
+	await who.click();
+	await picker(page).getByRole('option', { name: /Ann Lee/ }).click();
+	await expect(who).toHaveAttribute('aria-label', /^Assigned to Ann Lee/);
+	await expect.poll(() => jira.writes.at(-1)).toMatchObject({ method: 'PUT', path: 'api/2/issue/DEMO-9', body: { fields: { assignee: { accountId: 'ann' } } } });
+});
