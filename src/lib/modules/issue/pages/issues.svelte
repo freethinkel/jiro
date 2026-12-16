@@ -1,5 +1,5 @@
 <script lang="ts" module>
-	import { kept, rem } from '#lib/shared/helpers/ui.ts';
+	import { day, kept, rem } from '#lib/shared/helpers/ui.ts';
 
 	// the panels' widths in rem, dragged by their edges
 	const SIDEBAR = 14;
@@ -38,12 +38,12 @@
 	import { Sidebar } from '#lib/modules/views/components/sidebar/index.ts';
 	import { TabBar } from '#lib/modules/views/components/tab-bar/index.ts';
 	import { StatusIcon } from '#lib/modules/issue/components/status-icon/index.ts';
-	import { columns, group, GROUP } from '#lib/modules/issue/model/grouping.ts';
+	import { columns, group, groupOf, type Group } from '#lib/modules/issue/model/grouping.ts';
 	import { people, UNASSIGNED } from '#lib/shared/helpers/people.ts';
-	import type { Issue, Transition } from '#lib/shared/jira/api.ts';
-	import { cloned, flush, issues, look, moveTo, moveToGroup, notice as told, open, queue, seen, transition, undo, unread } from '#lib/modules/issue/model/index.ts';
+	import type { Issue, Sprint, Transition } from '#lib/shared/jira/api.ts';
+	import { cloned, flush, issues, look, moveTo, moveToGroup, notice as told, open, queue, seen, sprintField, transition, undo, unread } from '#lib/modules/issue/model/index.ts';
 	import type { Column } from '#lib/modules/issue/model/index.ts';
-	import { findReleases, overdue, releaseLine, RELEASES, releases } from '#lib/modules/views/model/index.ts';
+	import { completeSprint, createSprint, findReleases, overdue, releaseLine, RELEASES, releases, sprints, startSprint } from '#lib/modules/views/model/index.ts';
 	import { ReleaseList } from '#lib/modules/views/components/release-list/index.ts';
 	import { boards, BUILTIN, chosenFacets, cut, extent, more, rank, ranked, chooseField, fieldsFor, chosenPeople, choose, displays, listed, lists, matches, oldModes, projects, reviewerField, saveFilter, drafts, drafted, editFilter, oneLine, renameFilter, saveDraft, criteria, searched, searchFor, searchView, setDisplay, setFacets, shownProps, doneOf, DONE_DAYS, insightJql, kidsOf, sync, syncing, viewFor, views, warm, withFilter, type Mode, type Role } from '#lib/modules/views/model/index.ts';
 	import { error, me } from '#lib/modules/session/model/index.ts';
@@ -113,9 +113,16 @@
 	const display = $derived($displays[view.id] ?? {});
 	const mode = $derived(display.mode ?? oldModes[view.id] ?? (view.board ? 'board' : 'list'));
 	const show = $derived(shownProps(display));
-	const groups = $derived(mode !== 'board' ? group(shown, display.group ?? GROUP, display.order ?? 'jira') : []);
+	const grouping = $derived(display.group ?? groupOf(view));
+	// a Scrum board's: its list is the backlog, grouped by sprint; its board the active sprint's, as in Jira
+	const scrum = $derived(view.board?.type === 'scrum' ? view.board.id : null);
+	const boardSprints = $derived(scrum ? ($sprints[scrum] ?? []) : []);
+	// which is active by the board's sprints: starting one changes no issue's `updated`, so the cached issues don't know
+	const active = $derived(new Set(boardSprints.filter((s) => s.state === 'active').map((s) => s.id)));
+	const onBoard = $derived(scrum && $sprintField ? shown.filter((i) => i.sprint && (boardSprints.length ? active.has(i.sprint.id) : i.sprint.state === 'active')) : shown);
+	const groups = $derived(mode !== 'board' ? group(shown, grouping, display.order ?? 'jira', boardSprints) : []);
 	// the rows in the order on screen: J/K step through them
-	const order = $derived(mode !== 'board' ? groups.flatMap((g) => g.issues) : columns(shown, [], view.board?.columns).flatMap((c) => c.issues));
+	const order = $derived(mode !== 'board' ? groups.flatMap((g) => g.issues) : columns(onBoard, [], view.board?.columns).flatMap((c) => c.issues));
 	const setMode = (m: Mode) => setDisplay(view.id, { mode: m });
 	const clearFilter = () => (choose(view.id, []), setFacets(view.id, []));
 	/** Saves the view as it is now as a favourite Jira filter (its Filter folded into the JQL, its Display kept here), and goes there. */
@@ -212,6 +219,27 @@
 	let help = $state(false);
 
 	let picker = $state<{ anchor: Box; owner: Element; issue: Issue } | null>(null);
+
+	// a Scrum board's sprints: started, completed (its open issues to the backlog or a sprint to come), made
+	let sprinting = $state(false);
+	let completing = $state<{ anchor: Box; owner: Element; sprint: Sprint; open: string[] } | null>(null);
+	async function sprintDo(what: () => Promise<void>, done: string) {
+		sprinting = true;
+		try {
+			await what();
+			say(done, true);
+			await sync(view, true);
+		} catch (e) {
+			report(e);
+		} finally {
+			sprinting = false;
+		}
+	}
+	function complete(el: Element, g: Group) {
+		const open = g.issues.filter((i) => i.status.cat !== 'done').map((i) => i.key);
+		if (open.length) completing = { anchor: el.getBoundingClientRect(), owner: el, sprint: g.sprint!, open };
+		else sprintDo(() => completeSprint(scrum!, g.sprint!, [], null), `${g.label} completed`);
+	}
 	/** Opens the transitions for `issue` under `el`; they arrive with the issue, so a row's first click fetches it. */
 	function pickStatus(el: Element, issue: Issue) {
 		if (picker?.owner === el) return void (picker = null);
@@ -500,6 +528,19 @@
 	</div>
 {/snippet}
 
+<!-- a sprint's dates, and what its heading can do: the one to come starts, the active one completes; the backlog makes the next -->
+{#snippet sprintActions(g: Group)}
+	{@const act = 'h-chip shrink-0 rounded-md px-2 text-small text-text-muted hover:bg-hover hover:text-text disabled:opacity-50'}
+	{#if g.sprint?.start && g.sprint.end}<span class="mr-1.5 shrink-0 text-small text-text-faint max-md:hidden">{day(g.sprint.start)} – {day(g.sprint.end)}</span>{/if}
+	{#if g.sprint?.state === 'future'}
+		<button class={act} disabled={sprinting} onclick={() => sprintDo(() => startSprint(scrum!, g.sprint!), `${g.label} started`)}>Start sprint</button>
+	{:else if g.sprint?.state === 'active'}
+		<button class={act} disabled={sprinting} onclick={(e) => complete(e.currentTarget, g)}>Complete sprint</button>
+	{:else if g.id === 'backlog'}
+		<button class={act} disabled={sprinting} onclick={() => sprintDo(() => createSprint(scrum!, view.name), 'Sprint created')}>Create sprint</button>
+	{/if}
+{/snippet}
+
 {#if $ready && $me}
 	<div class="flex h-full safe-top {narrow ? 'bg-surface' : 'bg-sidebar'}">
 		{#if !narrow || drawer || slid.current > 0.001}
@@ -671,11 +712,11 @@
 						<IssueInsights issues={counted} name={view.name} {show} {capped} onopen={openIssue} onsearch={searchInsight} />
 					{:else if mode === 'board'}
 						<!-- a view of its own: the board renders its first cards anew, not the last view's count -->
-						{#key view.id}<IssueBoard issues={shown} {show} unread={(i) => unread($seen, i)} config={view.board?.columns} selected={peek ?? cursor} onselect={tap} oncreate={(c) => (creating = c)} onerror={report} {marked} onmark={mark} onprop={pickProp} onrank={ranked(view.jql) ? (k, to) => rank(view, k, to).catch(report) : undefined} />{/key}
+						{#key view.id}<IssueBoard issues={onBoard} {show} unread={(i) => unread($seen, i)} config={view.board?.columns} selected={peek ?? cursor} onselect={tap} oncreate={(c) => (creating = c)} onerror={report} {marked} onmark={mark} onprop={pickProp} onrank={ranked(view.jql) ? (k, to) => rank(view, k, to).catch(report) : undefined} />{/key}
 					{:else if mode === 'timeline'}
 						{#key view.id}<IssueTimeline {groups} {show} unread={(i) => unread($seen, i)} selected={peek ?? cursor} onselect={openIssue} onstatus={pickStatus} onprop={pickProp} />{/key}
 					{:else}
-						{#key view.id}<IssueList {groups} {show} unread={(i) => unread($seen, i)} selected={peek ?? cursor} onselect={tap} onstatus={pickStatus} onmove={display.group === 'none' ? undefined : (k, g) => moveToGroup(k, display.group ?? GROUP, g).catch(report)} {marked} onmark={mark} onprop={pickProp} more={capped} onend={() => more(view)} />{/key}
+						{#key view.id}<IssueList {groups} {show} unread={(i) => unread($seen, i)} selected={peek ?? cursor} onselect={tap} onstatus={pickStatus} onmove={grouping === 'none' ? undefined : (k, g) => moveToGroup(k, grouping, g).catch(report)} actions={scrum && grouping === 'sprint' ? sprintActions : undefined} {marked} onmark={mark} onprop={pickProp} more={capped} onend={() => more(view)} />{/key}
 					{/if}
 				{/if}
 			</main>
@@ -694,6 +735,19 @@
 			{/if}
 		</div>
 	</div>
+
+	{#if completing}
+		{@const c = completing}
+		<Picker
+			anchor={c.anchor}
+			owner={c.owner}
+			menu
+			options={[{ id: 'backlog', label: 'Backlog', value: null as Sprint | null }, ...boardSprints.filter((s) => s.state === 'future').map((s) => ({ id: String(s.id), label: s.name, value: s as Sprint | null }))]}
+			placeholder="Move {c.open.length} open {c.open.length === 1 ? 'issue' : 'issues'} to…"
+			onpick={(to: Sprint | null) => sprintDo(() => completeSprint(scrum!, c.sprint, c.open, to), `${c.sprint.name} completed`)}
+			onclose={() => (completing = null)}
+		/>
+	{/if}
 
 	{#if picker}
 		{@const issue = $issues[picker.issue.key] ?? picker.issue}
@@ -751,7 +805,7 @@
 	{/if}
 
 	{#if displayMenu}
-		<DisplayMenu anchor={displayMenu.anchor} owner={displayMenu.owner} view={view.id} {mode} onsave={saveAs} onclose={() => (displayMenu = null)} />
+		<DisplayMenu anchor={displayMenu.anchor} owner={displayMenu.owner} view={view.id} {mode} group={groupOf(view)} onsave={saveAs} onclose={() => (displayMenu = null)} />
 	{/if}
 
 	{#if creating}

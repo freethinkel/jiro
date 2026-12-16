@@ -3,6 +3,7 @@
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import Flag from '@lucide/svelte/icons/flag';
 	import Tag from '@lucide/svelte/icons/tag';
+	import type { Snippet } from 'svelte';
 	import type { Group } from '#lib/modules/issue/model/grouping.ts';
 	import type { Prop } from '#lib/modules/issue/components/prop-picker/index.ts';
 	import type { Issue } from '#lib/shared/jira/api.ts';
@@ -25,8 +26,9 @@
 		onmark,
 		onprop,
 		more = false,
-		onend
-	}: { groups: Group[]; /** Updated since last looked at: a dot. */ unread: (i: Issue) => boolean; /** The properties a row shows (Display). */ show: string[]; selected: string | null; onselect: (key: string) => void; onstatus: (el: Element, issue: Issue) => void; /** A row dropped on another group; none: rows stay put. */ onmove?: (key: string, g: Group) => void; /** The rows marked for a change to all of them. */ marked?: string[]; /** ⌘/Ctrl-click marks a row or unmarks it, ⇧-click marks up to it (`range`). */ onmark?: (key: string, range: boolean) => void; /** A row's assignee, priority or labels clicked: their picker, under it. */ onprop?: (el: Element, issue: Issue, prop: Prop) => void; /** Jira has more issues than the list: its end, scrolled to, asks for them. */ more?: boolean; /** The next issues; true when some came. */ onend?: () => Promise<boolean> } = $props();
+		onend,
+		actions
+	}: { groups: Group[]; /** Updated since last looked at: a dot. */ unread: (i: Issue) => boolean; /** The properties a row shows (Display). */ show: string[]; selected: string | null; onselect: (key: string) => void; onstatus: (el: Element, issue: Issue) => void; /** A row dropped on another group; none: rows stay put. */ onmove?: (key: string, g: Group) => void; /** The rows marked for a change to all of them. */ marked?: string[]; /** ⌘/Ctrl-click marks a row or unmarks it, ⇧-click marks up to it (`range`). */ onmark?: (key: string, range: boolean) => void; /** A row's assignee, priority or labels clicked: their picker, under it. */ onprop?: (el: Element, issue: Issue, prop: Prop) => void; /** Jira has more issues than the list: its end, scrolled to, asks for them. */ more?: boolean; /** The next issues; true when some came. */ onend?: () => Promise<boolean>; /** At a group's heading's end: what can be done to the group (a sprint's start). */ actions?: Snippet<[Group]> } = $props();
 
 	// the list's end, near the screen: the next issues, again while it stays in sight and some keep coming (a filter may
 	// hide most of them); none came (offline, the end): no more till it comes into sight again
@@ -124,12 +126,15 @@
 			>
 				<!-- the band is opaque (hover over surface), so rows scroll under it unseen -->
 				<!-- the chevron always shows, open or folded: a touch screen has no hover to reveal it -->
-				<button class="group sticky top-0 z-[1] mt-1.5 flex h-9 max-md:mt-3 max-md:px-3.5 max-md:text-small w-full items-center gap-2 rounded-md bg-[color-mix(in_srgb,var(--hover)_80%,var(--surface))] pl-2.5 text-left text-text max-md:bg-surface max-md:text-text-muted" aria-expanded={!folded(g)} onclick={() => (collapsed[g.id] = !folded(g))}>
-					<ChevronRight class="size-3.5 text-text-faint transition max-md:order-last {folded(g) ? '' : 'rotate-90'}" />
-					{#if g.cat}<StatusIcon cat={g.cat} />{:else if g.issues[0]?.assignee && g.id === g.issues[0].assignee.id}<Avatar user={g.issues[0].assignee} />{/if}
-					<span class="font-medium max-md:font-semibold">{g.label}</span>
-					<span class="text-text-faint tabular-nums">{g.issues.length}</span>
-				</button>
+				<div class="sticky top-0 z-[1] mt-1.5 flex items-center rounded-md bg-[color-mix(in_srgb,var(--hover)_80%,var(--surface))] pr-1.5 max-md:mt-3 max-md:bg-surface">
+					<button class="group flex h-9 min-w-0 flex-1 items-center gap-2 pl-2.5 text-left text-text max-md:px-3.5 max-md:text-small max-md:text-text-muted" aria-expanded={!folded(g)} onclick={() => (collapsed[g.id] = !folded(g))}>
+						<ChevronRight class="size-3.5 text-text-faint transition max-md:order-last {folded(g) ? '' : 'rotate-90'}" />
+						{#if g.cat}<StatusIcon cat={g.cat} />{:else if g.issues[0]?.assignee && g.id === g.issues[0].assignee.id}<Avatar user={g.issues[0].assignee} />{/if}
+						<span class="truncate font-medium max-md:font-semibold">{g.label}</span>
+						<span class="text-text-faint tabular-nums">{g.issues.length}</span>
+					</button>
+					{@render actions?.(g)}
+				</div>
 				{#if !folded(g)}
 					{#each g.issues.slice(0, room[n]) as i (i.key)}
 						<button

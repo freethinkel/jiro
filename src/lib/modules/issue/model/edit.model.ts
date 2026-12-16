@@ -1,7 +1,7 @@
 // Changes to issues: shown at once, sent to Jira (or queued), put back when Jira refuses; and creating issues.
 import { atom } from 'nanostores';
 import * as db from '#lib/shared/db/db.ts';
-import { api, attachment, dur, JiraError, type Attachment, type RemoteLink, type Comment, type Issue, type Item, type Link, type LinkType, type Ref, type Rich, type Transition, type User } from '#lib/shared/jira/api.ts';
+import { api, attachment, dur, JiraError, type Attachment, type RemoteLink, type Comment, type Issue, type Item, type Link, type LinkType, type Ref, type Rich, type Sprint, type Transition, type User } from '#lib/shared/jira/api.ts';
 import { change, editor, rebuild, type Change, type Opt } from '#lib/shared/jira/fields.ts';
 import { me } from '#lib/modules/session/model/session.model.ts';
 import { editable, editableOf, issues, mediaIdOf, open, path, put, type Editable } from './issue.model.ts';
@@ -23,6 +23,7 @@ export type Step =
 	| { do: 'estimate'; key: string; seconds: number }
 	| { do: 'watch'; key: string; on: boolean }
 	| { do: 'flag'; key: string; on: boolean }
+	| { do: 'sprint'; key: string; sprint: Sprint | null }
 	| { do: 'unlink'; key: string; other: string; label: string }
 	| { do: 'link'; key: string; label: string; issue: Ref }
 	| { do: 'all'; steps: Step[] };
@@ -82,6 +83,8 @@ async function apply(s: Step): Promise<unknown> {
 			return watch(s.key, s.on);
 		case 'flag':
 			return flag(s.key, s.on);
+		case 'sprint':
+			return toSprint(s.key, s.sprint);
 		case 'unlink': {
 			// Jira's id came with the issue fetched again after linking
 			if (!issues.get()[s.key]?.links) await open(s.key);
@@ -228,6 +231,7 @@ export async function moveToGroup(key: string, by: Grouping, g: Group) {
 		if (!t) throw new Error(`${key} can’t go from ${i.status.name} to ${g.label}`);
 		return transition(key, t);
 	}
+	if (by === 'sprint') return toSprint(key, g.sprint ?? null);
 	if (by === 'assignee') return assign(key, g.id === '-' ? null : g.issues[0].assignee);
 	if (by === 'priority' || by === 'type') {
 		const field = by === 'priority' ? 'priority' : 'issuetype';
@@ -441,6 +445,23 @@ export async function flag(key: string, on: boolean) {
 	} catch (e) {
 		forget();
 		put({ ...issues.get()[key], flagged: before.flagged });
+		throw e;
+	}
+}
+
+/** Moves the issue to a sprint (only its own: Jira takes it out of the open one it was in), or to the backlog: null. */
+export async function toSprint(key: string, s: Sprint | null) {
+	const before = issues.get()[key];
+	const old = before.sprint ?? null;
+	if (old?.id === s?.id) return;
+	put({ ...before, sprint: s && { id: s.id, name: s.name, state: s.state } });
+	const label = s ? `Moving to ${s.name}` : 'Moving to the backlog';
+	const forget = remember(key, label, { do: 'sprint', key, sprint: old });
+	try {
+		await send(key, 'POST', s ? `agile/1.0/sprint/${s.id}/issue` : 'agile/1.0/backlog/issue', { issues: [key] }, label);
+	} catch (e) {
+		forget();
+		put({ ...issues.get()[key], sprint: old });
 		throw e;
 	}
 }

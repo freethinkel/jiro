@@ -51,6 +51,8 @@ const issue = (n: number, summary: string, status: keyof typeof STATUS, assignee
 		watches: { isWatching: false, watchCount: 0 },
 		// the site's Flagged: none flagged
 		customfield_5: null as unknown,
+		// the site's Sprint: none in one
+		customfield_6: null as unknown,
 		parent: null as { key: string } | null,
 		// the site's Reviewer: Ann reviews DEMO-3
 		customfield_9: n === 3 ? ANN : null,
@@ -106,7 +108,13 @@ export async function fakeJira(page: Page) {
 		/** The user's favourite filters. */
 		filters: [] as Array<{ id: string; name: string; jql: string }>,
 		/** Each issue's web links (remote links), by key. */
-		remote: {} as Record<string, Array<{ id: string; object: { url: string; title: string } }>>
+		remote: {} as Record<string, Array<{ id: string; object: { url: string; title: string } }>>,
+		/** A Scrum board on DEMO, when a test gives it one: its sprints, any state. */
+		scrum: false,
+		sprints: [] as Array<{ id: number; name: string; state: string; startDate?: string; endDate?: string }>
+	};
+	const inSprint = (keys: string[], sprint: unknown) => {
+		for (const k of keys) Object.assign(find(k)!.fields, { customfield_6: sprint && [sprint], updated: new Date().toISOString() });
 	};
 	const find = (key: string) => jira.issues.find((i) => i.key === key);
 	const json = (route: Route, data: unknown, status = 200) => route.fulfill({ status, json: data });
@@ -181,6 +189,16 @@ export async function fakeJira(page: Page) {
 				const at = jira.issues.findIndex((x) => x.key === (body.rankBeforeIssue ?? body.rankAfterIssue));
 				jira.issues.splice(body.rankBeforeIssue ? at : at + 1, 0, moved);
 				return route.fulfill({ status: 204 });
+			}
+			// a sprint's issues, the backlog's; a sprint started, completed, made
+			const into = path.match(/^agile\/1\.0\/sprint\/(\d+)\/issue$/)?.[1];
+			if (into || path === 'agile/1.0/backlog/issue') return inSprint(body.issues, into && jira.sprints.find((x) => x.id === +into)), route.fulfill({ status: 204 });
+			const sprint = path.match(/^agile\/1\.0\/sprint\/(\d+)$/)?.[1];
+			if (sprint) return json(route, Object.assign(jira.sprints.find((x) => x.id === +sprint)!, body));
+			if (path === 'agile/1.0/sprint') {
+				const made = { id: jira.sprints.length + 1, name: body.name, state: 'future' };
+				jira.sprints.push(made);
+				return json(route, made, 201);
 			}
 			// Jira Software's flag, as its boards set it
 			if (path === 'greenhopper/1.0/xboard/issue/flag/flag.json') {
@@ -270,10 +288,14 @@ export async function fakeJira(page: Page) {
 		// Search's catalog: a project no issue here is in
 		if (path === 'api/2/project') return json(route, [{ key: 'DEMO', name: 'Demo' }, { key: 'OPS', name: 'Operations' }]);
 		if (path === 'api/2/issuetype' || path === 'api/2/status' || path === 'api/2/priority') return json(route, []);
-		if (path === 'api/2/field') return json(route, [{ id: 'customfield_1', name: 'Team', schema: { type: 'team' } }, { id: 'customfield_3', name: 'Start date', schema: { type: 'date' } }, { id: 'customfield_9', name: 'Reviewer', schema: { type: 'user' } }, { id: 'customfield_5', name: 'Flagged', custom: true, schema: { type: 'array', items: 'option' } }]);
+		if (path === 'api/2/field') return json(route, [{ id: 'customfield_1', name: 'Team', schema: { type: 'team' } }, { id: 'customfield_3', name: 'Start date', schema: { type: 'date' } }, { id: 'customfield_9', name: 'Reviewer', schema: { type: 'user' } }, { id: 'customfield_5', name: 'Flagged', custom: true, schema: { type: 'array', items: 'option' } }, { id: 'customfield_6', name: 'Sprint', custom: true, schema: { type: 'array', items: 'json', custom: 'com.pyxis.greenhopper.jira:gh-sprint' } }]);
 		if (path === 'api/2/issueLinkType') return json(route, { issueLinkTypes: LINK_TYPES });
 		if (path === 'api/2/filter/favourite') return json(route, jira.filters);
-		if (path === 'agile/1.0/board') return json(route, { values: [] });
+		if (path === 'agile/1.0/board') return json(route, { values: jira.scrum ? [{ id: 7, name: 'DEMO board', type: 'scrum' }] : [] });
+		if (path === 'agile/1.0/board/7/configuration')
+			return json(route, { filter: { id: '70' }, columnConfig: { columns: Object.values(STATUS).map((st) => ({ name: st.name, statuses: [{ id: st.id }] })) } });
+		if (path === 'api/2/filter/70') return json(route, { id: '70', name: 'DEMO board', jql: 'project = DEMO ORDER BY Rank ASC' });
+		if (path === 'agile/1.0/board/7/sprint') return json(route, { values: jira.sprints.filter((x) => x.state !== 'closed'), isLast: true });
 		if (/createmeta\/DEMO\/issuetypes$/.test(path))
 			return json(route, {
 				issueTypes: [

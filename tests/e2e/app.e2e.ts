@@ -1413,3 +1413,46 @@ test('a sub-issue’s assignee shows beside it and changes there', async ({ page
 	await expect(who).toHaveAttribute('aria-label', /^Assigned to Ann Lee/);
 	await expect.poll(() => jira.writes.at(-1)).toMatchObject({ method: 'PUT', path: 'api/2/issue/DEMO-9', body: { fields: { assignee: { accountId: 'ann' } } } });
 });
+
+test('a Scrum board: its board the active sprint, its list the backlog by sprint; issues drag between them, sprints complete, start and are made', async ({ page }) => {
+	const jira = await fakeJira(page);
+	jira.scrum = true;
+	jira.sprints = [
+		{ id: 1, name: 'DEMO Sprint 1', state: 'active', startDate: '2026-12-01T12:00:00.000Z', endDate: '2026-12-14T12:00:00.000Z' },
+		{ id: 2, name: 'DEMO Sprint 2', state: 'future' }
+	];
+	jira.issues[0].fields.customfield_6 = [jira.sprints[0]];
+	await signIn(page);
+	await page.getByRole('button', { name: 'DEMO board' }).click();
+	await expect(page.locator('main [data-key]')).toHaveCount(1);
+	await expect(row(page, 'DEMO-1')).toBeVisible();
+
+	await page.getByRole('button', { name: 'Display' }).click();
+	await page.getByRole('button', { name: 'List' }).click();
+	await page.keyboard.press('Escape');
+	const group = (name: RegExp) => page.locator('main section').filter({ has: page.getByRole('button', { name }) });
+	await expect(group(/^DEMO Sprint 1 1/)).toContainText('Dec 1 – Dec 14');
+	await expect(page.getByRole('button', { name: /^DEMO Sprint 2 0/ })).toBeVisible();
+	await expect(page.getByRole('button', { name: /^Backlog 2/ })).toBeVisible();
+
+	await row(page, 'DEMO-2').dragTo(group(/^DEMO Sprint 2/));
+	await expect(group(/^DEMO Sprint 2/).locator('[data-key="DEMO-2"]')).toBeVisible();
+	await expect.poll(() => jira.writes.at(-1)).toEqual({ method: 'POST', path: 'agile/1.0/sprint/2/issue', body: { issues: ['DEMO-2'] } });
+
+	// DEMO-1 isn't done: it goes on to the next sprint
+	await group(/^DEMO Sprint 1/).getByRole('button', { name: 'Complete sprint' }).click();
+	await picker(page).getByRole('option', { name: 'DEMO Sprint 2' }).click();
+	await expect(page.getByRole('button', { name: /^DEMO Sprint 1/ })).toHaveCount(0);
+	await expect(group(/^DEMO Sprint 2 2/).locator('[data-key="DEMO-1"]')).toBeVisible();
+	expect(jira.writes.slice(-2).map((w) => [w.path, w.body])).toEqual([['agile/1.0/sprint/2/issue', { issues: ['DEMO-1'] }], ['agile/1.0/sprint/1', { state: 'closed' }]]);
+
+	await group(/^DEMO Sprint 2/).getByRole('button', { name: 'Start sprint' }).click();
+	await expect(group(/^DEMO Sprint 2/).getByRole('button', { name: 'Complete sprint' })).toBeVisible();
+	await group(/^Backlog/).getByRole('button', { name: 'Create sprint' }).click();
+	await expect(page.getByRole('button', { name: /^DEMO Sprint 3 0/ })).toBeVisible();
+
+	await page.getByRole('button', { name: 'Display' }).click();
+	await page.getByRole('button', { name: 'Board', exact: true }).click();
+	await page.keyboard.press('Escape');
+	await expect(page.locator('main [data-key]')).toHaveCount(2);
+});

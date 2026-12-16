@@ -33,6 +33,9 @@ export type Ref = { key: string; summary: string; status: Status; type: string; 
 /** A link to another issue, `label` from this issue's side ("blocks", "is blocked by"); `id`: Jira's, to remove it. */
 export type Link = { id: string; label: string; issue: Ref };
 /** A web page linked to an issue; `icon`: the app's favicon, as Jira has it (Confluence's). */
+/** A sprint not yet completed; a board's have its dates and goal. */
+export type Sprint = { id: number; name: string; state: 'active' | 'future'; start?: string; end?: string; goal?: string };
+
 export type RemoteLink = { id: string; url: string; title: string; icon?: string };
 /** A kind of link, as Jira names its two sides: "blocks" (outward) and "is blocked by" (inward). */
 export type LinkType = { id: string; name: string; outward: string; inward: string };
@@ -89,6 +92,8 @@ export type Issue = {
   remote?: RemoteLink[];
   /** Flagged as held up (Jira's Flagged field, an impediment): only where the site has the field. */
   flagged?: boolean;
+  /** The sprint it is in, active or to come; null: none (the backlog). Only where the site has Jira Software's Sprint field. */
+  sprint?: Sprint | null;
   /** Whether I watch it, and how many do. */
   watching?: boolean;
   watchers?: number;
