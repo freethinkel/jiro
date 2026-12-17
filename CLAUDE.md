@@ -82,4 +82,6 @@ tests/e2e/        # Playwright against the fake Jira in tests/e2e/jira.ts
 - `bun run check` (types), `bun test` (unit), `bun run test:e2e` (Playwright).
 - e2e builds the app and serves the build on port 5198 (`vite preview`), clear of the dev server's lock and hot reloads;
   `E2E_PORT=<port>` points a run at a server already up instead.
+- A package the server imports goes in `devDependencies`: adapter-node bundles those, while `dependencies` stay
+  imports, and the deployed build runs with no `node_modules`.
 - Mark a deliberate simplification with a `ponytail:` comment naming its ceiling and the upgrade path.

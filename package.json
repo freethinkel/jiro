@@ -29,6 +29,7 @@
 		"svelte-check": "^4.7.8",
 		"tailwindcss": "^4.3.5",
 		"typescript": "^6.0.3",
+		"undici": "^8.14.1",
 		"vite": "^8.3.8"
 	},
 	"dependencies": {
@@ -44,7 +45,6 @@
 		"@tiptap/pm": "^3.35.2",
 		"@tiptap/starter-kit": "^3.35.2",
 		"@tiptap/suggestion": "3.35.2",
-		"nanostores": "^1.5.5",
-		"undici": "^8.14.1"
+		"nanostores": "^1.5.5"
 	}
 }
