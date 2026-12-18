@@ -1456,3 +1456,49 @@ test('a Scrum board: its board the active sprint, its list the backlog by sprint
 	await page.keyboard.press('Escape');
 	await expect(page.locator('main [data-key]')).toHaveCount(2);
 });
+
+test("a Scrum board's Insights open on its sprint report: the burndown, the issues done, not and taken out; and the velocity", async ({ page }) => {
+	const jira = await fakeJira(page);
+	jira.scrum = true;
+	jira.sprints = [{ id: 1, name: 'DEMO Sprint 1', state: 'active' }];
+	const start = Date.parse('2026-12-01T12:00:00Z');
+	const at = (days: number) => start + days * 86_400_000;
+	const gh = (key: string, done: boolean, points: number) => ({ key, summary: `Issue ${key}`, statusName: done ? 'Done' : 'Open', done, estimateStatistic: { statFieldValue: { value: points } } });
+	jira.charts = {
+		sprintreport: {
+			sprint: { id: 1, name: 'DEMO Sprint 1', goal: 'Ship the export' },
+			contents: { completedIssues: [gh('DEMO-5', true, 3)], issuesNotCompletedInCurrentSprint: [gh('DEMO-1', false, 5), gh('DEMO-2', false, 2)], puntedIssues: [gh('DEMO-4', false, 1)], issueKeysAddedDuringSprint: { 'DEMO-2': true } }
+		},
+		scopechangeburndownchart: {
+			startTime: start,
+			endTime: at(14),
+			statisticField: { name: 'Story Points' },
+			changes: {
+				[start - 1000]: ['DEMO-5', 'DEMO-1', 'DEMO-4'].flatMap((key, n) => [{ key, added: true }, { key, statC: { newValue: [3, 5, 1][n] } }]),
+				[at(2)]: [{ key: 'DEMO-5', column: { done: true } }],
+				[at(3)]: [{ key: 'DEMO-2', added: true }, { key: 'DEMO-2', statC: { newValue: 2 } }, { key: 'DEMO-4', added: false }]
+			}
+		},
+		velocity: { sprints: [{ id: 0, sequence: 0, name: 'DEMO Sprint 0', state: 'CLOSED' }], velocityStatEntries: { 0: { estimated: { value: 10 }, completed: { value: 8 } } } }
+	};
+	await signIn(page);
+	await page.getByRole('button', { name: 'DEMO board' }).click();
+	await page.getByRole('button', { name: 'Display' }).click();
+	await page.getByRole('button', { name: 'Insights' }).click();
+	await page.keyboard.press('Escape');
+
+	const report = page.getByRole('region', { name: 'Sprint report' });
+	await expect(report.getByLabel('Sprint')).toHaveValue('1');
+	await expect(report).toContainText('Ship the export');
+	await expect(report.getByRole('img', { name: 'Burndown: 9 at the start, 7 left' })).toBeVisible();
+	await expect(report.getByRole('heading', { name: /^Completed/ })).toHaveText(/3$/);
+	await expect(report.getByRole('heading', { name: /^Not completed/ })).toHaveText(/7$/);
+	await expect(report.locator('[data-report-issue="DEMO-2"]')).toContainText('added');
+	await expect(report.getByRole('heading', { name: /^Removed/ })).toHaveText(/1$/);
+	await expect(page.getByRole('region', { name: 'Velocity' })).toContainText('8 a sprint on average');
+	// the earlier sprint's report, picked
+	await report.getByLabel('Sprint').selectOption('0');
+	await expect.poll(() => page.evaluate(() => performance.getEntriesByType('resource').some((e) => e.name.includes('sprintId=0')))).toBe(true);
+	await report.locator('[data-report-issue="DEMO-1"]').click();
+	await expect(page).toHaveURL(/DEMO-1/);
+});

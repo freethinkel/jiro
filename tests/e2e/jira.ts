@@ -111,7 +111,9 @@ export async function fakeJira(page: Page) {
 		remote: {} as Record<string, Array<{ id: string; object: { url: string; title: string } }>>,
 		/** A Scrum board on DEMO, when a test gives it one: its sprints, any state. */
 		scrum: false,
-		sprints: [] as Array<{ id: number; name: string; state: string; startDate?: string; endDate?: string }>
+		sprints: [] as Array<{ id: number; name: string; state: string; startDate?: string; endDate?: string }>,
+		/** Jira Software's report data, by chart (sprintreport, scopechangeburndownchart, velocity): any sprint's the same. */
+		charts: {} as Record<string, unknown>
 	};
 	const inSprint = (keys: string[], sprint: unknown) => {
 		for (const k of keys) Object.assign(find(k)!.fields, { customfield_6: sprint && [sprint], updated: new Date().toISOString() });
@@ -295,6 +297,8 @@ export async function fakeJira(page: Page) {
 		if (path === 'agile/1.0/board/7/configuration')
 			return json(route, { filter: { id: '70' }, columnConfig: { columns: Object.values(STATUS).map((st) => ({ name: st.name, statuses: [{ id: st.id }] })) } });
 		if (path === 'api/2/filter/70') return json(route, { id: '70', name: 'DEMO board', jql: 'project = DEMO ORDER BY Rank ASC' });
+		const chart = path.match(/^greenhopper\/1\.0\/rapid\/charts\/(\w+)$/)?.[1];
+		if (chart) return json(route, jira.charts[chart] ?? {});
 		if (path === 'agile/1.0/board/7/sprint') return json(route, { values: jira.sprints.filter((x) => x.state !== 'closed'), isLast: true });
 		if (/createmeta\/DEMO\/issuetypes$/.test(path))
 			return json(route, {

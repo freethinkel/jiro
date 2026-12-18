@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test';
 import { group } from '#lib/modules/issue/model/grouping.ts';
 import type { Issue } from '#lib/shared/jira/api.ts';
 import { openSprint } from '#lib/modules/issue/model/issue.model.ts';
-import { nextName } from '#lib/modules/views/model/sprints.model.ts';
+import { burndown, nextName } from '#lib/modules/views/model/sprints.model.ts';
 
 const issue = (key: string, priority: string | null, cat: Issue['status']['cat'], assignee?: string) =>
 	({ key, summary: key, priority, status: { id: cat, name: cat, cat }, assignee: assignee ? { id: assignee, name: assignee } : null }) as Issue;
@@ -42,4 +42,20 @@ test("an issue's open sprint: the active one, else one to come, as Cloud and Ser
 test("the next sprint's name counts on from the last one's", () => {
 	expect(nextName('DEMO Sprint 9', 'DEMO board')).toBe('DEMO Sprint 10');
 	expect(nextName(undefined, 'DEMO board')).toBe('DEMO board Sprint 1');
+});
+
+test('a burndown: what was in at the start, then less as issues are done, more as they are added; by estimate', () => {
+	const c = {
+		startTime: 100,
+		changes: {
+			50: [{ key: 'A-1', added: true }, { key: 'A-1', statC: { newValue: 3 } }, { key: 'A-2', added: true }, { key: 'A-2', statC: { newValue: 5 } }],
+			200: [{ key: 'A-1', column: { done: true, notDone: false } }],
+			300: [{ key: 'A-3', added: true }, { key: 'A-3', statC: { newValue: 2 } }],
+			400: [{ key: 'A-2', added: false }]
+		},
+		statisticField: { name: 'Story Points' }
+	};
+	expect(burndown(c)).toEqual({ unit: 'Story Points', burn: [{ at: 100, left: 8 }, { at: 200, left: 5 }, { at: 300, left: 7 }, { at: 400, left: 2 }] });
+	// no estimates: issues counted
+	expect(burndown({ startTime: 0, changes: { 0: [{ key: 'A-1', added: true }], 5: [{ key: 'A-1', column: { done: true } }] } })).toEqual({ unit: null, burn: [{ at: 0, left: 1 }, { at: 5, left: 0 }] });
 });

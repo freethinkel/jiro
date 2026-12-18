@@ -10,6 +10,7 @@
 	import { atStake, breakdown, clauseOf, digest, money, onTime, valued, byCat, epics, issues as cached, leadTimes, overdue, stale, today, unassigned, weekly, within, type Split } from '#lib/modules/issue/model/index.ts';
 	import { me } from '#lib/modules/session/model/index.ts';
 	import Copy from '@lucide/svelte/icons/copy';
+	import type { Snippet } from 'svelte';
 
 	// A view's issues as numbers and charts, counted from the cache: no request to Jira
 	let {
@@ -18,7 +19,8 @@
 		show,
 		capped = false,
 		onopen,
-		onsearch
+		onsearch,
+		head
 	}: {
 		/** The view's open issues, and its done ones of the last 90 days at least. */
 		issues: Issue[];
@@ -31,6 +33,8 @@
 		onopen: (key: string) => void;
 		/** Search for the issues behind a number: the view's open ones matching `clause` and those done in the last `days`. */
 		onsearch: (clause: string, days: number) => void;
+		/** Above the view's numbers: a Scrum board's sprint report. */
+		head?: Snippet;
 	} = $props();
 
 	// the period done issues are counted for: two weeks, a month, a quarter (the most done ones a view of open ones syncs)
@@ -168,6 +172,7 @@
 
 <div class="flex-1 overflow-y-auto">
 	<div class="mx-auto flex max-w-[60rem] flex-col gap-4 p-4 pb-[calc(1rem+var(--page-bottom)+var(--tab-bar))] md:p-6">
+		{@render head?.()}
 		<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
 			<p class="min-w-0 flex-1 basis-64 text-small text-text-faint">
 				This view's {cats.new + cats.indeterminate} open issues and {cats.done + cats.dropped} done in the last {$period} days, as filtered, counted from the cache.

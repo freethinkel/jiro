@@ -33,6 +33,7 @@
 	import { PropPicker, type Prop } from '#lib/modules/issue/components/prop-picker/index.ts';
 	import { Picker } from '#lib/shared/components/picker/index.ts';
 	import { DisplayMenu } from '#lib/modules/views/components/display-menu/index.ts';
+	import { SprintReport } from '#lib/modules/views/components/sprint-report/index.ts';
 	import { FilterPicker } from '#lib/modules/views/components/filter-picker/index.ts';
 	import { SearchFields } from '#lib/modules/views/components/search-fields/index.ts';
 	import { Sidebar } from '#lib/modules/views/components/sidebar/index.ts';
@@ -528,6 +529,10 @@
 	</div>
 {/snippet}
 
+{#snippet sprintHead()}
+	{#key scrum}<SprintReport board={scrum!} onopen={openIssue} />{/key}
+{/snippet}
+
 <!-- a sprint's dates, and what its heading can do: the one to come starts, the active one completes; the backlog makes the next -->
 {#snippet sprintActions(g: Group)}
 	{@const act = 'h-chip shrink-0 rounded-md px-2 text-small text-text-muted hover:bg-hover hover:text-text disabled:opacity-50'}
@@ -709,7 +714,7 @@
 							{:else if !query && !all.length && view.id !== 'search'}<button class="h-control rounded-md border px-2 text-text-muted hover:bg-hover hover:text-text" onclick={() => (creating = true)}>New issue</button>{/if}
 						</div>
 					{:else if mode === 'insights'}
-						<IssueInsights issues={counted} name={view.name} {show} {capped} onopen={openIssue} onsearch={searchInsight} />
+						<IssueInsights issues={counted} name={view.name} {show} {capped} onopen={openIssue} onsearch={searchInsight} head={scrum ? sprintHead : undefined} />
 					{:else if mode === 'board'}
 						<!-- a view of its own: the board renders its first cards anew, not the last view's count -->
 						{#key view.id}<IssueBoard issues={onBoard} {show} unread={(i) => unread($seen, i)} config={view.board?.columns} selected={peek ?? cursor} onselect={tap} oncreate={(c) => (creating = c)} onerror={report} {marked} onmark={mark} onprop={pickProp} onrank={ranked(view.jql) ? (k, to) => rank(view, k, to).catch(report) : undefined} />{/key}
